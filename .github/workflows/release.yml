@@ -293,6 +293,12 @@ jobs:
     needs: [version, upload]
     if: needs.version.outputs.released == 'true'
     runs-on: ubuntu-latest
+    # npm trusted publishing (OIDC): no NPM_TOKEN. Each of the 6 packages has a
+    # trusted publisher on npmjs.com for tinesoft/aigrep + release.yml, so a
+    # rename of this file breaks npm publishing until those are updated.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -303,6 +309,10 @@ jobs:
         with:
           node-version: 24
           registry-url: 'https://registry.npmjs.org'
+
+      # Trusted publishing needs npm >= 11.5.1; don't rely on the bundled one.
+      - name: Upgrade npm
+        run: npm install -g npm@^11.5.1 && npm --version
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -316,6 +326,5 @@ jobs:
       # publishes it. See tools/scripts/npm-publish.mjs.
       - name: Publish npm packages
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           RELEASE_TAG: ${{ needs.version.outputs.tag }}
         run: node tools/scripts/npm-publish.mjs

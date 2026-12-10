@@ -120,6 +120,12 @@ function publishPlatformPackage(platform) {
                 version: VERSION,
                 description: `aigrep prebuilt binary for ${platform.os}/${platform.cpu}`,
                 license: 'MIT',
+                // npm trusted publishing (OIDC) rejects a publish whose
+                // repository.url doesn't match the publishing GitHub repo.
+                repository: {
+                    type: 'git',
+                    url: 'git+https://github.com/tinesoft/aigrep.git',
+                },
                 os: [platform.os],
                 cpu: [platform.cpu],
                 files: ['bin'],

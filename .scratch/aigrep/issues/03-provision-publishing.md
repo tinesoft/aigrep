@@ -1,5 +1,5 @@
 Type: task
-Status: open
+Status: claimed
 Blocked by: 02
 
 ## Question
@@ -20,3 +20,34 @@ Human checklist (HITL), so a real release can publish:
 
 Resolved when every secret and variable the pipeline lists exists. Record where each one lives,
 never its value.
+
+## Comments
+
+**2026-12-10: decisions and checks (the wizard is still to be run).**
+
+State found: `tinesoft/aigrep` is **public** (so attestations work) but **empty**: no branches, no secrets,
+no rulesets or branch protection. Actions: all actions allowed, default workflow token `read`. That's fine,
+because `release.yml` grants `contents: write` per job. `aigrep` (npm), `aigrep` and `aigrep-core`
+(crates.io) are all still unpublished. As with aikill, `@aigrep` needs an npm **Organization**, since the
+scope doesn't come with the `tinesoft` account (aikill's npm packaging ticket, Amendment 2).
+
+Facts that drove the decisions (docs.npmjs.com/about-access-tokens and /trusted-publishers, crates.io RFC 3691):
+classic npm tokens are gone since 2025-11. **Publishing with a granular token ends in January 2027.**
+npm trusted publishing needs npm ≥ 11.5.1, `id-token: write`, a `repository.url` that matches the repo,
+one config per package, and in practice a package that already exists. crates.io trusted publishing
+also needs a first publish done with a token.
+
+Decided with the user:
+- **npm: bootstrap + OIDC, no `NPM_TOKEN`.** Publish `0.0.0` placeholders of all 6 packages from a local
+  login, then add a GitHub Actions trusted publisher to each (`tinesoft` / `aigrep` / `release.yml`,
+  no environment). Pipeline changed to match: the `npm-publish` job gets `permissions: {contents: read,
+  id-token: write}`, an `npm install -g npm@^11.5.1` step, and no `NODE_AUTH_TOKEN`. `npm-publish.mjs`
+  now gives the platform packages a `repository` field (OIDC rejects them without it). **Renaming
+  `release.yml` breaks npm publishing** until all 6 trusted publishers are updated.
+- **crates.io: an API token** `CARGO_REGISTRY_TOKEN` (publish-new + publish-update, crates `aigrep*`, with an
+  expiry). The pipeline is unchanged, and the first CI release claims both crate names. Trusted publishing can
+  follow later, once the crates exist.
+- **Branches: the user pushes `develop` and `main` themselves.**
+
+Checklist: [`.scratch/aigrep/scripts/provision-publishing.sh`](../scripts/provision-publishing.sh) (run from
+the repo root). Stages: npm org → placeholders → 6 trusted publishers → crates.io token → secret → push branches.
