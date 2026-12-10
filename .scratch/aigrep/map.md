@@ -86,6 +86,7 @@ This map **carries execution** (see Notes): tickets build things, not just decid
 - [Harness store: Cursor](issues/15-harness-store-cursor.md): main store is `~/.cursor/projects/<slug>/agent-transcripts/*.jsonl`, enriched from `state.vscdb` (`cursorDiskKV`) and `workspaceStorage`, plus the CLI `~/.cursor/chats/*/<id>/store.db`; IDE sessions can't resume, CLI ones can (`agent --resume {id}`); partial; **renamed to the "Grok Build" desktop app on 2026-11-30**.
 - [Harness store: Amp](issues/23-harness-store-amp.md): **current Amp keeps no transcripts on disk** (server-side since the 2026-04 build); only leftover `<data>/amp/threads/T-*.json` from older installs remain; `amp threads continue {id}` (needs network); experimental, leftovers only.
 - [Scaffold workspace](issues/01-scaffold-workspace.md): aikill tooling ported (pnpm + Nx 24.1.1 + `@monodon/rust` patch, husky/commitlint); crates `aigrep-core` + `aigrep`; `aig` is a second `[[bin]]` over a shared `aigrep::run()`, so every artifact must ship two executables; `plan.md` and the orphan modal now match the map.
+- [CI and release pipeline](issues/02-ci-release-pipeline.md): aikill's `ci.yml`/`release.yml`, scripts, npm shim, MSI and `install.sh` ported. Every artifact ships `aigrep` + `aig`. CI gains a `cross-build` job (aarch64 cross + MSVC) so C deps fail before a tag. Nx Cloud token dropped; secrets are `NPM_TOKEN` + `CARGO_REGISTRY_TOKEN`. Fixed an npm-publish `mkdtemp` crash that aikill also has. No app icon yet.
 
 ## Not yet specified
 
@@ -103,7 +104,10 @@ This map **carries execution** (see Notes): tickets build things, not just decid
   `index`.
 - **Testing strategy.** `insta` snapshots at 132×40 (as in aikill), the read-only fixture guard
   test, and performance budgets (startup under 150 ms, search under 50 ms on 5k sessions).
-- **Docs.** README with screenshots and a demo GIF, CONTRIBUTING, install.sh.
+- **Docs.** README with screenshots and a demo GIF, CONTRIBUTING (`install.sh` already exists). Root `README.md`
+  is also what release archives pick up (none exists yet).
+- **App icons.** Export the logo sheet to `assets/icons/` (`.ico`, `.icns`, PNGs), then restore aikill's
+  `build.rs`/`winres` exe icon, the MSI `Icon`/`ARPPRODUCTICON` and `[package.metadata.bundle]`.
 
 ## Out of scope
 

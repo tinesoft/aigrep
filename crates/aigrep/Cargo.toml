@@ -12,8 +12,6 @@ authors = ['Tine Kondo <kondotine@gmail.com>']
 rust-version = '1.75'
 default-run = 'aigrep'
 
-# Two binaries, one program: both are thin `main`s over `aigrep::run()`.
-# `aig` is the short alias; `cargo install aigrep` installs both.
 [[bin]]
 name = 'aigrep'
 path = 'src/main.rs'

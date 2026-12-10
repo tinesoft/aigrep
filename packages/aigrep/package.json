@@ -1,0 +1,29 @@
+{
+  "name": "aigrep",
+  "version": "0.0.0",
+  "description": "Search, read and resume past AI coding sessions across multiple AI harnesses",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tinesoft/aigrep.git"
+  },
+  "homepage": "https://github.com/tinesoft/aigrep",
+  "bin": {
+    "aigrep": "bin/aigrep.js",
+    "aig": "bin/aig.js"
+  },
+  "files": [
+    "bin",
+    "lib"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@aigrep/darwin-arm64": "0.0.0",
+    "@aigrep/darwin-x64": "0.0.0",
+    "@aigrep/linux-x64-gnu": "0.0.0",
+    "@aigrep/linux-arm64-gnu": "0.0.0",
+    "@aigrep/win32-x64-msvc": "0.0.0"
+  }
+}
