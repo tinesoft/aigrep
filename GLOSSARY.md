@@ -1,0 +1,84 @@
+# aigrep
+
+aigrep indexes every AI coding session stored on the machine, across all harnesses, so the user can
+search them, read them, and jump back to the project or resume the session.
+
+## Language
+
+### Sources
+
+**Harness**:
+An AI coding tool that records sessions on disk (Claude Code, Codex CLI, Cursor, …), identified by a
+fixed 3-letter code (`cla`, `cdx`, `cur`, …).
+_Avoid_: Agent, tool, provider, assistant
+
+**Family**:
+The vendor grouping a harness belongs to (Anthropic, OpenAI, Google, GitHub, xAI, Mistral, Editors,
+Open-source/other); it decides the harness's chip colours.
+_Avoid_: Vendor, provider
+
+**Store**:
+The place on disk where a harness keeps its sessions (a folder of transcript files, or a database).
+_Avoid_: Data dir, history folder
+
+**Adapter**:
+The part of aigrep that knows how to find and read one harness's store.
+_Avoid_: Scanner, plugin, parser
+
+**Support level**:
+How much of a harness's sessions aigrep can read: full `●`, partial `◐` or experimental `○`.
+_Avoid_: Tier, status
+
+### Sessions
+
+**Session**:
+One conversation with a harness, tied to a project, made of ordered messages.
+_Avoid_: Chat, conversation, thread, task
+
+**Message**:
+One turn inside a session, with exactly one role.
+_Avoid_: Turn, entry, event
+
+**Role**:
+What a message is: user `▸`, agent `◇`, tool `⚙`, shell `$`, diff `±` or code `‹›`. "Agent" is used
+only in this sense: the harness's own replies.
+
+**Project**:
+The folder a session was run in.
+_Avoid_: Workspace, repo, cwd
+
+**Orphan**:
+A project whose folder no longer exists on disk; its sessions stay searchable.
+_Avoid_: Deleted project, stale project
+
+**Resume**:
+Reopening a session in its own harness, from the command the harness provides; not every harness
+can resume.
+_Avoid_: Reopen, continue
+
+### Searching
+
+**Index**:
+aigrep's own local copy of all sessions, built from the stores and kept up to date; the stores are
+never written.
+_Avoid_: Cache, database
+
+**Query**:
+What the user types to search: free text plus facets.
+
+**Facet**:
+A `key:value` filter in a query (`harness:`, `role:`, `after:`, `before:`, `project:`, `branch:`,
+`model:`).
+_Avoid_: Filter, tag
+
+**Match mode**:
+How free text matches: literal, regex or fuzzy (semantic is planned).
+_Avoid_: Search type
+
+**Hit**:
+One message that matches the query.
+_Avoid_: Result, match
+
+**Redaction**:
+Replacing detected secrets with `xxx…████████` everywhere aigrep shows or writes text.
+_Avoid_: Masking, scrubbing
