@@ -1,0 +1,14 @@
+[package]
+name = 'aigrep-core'
+version = '0.1.0'
+edition = '2021'
+description = 'Core library for aigrep: session model, harness adapters, index, query and secret redaction'
+license = 'MIT'
+readme = 'README.md'
+repository = 'https://github.com/tinesoft/aigrep'
+keywords = ['ai', 'agent', 'search', 'sessions', 'transcripts']
+categories = ['development-tools']
+authors = ['Tine Kondo <kondotine@gmail.com>']
+rust-version = '1.75'
+
+[dependencies]

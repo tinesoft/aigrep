@@ -1,0 +1,35 @@
+{
+  "name": "aigrep",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.5",
+  "description": "Search, read and resume past AI coding sessions across multiple AI harnesses",
+  "author": {
+    "name": "Tine Kondo",
+    "email": "kondotine@gmail.com"
+  },
+  "license": "MIT",
+  "scripts": {
+    "prepare": "husky",
+    "build": "nx run-many -t build",
+    "test": "nx run-many -t test",
+    "lint": "nx run-many -t lint",
+    "format": "nx format && cargo fmt --all",
+    "migrate": "nx migrate latest",
+    "run-migrations": "nx migrate --run-migrations --if-exists",
+    "ci": "pnpm install --frozen-lockfile",
+    "reset": "nx reset && rm -rf dist",
+    "release": "nx release",
+    "release:dry": "nx release --dry-run"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.0.2",
+    "@commitlint/config-conventional": "^21.0.2",
+    "@monodon/rust": "^3.0.0",
+    "@nx/js": "24.1.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.0.8",
+    "nx": "24.1.1",
+    "prettier": "~3.6.2"
+  }
+}

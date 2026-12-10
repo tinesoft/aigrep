@@ -34,3 +34,6 @@ target/
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# pnpm store (created in-repo when node_modules is a separate volume)
+.pnpm-store/

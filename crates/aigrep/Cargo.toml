@@ -1,0 +1,27 @@
+[package]
+name = 'aigrep'
+version = '0.1.0'
+edition = '2021'
+description = 'Search, read and resume past AI coding sessions across multiple AI harnesses'
+license = 'MIT'
+readme = 'README.md'
+repository = 'https://github.com/tinesoft/aigrep'
+keywords = ['ai', 'agent', 'search', 'tui', 'ratatui']
+categories = ['command-line-utilities', 'development-tools']
+authors = ['Tine Kondo <kondotine@gmail.com>']
+rust-version = '1.75'
+default-run = 'aigrep'
+
+# Two binaries, one program: both are thin `main`s over `aigrep::run()`.
+# `aig` is the short alias; `cargo install aigrep` installs both.
+[[bin]]
+name = 'aigrep'
+path = 'src/main.rs'
+
+[[bin]]
+name = 'aig'
+path = 'src/bin/aig.rs'
+
+[dependencies]
+aigrep-core = { path = '../aigrep-core', version = '0.1.0' }
+clap = { version = '4', features = ['derive'] }

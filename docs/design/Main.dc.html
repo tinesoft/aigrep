@@ -1365,8 +1365,8 @@ class Component extends DCLogic {
       [['last seen','2026-10-17 · ⎇ fix/retry-storm'],['sessions',same.length+' session in 1 harness · transcripts stay searchable']].forEach(([k,v],i) => { this.text(b.x+3,b.y+4+i,k,C('dim'),P); this.text(b.x+14,b.y+4+i,v,C('fg'),P); });
       this.text(b.x+3,b.y+7,'cd, editor and pane need the folder, so they are off for this project.',C('dim'),P);
       this.text(b.x+3,b.y+9,'▍ clean up with aikill',C('accent'),P,true);
-      this.fill(b.x+5,b.y+10,b.w-8,1,C('panelAlt')); this.text(b.x+6,b.y+10,'$',C('good'),C('panelAlt')); this.text(b.x+8,b.y+10,'npx aikill --path '+ORPHAN,C('fg'),C('panelAlt'),true);
-      this.text(b.x+5,b.y+11,'finds the .claude, .cursor and session folders this project left behind',C('dim'),P);
+      this.fill(b.x+5,b.y+10,b.w-8,1,C('panelAlt')); this.text(b.x+6,b.y+10,'$',C('good'),C('panelAlt')); this.text(b.x+8,b.y+10,'npx aikill',C('fg'),C('panelAlt'),true);
+      this.text(b.x+5,b.y+11,'scans every AI agent\'s leftovers; this project shows up among the orphans',C('dim'),P);
       const rs = !!H[S.h].res;
       this.keys(b.x+3,b.y+14,[['a','copy aikill command'],['r','resume in ~',!rs],['y','copy path'],['esc','close','','Escape']]);
     }
@@ -1498,7 +1498,7 @@ class Component extends DCLogic {
       if(kind==='quit'){ if(k==='q'||k==='Enter'){ clearInterval(this._t); this.setState({modal:null, exited:true}); } return; }
       const c = this.cur(); const S = c && c.S;
       if(kind==='resume'){ if(k==='Enter'){ this.closeModal(); this.toast('handing the terminal to '+H[S.h].ag+' · prototype, nothing runs','info'); } if(k==='o'){ this.closeModal(); this.toast('resuming in a new pane · '+S.p,'info'); } if(k==='c') this.toast('copied '+H[S.h].res.replace('{id}',S.id)); return; }
-      if(kind==='orphan'){ if(k==='a'){ this.closeModal(); this.toast('copied npx aikill --path '+ORPHAN); } if(k==='y'){ this.closeModal(); this.toast('copied '+ORPHAN+' (folder deleted)'); } if(k==='r' && S && H[S.h].res){ this.closeModal(); this.toast('resuming in ~ · '+H[S.h].res.replace('{id}',this.short(S.id)+'…'),'info'); } return; }
+      if(kind==='orphan'){ if(k==='a'){ this.closeModal(); this.toast('copied npx aikill'); } if(k==='y'){ this.closeModal(); this.toast('copied '+ORPHAN+' (folder deleted)'); } if(k==='r' && S && H[S.h].res){ this.closeModal(); this.toast('resuming in ~ · '+H[S.h].res.replace('{id}',this.short(S.id)+'…'),'info'); } return; }
       if(kind==='export'){ const keys = ['tools','out','redact','hits','fm'];
         if(k==='ArrowDown'||k==='j') return this.setState({exSel:Math.min(4,st.exSel+1)});
         if(k==='ArrowUp'||k==='k') return this.setState({exSel:Math.max(0,st.exSel-1)});

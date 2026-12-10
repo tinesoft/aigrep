@@ -85,6 +85,7 @@ This map **carries execution** (see Notes): tickets build things, not just decid
 - [Harness store: Copilot (VS Code)](issues/12-harness-store-copilot-vscode.md): `<VS Code user dir>/User/workspaceStorage/<hash>/chatSessions/<id>.jsonl` (a change log to replay since 1.109; `.json` before) + global empty-window and transferred sessions; remote sessions are stored on the **client**; no resume (fallback `code {project}`); partial.
 - [Harness store: Cursor](issues/15-harness-store-cursor.md): main store is `~/.cursor/projects/<slug>/agent-transcripts/*.jsonl`, enriched from `state.vscdb` (`cursorDiskKV`) and `workspaceStorage`, plus the CLI `~/.cursor/chats/*/<id>/store.db`; IDE sessions can't resume, CLI ones can (`agent --resume {id}`); partial; **renamed to the "Grok Build" desktop app on 2026-11-30**.
 - [Harness store: Amp](issues/23-harness-store-amp.md): **current Amp keeps no transcripts on disk** (server-side since the 2026-04 build); only leftover `<data>/amp/threads/T-*.json` from older installs remain; `amp threads continue {id}` (needs network); experimental, leftovers only.
+- [Scaffold workspace](issues/01-scaffold-workspace.md): aikill tooling ported (pnpm + Nx 24.1.1 + `@monodon/rust` patch, husky/commitlint); crates `aigrep-core` + `aigrep`; `aig` is a second `[[bin]]` over a shared `aigrep::run()`, so every artifact must ship two executables; `plan.md` and the orphan modal now match the map.
 
 ## Not yet specified
 

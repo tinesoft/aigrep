@@ -1,0 +1,48 @@
+{
+  "name": "aigrep-core",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "./crates/aigrep-core/src",
+  "targets": {
+    "build": {
+      "executor": "@monodon/rust:check",
+      "outputs": ["{options.target-dir}"],
+      "options": {
+        "target-dir": "dist/target/aigrep-core"
+      }
+    },
+    "test": {
+      "cache": true,
+      "executor": "@monodon/rust:test",
+      "options": {
+        "target-dir": "dist/target/aigrep-core"
+      },
+      "configurations": {
+        "production": { "release": true }
+      }
+    },
+    "lint": {
+      "cache": true,
+      "executor": "@monodon/rust:lint",
+      "options": {
+        "target-dir": "dist/target/aigrep-core",
+        "args": ["-D", "warnings"]
+      }
+    },
+    "check": {
+      "cache": true,
+      "executor": "@monodon/rust:check",
+      "options": {
+        "target-dir": "dist/target/aigrep-core"
+      }
+    },
+    "fmt": {
+      "cache": true,
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "cargo fmt -p aigrep-core -- --check"
+      }
+    }
+  },
+  "tags": []
+}

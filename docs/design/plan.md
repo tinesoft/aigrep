@@ -1,14 +1,16 @@
 # Task: implement `aigrep` (aig) — a Rust + ratatui TUI to search past AI coding sessions
 
 ## Source of truth
-- **Design prototype:** `design/aigrep/Main.dc.html`, an interactive HTML mock of a 132×40 terminal (also at
+- **Design prototype:** `docs/design/Main.dc.html`, an interactive HTML mock of a 132×40 terminal (also at
   https://claude.ai/artifact/5wr7Lfg5tWtgYBmcumiodt). Open it in a browser: press ` to jump to any screen,
   then use the real keys. Its drawing code uses `put/text/fill/box/inset/chip/bar/meter` on a cell buffer,
   plus a `reg(x,y,w,h,fn)` click registry. **It maps 1:1 onto ratatui**, so read the `draw*()` methods for
   exact cell geometry, glyphs, colours and copy.
-- **Logo sheet:** `design/aigrep/Logos.dc.html`.
-- **Sibling product:** `aikill` (same Nx monorepo, same design system). Reuse its UI building blocks where
-  they exist: theme tokens, chrome, modal stack, hit-testing.
+- **Logo sheet:** `docs/design/Logos.dc.html`.
+- **Sibling product:** [`aikill`](https://github.com/tinesoft/aikill) (same design system, separate repo).
+  aigrep mirrors its tooling and release pipeline, and **copies** its UI building blocks where they exist
+  (theme tokens, chrome, modal stack, hit-testing). No code is shared through a common crate (see
+  `docs/adr/0001-standalone-repo-port-by-copy-from-aikill.md`).
 - **Fidelity:** high. Cell geometry, glyphs, colours, copy and interactions are final. The fixed offsets in
   the mock exist only because its grid is fixed: use ratatui `Layout` constraints so everything degrades
   gracefully below 132×40, and set a sensible minimum size with a "terminal too small" message.
@@ -17,7 +19,7 @@
   writing its adapter (see *Adapters*).
 
 ## Product summary
-`aigrep` indexes every AI coding session stored on the machine, across 22 harnesses, and lets the user:
+`aigrep` indexes every AI coding session stored on the machine, across multiple AI harnesses, and lets the user:
 - search messages
 - read transcripts
 - `enter`: cd into the session's project folder when aig exits
@@ -27,18 +29,29 @@
 It is **read-only** (never writes to harness stores), **local-only** (no network), and **redacts secrets** in
 all output by default.
 
-## Architecture (Rust workspace in the existing Nx monorepo)
-- **`ai-adapters`** (shared with aikill): one adapter per harness. It discovers stores and parses them into
-  the shared model, and knows support level, resume command and the reason resume is unavailable.
-- **`aigrep-index`:** SQLite + FTS5 (via `rusqlite`, bundled).
-  - Incremental: re-parse only files whose (mtime, size) changed.
-  - A `notify`-based watcher keeps it live while the TUI runs.
-  - The index lives in the platform data dir (`dirs`), never inside harness folders.
-- **`aigrep-query`:** query parser, facet filtering, ranking (BM25 from FTS5 plus a recency boost), and
-  literal/regex/fuzzy matching.
-- **`aigrep-tui`:** ratatui + crossterm, mouse capture, one `draw_*` per screen. Shared chrome: header, query
-  bar, hint row, status bar, toast, modal stack.
-- **`aigrep` (bin):** CLI (clap): TUI by default, headless flags, `init`, `index`.
+## Architecture (Rust workspace in its own Nx repo, two crates)
+- **`aigrep-core`** (library, no UI):
+  - **Model and adapters:** one adapter per harness. It discovers stores and parses them into the model,
+    and knows support level, resume command and the reason resume is unavailable.
+  - **Index:** SQLite + FTS5 (via `rusqlite`, bundled).
+    - Incremental: re-parse only files whose (mtime, size) changed.
+    - A `notify`-based watcher keeps it live while the TUI runs.
+    - The index lives in the platform data dir (`dirs`), never inside harness folders.
+  - **Query:** query parser, facet filtering, ranking (BM25 from FTS5 plus a recency boost), and
+    literal/regex/fuzzy matching.
+  - **Redaction** of secrets before anything is indexed or shown.
+- **`aigrep`** (binary crate):
+  - CLI (clap): TUI by default, headless flags, `init`, `index`.
+  - TUI: ratatui + crossterm, mouse capture, one `draw_*` per screen. Shared chrome: header, query bar, hint
+    row, status bar, toast, modal stack.
+  - Config and theme.
+  - It builds **two binaries**, `aigrep` and the short alias `aig`, as two `[[bin]]` targets that both call
+    `aigrep::run()`.
+
+Names and locations:
+- `aigrep` on crates.io and npm. Per-platform npm packages live under the `@aigrep/*` scope.
+- Config: `~/.aigrep/config.toml` (theme, accent, project roots, saved searches). Index: the platform data
+  dir. `AIGREP_HOME` overrides both (tests, fixtures).
 
 Streaming: the TUI must be usable while indexing runs. Results include whatever is already indexed, and the
 splash can be skipped with `esc`.
@@ -249,7 +262,7 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 | Modal | Size | Contents | Keys |
 |---|---|---|---|
 | **Resume** | 84×14 | chip/name/date/messages; `command` on panelAlt (`$` good); `in` path `● exists`; branch; "runs in: this terminal · aig exits first"; read-only note | `[enter] resume [o] in a new pane [c] copy command [esc]` |
-| **Orphan** | 84×17 | gone path in bad; last seen; sessions stay searchable; cd/editor/pane are off; `▍ clean up with aikill` + `$ npx aikill --path <p>` | `[a] copy aikill command [r] resume in ~ [y] copy path [esc]` |
+| **Orphan** | 84×17 | gone path in bad; last seen; sessions stay searchable; cd/editor/pane are off; `▍ clean up with aikill` + `$ npx aikill` (aikill has no path filter) | `[a] copy aikill command [r] resume in ~ [y] copy path [esc]` |
 | **Export to Markdown** | 84×17 | session, target file `~/Downloads/<date> <project> <harness> <id>.md`; options: include tool calls, include shell output, keep secrets redacted (when off: warn + "⚠ secrets will be written in clear text"), bold every hit, YAML front matter; preview | `↑↓ space enter esc` |
 | **Reveal secret** | 84×14, warn border | which message holds it; `VAR=sk-…████████`; scrollback warning; redaction returns when you leave the session | `enter esc` |
 | **Shell hook setup** | 86×17 | shell tabs zsh/bash/fish (+ pwsh in the real app); rc file comment; the line (`eval "$(aig init zsh)"` / `aig init fish \| source`); what it does; "without it: y still copies the path" | `[enter] append to <rc> [c] copy [tab] shell [esc] not now` |
@@ -304,7 +317,7 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 
 - **Accents (dark / light):** teal `#5fd6bf`/`#1c9685` (default), indigo `#93a4ff`/`#5159d4`, amber
   `#e6b552`/`#b07414`.
-- Use 24-bit colour with an ANSI-16 fallback. Remember theme and accent in a config file.
+- Use 24-bit colour with an ANSI-16 fallback. Remember theme and accent in `~/.aigrep/config.toml`.
 - **Chips:** ` xxx ` bold, with fg/bg from the `H` table in `Main.dc.html` (keys `d` = dark, `l` = light).
   Copy all 22 pairs exactly. Chips for not-found harnesses are blended 55% toward the background.
 - **Glyphs:**
@@ -331,8 +344,8 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 3. Actions: cd hook + `init`, resume, editor, pane, copy, export, redaction + reveal, orphan → aikill.
 4. Split, Tree, Timeline, Sources, Splash, watch mode, incremental indexing.
 5. All remaining adapters (full → partial → experimental), each with fixtures and a Sources status.
-6. Headless CLI, `npx aigrep` packaging (prebuilt per-platform binaries via the Nx release flow used for
-   aikill, falling back to `cargo install`), README with screenshots.
+6. Headless CLI, `npx aigrep` packaging (prebuilt per-platform `@aigrep/*` binaries via the Nx release
+   flow ported from aikill, falling back to `cargo install`), README with screenshots.
 
 ## Quality bar
 - `cargo clippy -D warnings`, `cargo test` (parser, ranking, redaction, every adapter fixture).
