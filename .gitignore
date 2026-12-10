@@ -31,3 +31,6 @@ target/
 .nx/self-healing
 .nx/migrate-runs
 .nx/polygraph
+
+# Claude Code agent worktrees
+.claude/worktrees/
