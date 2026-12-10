@@ -1,0 +1,114 @@
+# aigrep — Wayfinder map
+
+Label: wayfinder:map
+
+## Destination
+
+A working `aigrep` / `aig` (Rust + ratatui TUI plus a headless CLI, built with Nx, run with
+`npx aigrep`, no install) that indexes the sessions of all 22 harnesses in
+[`docs/design/plan.md`](../../docs/design/plan.md). Users can search them, read them, cd into the
+project, and resume sessions. It's read-only, local-only, and redacts secrets.
+
+This map **carries execution** (see Notes): tickets build things, not just decide them. "Done" means
+`npx aigrep` works end to end from a real release on macOS, Linux and Windows.
+
+## Notes
+
+- **UX source of truth.** The interactive prototype
+  [`docs/design/Main.dc.html`](../../docs/design/Main.dc.html), the logo sheet
+  [`docs/design/Logos.dc.html`](../../docs/design/Logos.dc.html), and the handoff docs
+  [`docs/design/plan.md`](../../docs/design/plan.md) and
+  [`docs/design/design.md`](../../docs/design/design.md) are canonical for every screen, glyph,
+  colour, key and piece of copy. Never redesign UX in a ticket. If implementation exposes a UX gap,
+  fix it in those files instead of starting a separate spec.
+- **Mock data is not product data.** Store paths, counts and resume commands in the prototype are
+  illustrative. The per-harness research tickets are the authority for real paths and commands.
+- **Reference template: [tinesoft/aikill](https://github.com/tinesoft/aikill) (`develop`).** aigrep
+  is a separate repo that mirrors aikill's tooling and pipeline as closely as makes sense (see
+  [ADR 0001](../../docs/adr/0001-standalone-repo-port-by-copy-from-aikill.md)):
+  - pnpm + Nx + `@monodon/rust`, fixed-release `nx.json` (`defaultBase: develop`, tag `v{version}`)
+  - husky + commitlint + lint-staged
+  - `ci.yml` on `develop`, `release.yml` on `main`
+  - `tools/scripts/{build-artifacts.sh,check-release.sh,npm-publish.mjs}` and a thin
+    `packages/aigrep/` npm shim
+- **No shared code with aikill.** Port by copy: store-path knowledge from aikill's
+  `.scratch/aikill/research/agent-path-*.md`, and theme, chrome, hit-testing, scroll and modals from
+  `crates/aikill/src/{theme.rs,ui/*}`. Shared crates are out of scope (see below).
+- **Crates.** `aigrep-core` holds the model, adapters, index, query and redaction, with no UI.
+  `aigrep` is the binary: CLI (clap), TUI (ratatui + crossterm), config and theme. The 5 crates in
+  `plan.md` collapse into these 2.
+- **Names.** `aigrep` on crates.io and npm (both were free on 2026-12-10). It ships two binaries,
+  `aigrep` and `aig`. The per-platform npm packages go under the `@aigrep/*` scope (`aig` is taken
+  on both registries).
+- **Platforms.** Same as aikill: linux x64/arm64 gnu (via `cross`), macOS x64/arm64, Windows x64
+  msvc, plus MSI.
+- **Locations.** Config goes in `~/.aigrep/config.toml` (theme, accent, project roots, saved
+  searches). The index goes in the platform data dir (`dirs`). `AIGREP_HOME` overrides both, for
+  tests and fixtures.
+- **Orphan → aikill.** The orphan modal offers plain `npx aikill`, because aikill has no `--path`
+  flag. A project filter for aikill is a separate request on the aikill repo.
+- **Vocabulary.** [`GLOSSARY.md`](../../GLOSSARY.md). "Harness" is the tool. "Agent" is only the
+  message role.
+- **Commits.** Each execution ticket ends with one conventional commit on `develop`. Never push
+  without the user asking. Research findings are committed under `.scratch/aigrep/research/`.
+- **Skills to use.** `/grilling` + `/domain-modeling` for grilling tickets. `/research` for research
+  tickets, run as subagents (each in its own worktree, findings copied into `.scratch/aigrep/research/`). `/prototype` when a UI question needs a throwaway check against the
+  prototype. `/tdd` for execution tickets with logic (parser, ranking, redaction, adapters).
+
+## Decisions so far
+
+<!-- one line per closed ticket: gist + link -->
+
+- [Harness store: Claude Code](issues/07-harness-store-claude-code.md): JSONL per session under
+  `$CLAUDE_CONFIG_DIR|~/.claude/projects/`, with the project taken from each line's `cwd`;
+  `claude --resume {id}` confirmed; full support. Skip `api-request-blob` records (duplicates).
+  Subagent transcripts make false orphans.
+- [Harness store: Zed](issues/18-harness-store-zed.md): one SQLite `threads.db` in the data dir (zstd JSON per row); project column added in 2026-02; no resume by id; research recommends **partial**, not experimental; messages have no timestamps.
+- [Harness store: Mistral Vibe](issues/14-harness-store-mistral-vibe.md): `$VIBE_HOME|~/.vibe/logs/session/unified/<id>/` (3.x chunked store; 2.x legacy `messages.jsonl`); `vibe --resume {id}` confirmed; research recommends **partial**, not full (private store, 12 minor revisions).
+- [Harness store: Gemini CLI](issues/09-harness-store-gemini-cli.md): JSONL per session under `$GEMINI_CLI_HOME|~/.gemini/tmp/<slug>/chats/`, with the project taken from `.project_root`/`projects.json`; `gemini --resume {uuid}` works only from the project dir; full support; never records a branch.
+- [Harness store: Aider](issues/20-harness-store-aider.md): one append-only `.aider.chat.history.md` per project, split into sessions on `# aider chat started at`; resume restores the **whole file**, not one session (needs `{project}`/`{source_path}` templating, not `{id}`); partial, as planned.
+- [Harness store: Codex CLI](issues/08-harness-store-codex.md): JSONL rollouts under `$CODEX_HOME|~/.codex/{sessions/YYYY/MM/DD,archived_sessions}/` (can be `.jsonl.zst`); `codex resume {id}` confirmed; full.
+- [Harness store: goose](issues/27-harness-store-goose.md): SQLite `sessions.db` (XDG data dir on macOS too; `%APPDATA%\\Block\\goose` on Windows) plus legacy JSONL duplicates; the mock's resume is wrong, the real one is `goose session --resume --session-id {id}`; research recommends **partial**, not experimental.
+- [Harness store: Continue](issues/28-harness-store-continue.md): JSON per session under `$CONTINUE_GLOBAL_DIR|~/.continue/sessions/`; no resume by id (`cn --fork {id}` copies one); research recommends **partial**, not experimental.
+- [Secret redaction ruleset](issues/06-redaction-ruleset.md): ~30 rules (AI vendors, code hosts, cloud, SaaS, structural) + an entropy check on `*_KEY|TOKEN|SECRET=`, run as an Aho-Corasick keyword prefilter then candidate regexes; redact **before** indexing, and reveal re-reads the source store; regexes copied from gitleaks/ripsecrets (MIT), not trufflehog (AGPL).
+- [Harness store: Kiro](issues/17-harness-store-kiro.md): one `kir` adapter over four store generations (`~/.kiro/sessions` V3, CLI 2.x files, CLI SQLite, IDE 0.x globalStorage); CLI sessions resume with `kiro-cli chat --resume-id {id}`, IDE sessions can't; partial; format undocumented (third-party readers).
+- [Harness store: Qwen Code](issues/25-harness-store-qwen-code.md): JSONL per session under `~/.qwen/projects/<sanitized>/chats/` (not the mock's `~/.qwen/tmp`); `qwen --resume {id}` **exists** (plan.md says none); research recommends **full**, not experimental; doesn't share a parser with `gem`.
+- [Harness store: Roo Code](issues/22-harness-store-roo-code.md): Cline-style per-task JSON under the editor's `globalStorage/rooveterinaryinc.roo-cline/tasks/`; the extension can't resume, but the `roo` CLI store can (`roo --session-id {id}`); partial; upstream archived 2026-05-15.
+- [Harness store: Cline](issues/21-harness-store-cline.md): three stores (editor globalStorage `saoudrizwan.claude-dev`, `~/.cline/data/tasks`, SDK `~/.cline/data/sessions`), deduplicated by id; only the SDK store resumes (`cline --id {id}`); **imports Claude Code, Codex and opencode sessions**, which must be deduplicated.
+- [Harness store: Factory Droid](issues/24-harness-store-factory-droid.md): JSONL per session under `~/.factory/sessions/<dashed-cwd>/<uuid>.jsonl` + a `.settings.json` sidecar (model); `droid --resume {id}` from the project dir; stays experimental (unofficial schema).
+- [Harness store: Kilo Code](issues/26-harness-store-kilo-code.md): current: SQLite `~/.local/share/kilo/kilo.db` (opencode-fork schema) shared by all clients, resumable with `kilo -s {id}`; legacy Roo-style extension store with no resume; research recommends **full** (current store), not experimental.
+- [Harness store: Antigravity](issues/10-harness-store-antigravity.md): three roots `~/.gemini/antigravity{,-cli,-ide}/`, read through readable `brain/<uuid>/…/transcript_full.jsonl` first and SQLite+protobuf `.db` second; legacy `.pb` is **encrypted** (don't ship decryption); the CLI resumes with `agy --conversation {id}`; research recommends **partial**.
+- [Harness store: Copilot CLI](issues/11-harness-store-copilot-cli.md): one folder per session under `$COPILOT_HOME|~/.copilot/session-state/<uuid>/` (`events.jsonl` with a published schema + `workspace.yaml`); `copilot --resume {id}` confirmed; full.
+- [Harness store: opencode](issues/19-harness-store-opencode.md): SQLite `opencode.db` with two schema generations (v1.2 `session/message/part`, v2.0 `session_v2/…`) plus legacy JSON `storage/`; migrations copy, so deduplicate newest-first; `opencode --session {id}` confirmed; full. **Contradicts `immutable=1`** for WAL stores.
+- [Harness store: Windsurf](issues/16-harness-store-windsurf.md): **Windsurf is now Devin Desktop**, and Cascade was retired 2026-09-08. Old Cascade `.pb` files are encrypted with a key inside the app (decoding only through community reverse engineering) and can't be resumed. New sessions live in Devin CLI's `sessions.db` (`devin -r {id}`), which isn't in the 22. Research recommends Cascade **experimental**.
+- [Harness store: Grok Build](issues/13-harness-store-grok-build.md): one folder per session under `$GROK_HOME|~/.grok/sessions/<url-encoded-cwd>/<id>/` (`summary.json` + ACP `updates.jsonl`); `grok --resume {id}` confirmed; full provisionally (2.x is closed source, layout unconfirmed).
+- [Harness store: Copilot (VS Code)](issues/12-harness-store-copilot-vscode.md): `<VS Code user dir>/User/workspaceStorage/<hash>/chatSessions/<id>.jsonl` (a change log to replay since 1.109; `.json` before) + global empty-window and transferred sessions; remote sessions are stored on the **client**; no resume (fallback `code {project}`); partial.
+- [Harness store: Cursor](issues/15-harness-store-cursor.md): main store is `~/.cursor/projects/<slug>/agent-transcripts/*.jsonl`, enriched from `state.vscdb` (`cursorDiskKV`) and `workspaceStorage`, plus the CLI `~/.cursor/chats/*/<id>/store.db`; IDE sessions can't resume, CLI ones can (`agent --resume {id}`); partial; **renamed to the "Grok Build" desktop app on 2026-11-30**.
+- [Harness store: Amp](issues/23-harness-store-amp.md): **current Amp keeps no transcripts on disk** (server-side since the 2026-04 build); only leftover `<data>/amp/threads/T-*.json` from older installs remain; `amp threads continue {id}` (needs network); experimental, leftovers only.
+
+## Not yet specified
+
+- **Adapters, batched by store shape** once [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md) is resolved (JSONL/JSON files, VS Code
+  `state.vscdb`, other SQLite, Markdown, protobuf). Order full → partial → experimental, as in
+  `plan.md` milestone 5.
+- **Query parser and ranking.** Grammar edge cases (quoting, negation, invalid tokens), BM25 plus a
+  recency boost, and how regex and fuzzy modes sit on top of FTS5 candidates.
+- **TUI model layer.** AppState, event loop, streaming results while indexing, and the modal stack
+  (ported from aikill's `app.rs`).
+- **Screens.** Chrome and Start, then Results and Reader, then Split, Tree, Timeline, Sources and
+  Splash. Port each from its `draw*()` in the prototype.
+- **Watcher** (`notify`) and live index updates while the TUI runs.
+- **Headless CLI surface.** Exact output formats for plain text and `--json`, `--file`, `sources`,
+  `index`.
+- **Testing strategy.** `insta` snapshots at 132×40 (as in aikill), the read-only fixture guard
+  test, and performance budgets (startup under 150 ms, search under 50 ms on 5k sessions).
+- **Docs.** README with screenshots and a demo GIF, CONTRIBUTING, install.sh.
+
+## Out of scope
+
+- **Shared crates with aikill** (`ai-adapters`, a UI kit). Ruled out by
+  [ADR 0001](../../docs/adr/0001-standalone-repo-port-by-copy-from-aikill.md). Code is copied
+  instead.
+- **Semantic search** (`aig index --semantic`) and **`aig mcp`**. These are v1.1 features. v1 only
+  stubs them with a message.
+- **A `--path` filter in aikill.** That belongs to the aikill repo.
