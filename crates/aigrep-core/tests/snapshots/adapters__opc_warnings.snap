@@ -1,0 +1,12 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- UnknownSchema:
+    version: opencode database without session tables
+- ParseErrors:
+    count: 1
+    first: "message msg_A5: key must be a string at line 1 column 2"
+- ParseErrors:
+    count: 1
+    first: "ses_bad.json: EOF while parsing a value at line 2 column 0"

@@ -15,7 +15,8 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 
-use crate::adapters::{Adapter, AdapterWarning, Collect, StoreFile};
+use crate::adapters::snapshot::sidecar;
+use crate::adapters::{read_store, Adapter, AdapterWarning, Collect, StoreFile};
 use crate::model::{HarnessId, Session};
 use crate::{Env, Result};
 
@@ -194,7 +195,7 @@ impl Index {
             let mut to_read = vec![];
             for file in adapter.discover(env) {
                 total += 1;
-                let key = rescan_key(&file.path);
+                let key = rescan_key(&file);
                 match known.remove(&path_text(&file.path)) {
                     Some((_, old)) if key == Some(old) => summary.files_unchanged += 1,
                     _ => to_read.push((file, key)),
@@ -225,7 +226,7 @@ impl Index {
                     let harness = adapter.info().id;
                     for (file, key) in files {
                         let mut sink = Collect::default();
-                        adapter.read(&file, env, &mut sink);
+                        read_store(adapter, &file, env, &mut sink);
                         let read = FileRead {
                             harness,
                             file,
@@ -324,7 +325,19 @@ fn create(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
-fn rescan_key(path: &Path) -> Option<Key> {
+/// The file's own (mtime, size). A SQLite store's key also covers its `-wal` file, where the
+/// latest rows sit until a checkpoint: the newest mtime and the summed sizes.
+fn rescan_key(file: &StoreFile) -> Option<Key> {
+    let mut key = file_key(&file.path)?;
+    if file.sqlite {
+        if let Some((mtime, size)) = file_key(&sidecar(&file.path, "-wal")) {
+            key = (key.0.max(mtime), key.1 + size);
+        }
+    }
+    Some(key)
+}
+
+fn file_key(path: &Path) -> Option<Key> {
     let meta = fs::metadata(path).ok()?;
     let mtime = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     Some((

@@ -32,6 +32,15 @@ impl Fixture {
         }
     }
 
+    /// One home holding every harness fixture.
+    pub fn all() -> Self {
+        let fx = Fixture::empty();
+        for code in fixture_codes() {
+            copy_tree(&fixture_home(&code), fx.home.path());
+        }
+        fx
+    }
+
     /// An empty home and an empty `AIGREP_HOME`.
     pub fn empty() -> Self {
         Fixture {
@@ -52,17 +61,34 @@ impl Fixture {
     }
 }
 
+/// Copies a fixture tree. SQLite stores are committed as SQL text (`<name>.db.sql`); the copy
+/// holds the database built from it (`<name>.db`).
 pub fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap() {
         let entry = entry.unwrap();
-        let dest = to.join(entry.file_name());
+        let name = entry.file_name().to_string_lossy().into_owned();
         if entry.file_type().unwrap().is_dir() {
-            copy_tree(&entry.path(), &dest);
+            copy_tree(&entry.path(), &to.join(&name));
+        } else if let Some(db) = name.strip_suffix(".db.sql") {
+            let sql = fs::read_to_string(entry.path()).unwrap();
+            let conn = rusqlite::Connection::open(to.join(format!("{db}.db"))).unwrap();
+            conn.execute_batch(&sql).unwrap();
         } else {
-            fs::copy(entry.path(), dest).unwrap();
+            fs::copy(entry.path(), to.join(&name)).unwrap();
         }
     }
+}
+
+/// The codes of every harness with a fixture.
+pub fn fixture_codes() -> Vec<String> {
+    let mut codes: Vec<String> =
+        fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+    codes.sort();
+    codes
 }
 
 /// Every file under `root`, with its contents, keyed by relative path.
