@@ -15,7 +15,7 @@ use chrono::Utc;
 
 pub use env::Env;
 pub use error::{Error, Result};
-pub use index::IndexProgress;
+pub use index::{IndexProgress, RescanSummary};
 pub use model::*;
 pub use query::{HitResult, Query, ResultGroup, SearchResults, SessionResult, SessionSummary};
 
@@ -23,19 +23,39 @@ pub use query::{HitResult, Query, ResultGroup, SearchResults, SessionResult, Ses
 pub struct Aigrep {
     env: Env,
     index: index::Index,
+    adapters: &'static [&'static dyn adapters::Adapter],
 }
 
 impl Aigrep {
     /// Opens the index under `AIGREP_HOME` (or the platform data dir), creating it, or rebuilding
     /// it when its format changed.
     pub fn open(env: Env) -> Result<Self> {
-        let index = index::Index::open(&env.index_dir())?;
-        Ok(Aigrep { env, index })
+        Self::open_with_adapters(env, adapters::registry())
     }
 
-    /// Re-reads every harness store into the index, reporting progress after each commit.
-    pub fn rescan(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<()> {
-        self.index.rescan(&self.env, on_progress)
+    /// Like [`Aigrep::open`], but indexing only `adapters` (for tests and tools).
+    pub fn open_with_adapters(
+        env: Env,
+        adapters: &'static [&'static dyn adapters::Adapter],
+    ) -> Result<Self> {
+        let index = index::Index::open(&env.index_dir())?;
+        Ok(Aigrep {
+            env,
+            index,
+            adapters,
+        })
+    }
+
+    /// Brings the index in step with the stores: re-reads only the store files that changed and
+    /// removes what the stores no longer hold. Reports progress after each commit.
+    pub fn rescan(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
+        self.index.rescan(self.adapters, &self.env, on_progress)
+    }
+
+    /// Deletes the index and rebuilds it from every store.
+    pub fn rebuild(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
+        self.index.reset()?;
+        self.rescan(on_progress)
     }
 
     pub fn search(&self, query: &Query) -> Result<SearchResults> {

@@ -32,6 +32,14 @@ impl Fixture {
         }
     }
 
+    /// An empty home and an empty `AIGREP_HOME`.
+    pub fn empty() -> Self {
+        Fixture {
+            home: TempDir::new().unwrap(),
+            aigrep_home: TempDir::new().unwrap(),
+        }
+    }
+
     pub fn env(&self) -> Env {
         Env::new(
             self.home.path().to_path_buf(),
