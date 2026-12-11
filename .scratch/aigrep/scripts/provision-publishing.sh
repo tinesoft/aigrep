@@ -200,7 +200,7 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=5
+TOTAL_STAGES=6
 
 REPO="tinesoft/aigrep"
 NPM_PKGS=(aigrep @aigrep/darwin-arm64 @aigrep/darwin-x64 @aigrep/linux-x64-gnu @aigrep/linux-arm64-gnu @aigrep/win32-x64-msvc)

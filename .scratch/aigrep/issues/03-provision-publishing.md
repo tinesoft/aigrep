@@ -61,3 +61,20 @@ January 2027**, when npm stops token publishing.
 Checklist: [`.scratch/aigrep/scripts/provision-publishing.sh`](../scripts/provision-publishing.sh) (run from
 the repo root). Stages: npm org → `NPM_TOKEN` → crates.io token → `CARGO_REGISTRY_TOKEN` → push branches. Its closing
 summary lists the follow-up after the first release (trusted publishers, delete `NPM_TOKEN`).
+
+**2026-12-11: wizard stages 1–5 done (user).** Checked with `gh secret list -R tinesoft/aigrep`:
+
+- npm Organization `aigrep` created on npmjs.com (owner `tinesoft`).
+- `NPM_TOKEN`: GitHub Actions repo secret on `tinesoft/aigrep`. Granular npm token `aigrep-first-publish` on
+  the `tinesoft` npm account, 30 days, so it expires around 2027-01-09. For the first publish only.
+- `CARGO_REGISTRY_TOKEN`: GitHub Actions repo secret on `tinesoft/aigrep`. crates.io token `aigrep-ci-publish`
+  on the `tinesoft` crates.io account (publish-new + publish-update, crates `aigrep*`), **expires 2037-12-10**.
+- No local copies: neither token is written to `.env`.
+
+**Still open:** stage 6, pushing `develop` and `main` to `origin` (the remote has no branches yet). The wizard
+displayed "5 stages" because `TOTAL_STAGES` was wrong; fixed to 6. Resolve this ticket once both branches are
+pushed and the first `release.yml` run on `main` is green (or a no-op).
+
+**Follow-up after the first npm release** (not part of resolving this ticket): add a GitHub Actions trusted
+publisher (`tinesoft` / `aigrep` / `release.yml`, no environment) to each of the 6 packages, then
+`gh secret delete NPM_TOKEN` and revoke the token on npmjs.com.
