@@ -1,0 +1,10 @@
+{
+  "id": "msg_F2",
+  "sessionID": "ses_F",
+  "role": "assistant",
+  "modelID": "claude-sonnet-4",
+  "providerID": "anthropic",
+  "time": {
+    "created": 1764464300000
+  }
+}

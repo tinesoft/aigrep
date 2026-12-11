@@ -1,0 +1,7 @@
+{
+  "id": "prt_F3",
+  "messageID": "msg_F2",
+  "sessionID": "ses_F",
+  "type": "text",
+  "text": "Webhooks retry with exponential backoff."
+}
