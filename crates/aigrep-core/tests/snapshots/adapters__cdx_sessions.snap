@@ -1,0 +1,247 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: cdx
+    id: 0193a1b2-c3d4-7e5f-8a9b-00000000000a
+  synthetic_id: false
+  store: sessions
+  source_path: ".codex/sessions/2026/11/29/rollout-2026-11-29T11-05-00-0193a1b2-c3d4-7e5f-8a9b-00000000000a.jsonl"
+  project: /tmp/aigrep-fixture/billing-api
+  title: invoice cent drift
+  branch: main
+  models:
+    - gpt-5.5-codex
+  started: "2026-11-29T11:05:00Z"
+  updated: "2026-11-29T11:11:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-11-29T11:06:00Z"
+      model: ~
+      text: Why do invoice totals drift by a cent?
+      lang: ~
+      files: []
+    - idx: 1
+      role: shell
+      ts: "2026-11-29T11:07:00Z"
+      model: gpt-5.5-codex
+      text: "rg -n round src/\nsrc/invoice.rs:12: total.round()"
+      lang: ~
+      files: []
+    - idx: 2
+      role: diff
+      ts: "2026-11-29T11:08:00Z"
+      model: gpt-5.5-codex
+      text: "*** Begin Patch\n*** Update File: src/invoice.rs\n@@\n-    total.round()\n+    total.round_dp(2)\n*** End Patch"
+      lang: ~
+      files:
+        - /tmp/aigrep-fixture/billing-api/src/invoice.rs
+    - idx: 3
+      role: tool
+      ts: "2026-11-29T11:09:00Z"
+      model: gpt-5.5-codex
+      text: "mcp__linear__search rounding\nBILL-42 rounding drift"
+      lang: ~
+      files: []
+    - idx: 4
+      role: agent
+      ts: "2026-11-29T11:10:00Z"
+      model: gpt-5.5-codex
+      text: "Totals were rounded per line. Round once:"
+      lang: ~
+      files: []
+    - idx: 5
+      role: code
+      ts: "2026-11-29T11:10:00Z"
+      model: gpt-5.5-codex
+      text: let total = lines.sum().round_dp(2);
+      lang: rust
+      files: []
+    - idx: 6
+      role: agent
+      ts: "2026-11-29T11:10:00Z"
+      model: gpt-5.5-codex
+      text: That fixes the drift.
+      lang: ~
+      files: []
+    - idx: 7
+      role: shell
+      ts: "2026-11-29T11:11:00Z"
+      model: gpt-5.5-codex
+      text: "cargo test\nok. 12 passed"
+      lang: ~
+      files: []
+- key:
+    harness: cdx
+    id: 0193a1b2-c3d4-7e5f-8a9b-00000000000b
+  synthetic_id: false
+  store: sessions
+  source_path: ".codex/sessions/2026/12/01/rollout-2026-12-01T09-00-00-0193a1b2-c3d4-7e5f-8a9b-00000000000b.jsonl"
+  project: /tmp/aigrep-fixture/billing-api
+  title: ~
+  branch: fix/rounding
+  models:
+    - gpt-5.5
+  started: "2026-12-01T09:00:00Z"
+  updated: "2026-12-01T09:06:00Z"
+  kind: Main
+  parent: ~
+  forked_from:
+    harness: cdx
+    id: 0193a1b2-c3d4-7e5f-8a9b-00000000000a
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-01T09:01:00Z"
+      model: ~
+      text: Add a regression test for the cent drift
+      lang: ~
+      files: []
+    - idx: 1
+      role: shell
+      ts: "2026-12-01T09:02:00Z"
+      model: gpt-5.5
+      text: "cargo test invoice\ntest invoice::drift ... ok"
+      lang: ~
+      files: []
+    - idx: 2
+      role: diff
+      ts: "2026-12-01T09:03:00Z"
+      model: gpt-5.5
+      text: "/tmp/aigrep-fixture/billing-api/tests/drift.rs\n#[test]\nfn drift() {}"
+      lang: ~
+      files:
+        - /tmp/aigrep-fixture/billing-api/tests/drift.rs
+    - idx: 3
+      role: agent
+      ts: "2026-12-01T09:04:00Z"
+      model: gpt-5.5
+      text: Added tests/drift.rs; it passes.
+      lang: ~
+      files: []
+    - idx: 4
+      role: shell
+      ts: "2026-12-01T09:05:00Z"
+      model: gpt-5.5
+      text: "git status\nnothing to commit"
+      lang: ~
+      files: []
+- key:
+    harness: cdx
+    id: 0193a1b2-c3d4-7e5f-8a9b-00000000000d
+  synthetic_id: false
+  store: sessions
+  source_path: ".codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-0193a1b2-c3d4-7e5f-8a9b-00000000000d.jsonl"
+  project: /tmp/aigrep-fixture/billing-api
+  title: ~
+  branch: ~
+  models: []
+  started: "2026-12-02T10:00:00Z"
+  updated: "2026-12-02T10:02:00Z"
+  kind: Subagent
+  parent:
+    harness: cdx
+    id: 0193a1b2-c3d4-7e5f-8a9b-00000000000b
+  forked_from: ~
+  imported_from: ~
+  resume_off: subagent · resume the parent session
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-02T10:01:00Z"
+      model: ~
+      text: Review the drift fix
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-02T10:02:00Z"
+      model: ~
+      text: Looks right.
+      lang: ~
+      files: []
+- key:
+    harness: cdx
+    id: 0193a1b2-c3d4-7e5f-8a9b-00000000000c
+  synthetic_id: false
+  store: archived
+  source_path: ".codex/archived_sessions/rollout-2026-11-20T08-00-00-0193a1b2-c3d4-7e5f-8a9b-00000000000c.jsonl.zst"
+  project: /tmp/aigrep-fixture/gone-project
+  title: ~
+  branch: main
+  models:
+    - gpt-5.5-codex
+  started: "2026-11-20T11:05:00Z"
+  updated: "2026-11-20T11:11:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-11-20T11:06:00Z"
+      model: ~
+      text: Why do invoice totals drift by a cent?
+      lang: ~
+      files: []
+    - idx: 1
+      role: shell
+      ts: "2026-11-20T11:07:00Z"
+      model: gpt-5.5-codex
+      text: "rg -n round src/\nsrc/invoice.rs:12: total.round()"
+      lang: ~
+      files: []
+    - idx: 2
+      role: diff
+      ts: "2026-11-20T11:08:00Z"
+      model: gpt-5.5-codex
+      text: "*** Begin Patch\n*** Update File: src/invoice.rs\n@@\n-    total.round()\n+    total.round_dp(2)\n*** End Patch"
+      lang: ~
+      files:
+        - /tmp/aigrep-fixture/gone-project/src/invoice.rs
+    - idx: 3
+      role: tool
+      ts: "2026-11-20T11:09:00Z"
+      model: gpt-5.5-codex
+      text: "mcp__linear__search rounding\nBILL-42 rounding drift"
+      lang: ~
+      files: []
+    - idx: 4
+      role: agent
+      ts: "2026-11-20T11:10:00Z"
+      model: gpt-5.5-codex
+      text: "Totals were rounded per line. Round once:"
+      lang: ~
+      files: []
+    - idx: 5
+      role: code
+      ts: "2026-11-20T11:10:00Z"
+      model: gpt-5.5-codex
+      text: let total = lines.sum().round_dp(2);
+      lang: rust
+      files: []
+    - idx: 6
+      role: agent
+      ts: "2026-11-20T11:10:00Z"
+      model: gpt-5.5-codex
+      text: That fixes the drift.
+      lang: ~
+      files: []
+    - idx: 7
+      role: shell
+      ts: "2026-11-20T11:11:00Z"
+      model: gpt-5.5-codex
+      text: "cargo test\nok. 12 passed"
+      lang: ~
+      files: []

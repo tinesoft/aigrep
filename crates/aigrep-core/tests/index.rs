@@ -62,7 +62,7 @@ impl Adapter for Lines {
                 .map(|rd| rd.map(|e| e.unwrap().path()).collect())
                 .unwrap_or_default();
             paths.sort();
-            out.extend(paths.into_iter().map(|path| StoreFile { path, store }));
+            out.extend(paths.into_iter().map(|path| StoreFile::file(path, store)));
         }
         out
     }
