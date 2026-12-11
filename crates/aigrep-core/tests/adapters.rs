@@ -84,3 +84,61 @@ fn claude_code_subagents_are_sessions_in_the_parents_project() {
     );
     assert!(sub.resume_off.is_some());
 }
+
+#[test]
+fn codex_sessions() {
+    let read = read_all(HarnessId::Cdx);
+    insta::assert_yaml_snapshot!("cdx_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("cdx_warnings", read.warnings);
+}
+
+#[test]
+fn codex_reads_live_archived_and_compressed_rollouts() {
+    let read = read_all(HarnessId::Cdx);
+    let mut ids: Vec<(&str, &str)> = read
+        .sessions
+        .iter()
+        .map(|s| (&s.key.id[33..], s.store))
+        .collect();
+    ids.sort();
+    assert_eq!(
+        ids,
+        [
+            ("00a", "sessions"),
+            ("00b", "sessions"),
+            ("00c", "archived"),
+            ("00d", "sessions")
+        ]
+    );
+}
+
+#[test]
+fn codex_drops_injected_context_and_gives_each_message_one_role() {
+    let read = read_all(HarnessId::Cdx);
+    let a = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.ends_with("00a"))
+        .unwrap();
+    let roles: Vec<(Role, &str)> = a
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Why do invoice totals drift by a cent?"),
+            (Role::Shell, "rg -n round src/"),
+            (Role::Diff, "*** Begin Patch"),
+            (Role::Tool, "mcp__linear__search rounding"),
+            (Role::Agent, "Totals were rounded per line. Round once:"),
+            (Role::Code, "let total = lines.sum().round_dp(2);"),
+            (Role::Agent, "That fixes the drift."),
+            (Role::Shell, "cargo test"),
+        ]
+    );
+    assert_eq!(a.title.as_deref(), Some("invoice cent drift"));
+    assert_eq!(a.branch.as_deref(), Some("main"));
+    assert_eq!(a.models, ["gpt-5.5-codex"]);
+}

@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+use super::common::{
+    append, between, sorted_dirs, sorted_entries, split_fences, str_at, ParseErrors,
+    SUBAGENT_RESUME_OFF,
+};
 use super::{Adapter, AdapterWarning, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
@@ -34,8 +38,6 @@ static INFO: AdapterInfo = AdapterInfo {
         },
     }],
 };
-
-const SUBAGENT_RESUME_OFF: &str = "subagent · resume the parent session";
 
 impl Adapter for ClaudeCode {
     fn info(&self) -> &'static AdapterInfo {
@@ -63,7 +65,7 @@ impl Adapter for ClaudeCode {
         }
         files
             .into_iter()
-            .map(|path| StoreFile { path, store: "cli" })
+            .map(|path| StoreFile::file(path, "cli"))
             .collect()
     }
 
@@ -146,21 +148,6 @@ impl Adapter for ClaudeCode {
     }
 }
 
-fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).collect())
-        .unwrap_or_default();
-    out.sort();
-    out
-}
-
-fn sorted_dirs(dir: &Path) -> Vec<PathBuf> {
-    sorted_entries(dir)
-        .into_iter()
-        .filter(|p| p.is_dir())
-        .collect()
-}
-
 /// `*.jsonl`, minus the `.orphaned-` and `.superseded-` copies Claude Code sets aside.
 fn is_transcript(path: &Path) -> bool {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -191,16 +178,6 @@ fn first_cwd(path: &Path) -> Option<String> {
             matches!(str_at(v, "type"), Some("user" | "assistant")) && str_at(v, "cwd").is_some()
         })
         .and_then(|v| str_at(&v, "cwd").map(str::to_owned))
-}
-
-fn str_at<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key).and_then(Value::as_str)
-}
-
-#[derive(Default)]
-struct ParseErrors {
-    count: u32,
-    first: String,
 }
 
 #[derive(Default)]
@@ -449,22 +426,6 @@ impl Transcript {
     }
 }
 
-fn between<'a>(s: &'a str, open: &str, close: &str) -> Option<&'a str> {
-    let start = s.find(open)? + open.len();
-    let end = s[start..].find(close)? + start;
-    Some(&s[start..end])
-}
-
-fn append(text: &mut String, more: &str) {
-    if more.trim().is_empty() {
-        return;
-    }
-    if !text.is_empty() {
-        text.push('\n');
-    }
-    text.push_str(more);
-}
-
 /// The useful text of a structured `toolUseResult`: a patch, shell output or written content.
 fn result_text(r: &Value) -> Option<String> {
     if let Some(Value::Array(hunks)) = r.get("structuredPatch") {
@@ -517,42 +478,4 @@ fn summarise(input: &Value) -> String {
             .join(" "),
         _ => String::new(),
     }
-}
-
-/// Splits agent prose on fenced code blocks, in order: prose is `Agent`, fences are `Code`.
-fn split_fences(text: &str) -> Vec<(Role, Option<String>, String)> {
-    let mut out = vec![];
-    let mut buf: Vec<&str> = vec![];
-    let mut fence: Option<Option<String>> = None;
-    let flush = |out: &mut Vec<_>, buf: &mut Vec<&str>, role, lang| {
-        let joined = buf.join("\n");
-        let body = if role == Role::Code {
-            joined.trim_matches('\n')
-        } else {
-            joined.trim()
-        };
-        if !body.trim().is_empty() {
-            out.push((role, lang, body.to_owned()));
-        }
-        buf.clear();
-    };
-    for line in text.lines() {
-        if let Some(rest) = line.trim_start().strip_prefix("```") {
-            match fence.take() {
-                Some(lang) => flush(&mut out, &mut buf, Role::Code, lang),
-                None => {
-                    flush(&mut out, &mut buf, Role::Agent, None);
-                    let lang = rest.trim();
-                    fence = Some((!lang.is_empty()).then(|| lang.to_owned()));
-                }
-            }
-        } else {
-            buf.push(line);
-        }
-    }
-    match fence {
-        Some(lang) => flush(&mut out, &mut buf, Role::Code, lang),
-        None => flush(&mut out, &mut buf, Role::Agent, None),
-    }
-    out
 }
