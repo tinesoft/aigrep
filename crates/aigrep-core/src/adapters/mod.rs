@@ -102,6 +102,11 @@ pub trait Adapter: Sync {
     fn discover(&self, env: &Env) -> Vec<StoreFile>;
     /// Reads one store file. A parse error skips a record or a session, never the adapter.
     fn read(&self, file: &StoreFile, env: &Env, out: &mut dyn Sink);
+    /// Folders a watcher follows recursively for new and changed store files. Empty (the
+    /// default) lets the core derive them from the files `discover` finds.
+    fn watch_roots(&self, _env: &Env) -> Vec<PathBuf> {
+        vec![]
+    }
 }
 
 static REGISTRY: &[&dyn Adapter] = &[

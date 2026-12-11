@@ -9,6 +9,7 @@ mod env;
 mod error;
 pub mod hook;
 mod index;
+mod live;
 pub mod model;
 mod parse;
 mod query;
@@ -22,7 +23,8 @@ use chrono::{DateTime, Utc};
 pub use browse::{IndexStats, Transcript};
 pub use env::Env;
 pub use error::{Error, Result};
-pub use index::{IndexProgress, RescanSummary};
+pub use index::{IndexProgress, IndexState, RescanSummary, StoreProgress};
+pub use live::{IndexEvent, Indexer, LiveOptions, Trigger, Watching};
 pub use model::*;
 pub use parse::{tokenize, MatchMode, Token, TokenKind};
 pub use query::{
@@ -61,7 +63,50 @@ impl Aigrep {
     /// Brings the index in step with the stores: re-reads only the store files that changed and
     /// removes what the stores no longer hold. Reports progress after each commit.
     pub fn rescan(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
-        self.index.rescan(self.adapters, &self.env, on_progress)
+        self.index.rescan(
+            self.adapters,
+            &self.env,
+            index::Reread::Changed,
+            on_progress,
+        )
+    }
+
+    /// [`Aigrep::rescan`] limited to `harnesses`.
+    pub fn rescan_harnesses(
+        &mut self,
+        harnesses: &[HarnessId],
+        on_progress: &mut dyn FnMut(IndexProgress),
+    ) -> Result<RescanSummary> {
+        let adapters: Vec<&dyn adapters::Adapter> = self
+            .adapters
+            .iter()
+            .copied()
+            .filter(|a| harnesses.contains(&a.info().id))
+            .collect();
+        self.index
+            .rescan(&adapters, &self.env, index::Reread::Changed, on_progress)
+    }
+
+    /// Re-reads every store file, whatever its rescan key. Sessions whose content is unchanged
+    /// are left alone, so readers keep seeing them throughout.
+    pub fn reindex(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
+        self.index
+            .rescan(self.adapters, &self.env, index::Reread::All, on_progress)
+    }
+
+    /// What opening found: an existing index, a new one (first run) or a rebuilt one.
+    pub fn state(&self) -> IndexState {
+        self.index.state
+    }
+
+    /// A second, read-only facade on the same index: it sees each batch another facade (an
+    /// [`Indexer`]) commits, without waiting for the rescan to finish.
+    pub fn reader(&self) -> Result<Aigrep> {
+        Ok(Aigrep {
+            env: self.env.clone(),
+            index: self.index.reader()?,
+            adapters: self.adapters,
+        })
     }
 
     /// Rescans only `harness`'s stores (Sources' `enter`).
