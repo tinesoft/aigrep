@@ -61,33 +61,87 @@ Streaming: the TUI must be usable while indexing runs. Results include whatever 
 splash can be skipped with `esc`.
 
 ## Data model
+Decided in [Adapter trait and session model](../../.scratch/aigrep/issues/30-adapter-trait-and-session-model.md).
+All times are stored in UTC and shown in local time. Fields marked `?` are `Option`.
 ```rust
 enum HarnessId { Cla, Cdx, Agy, Cpc, Cpv, Grk, Vib, Cur, Dvn, Kir, Zed, Opc, Aid, Cln, Fdr, Qwn, Kil, Gse, Cnt }
 enum Support { Full, Partial, Experimental }        // ● good / ◐ warn / ○ dim
 enum Role { User, Agent, Tool, Shell, Diff, Code }  // ▸ accent-bold / ◇ info / ⚙ dim / $ good / ± warn / ‹› dim
+
+// static, one per harness, in table order; the Adapters table below is this data
+struct AdapterInfo { id: HarnessId, name: &'static str, family: Family, support: Support, stores: &'static [StoreDesc] }
+struct StoreDesc {
+    id: &'static str,             // "cli", "ide", "legacy", "sdk", …
+    label: &'static str,          // shown in Sources
+    priority: u8,                 // which copy of a duplicated session wins (higher wins)
+    resume: ResumeSpec,
+}
+enum ResumeSpec {
+    Command { template: &'static str /* {id} {project} {source_path} */, from_project: bool },
+    Unavailable { reason: &'static str },
+}
+
+struct SessionKey { harness: HarnessId, id: String }
 struct Session {
-    id: String, harness: HarnessId, project: PathBuf, project_exists: bool,
-    branch: Option<String>, model: Option<String>, started: DateTime<Local>, duration: Duration,
-    messages: Vec<Message>, source_path: PathBuf,
+    key: SessionKey, synthetic_id: bool,           // Aider: <8 hex of blake3(source_path)>-<YYYYMMDDTHHMMSS>[-n]
+    store: &'static str,                           // StoreDesc.id
+    source_path: PathBuf,                          // the store file this copy came from
+    project: Option<PathBuf>,                      // None: "(no project)", never an orphan
+    title: Option<String>,                         // redacted; indexed and in --json/export, not shown in the TUI
+    branch: Option<String>,
+    models: Vec<String>,                           // distinct, most used first
+    started: DateTime<Utc>, updated: DateTime<Utc>, // required: harness time → store row time → file mtime
+    kind: SessionKind,                             // Main | Subagent
+    parent: Option<SessionKey>,                    // subagents
+    forked_from: Option<SessionKey>,               // recorded only
+    imported_from: Option<SessionKey>,             // Cline imports; both sessions are kept
+    resume_off: Option<String>,                    // reason that switches off the store's resume for this session
+    messages: Vec<Message>,
 }
-struct Message {
-    idx: u32, role: Role, ts: DateTime<Local>, text: String,
-    code: Option<(String /*lang*/, Vec<String>)>, diff_lines: Vec<String>,
-    shell_output: Vec<String>, files_touched: Vec<PathBuf>,
+struct Message {                                   // exactly one role: adapters split mixed records in order
+    idx: u32, role: Role, ts: Option<DateTime<Utc>>, model: Option<String>,
+    text: String, lang: Option<String>, files: Vec<PathBuf>,
 }
-struct Hit { session_id: String, msg_idx: u32, ranges: Vec<Range<usize>>, score: f32 }
-struct AdapterInfo {
-    id: HarnessId, name: &'static str, family: Family, support: Support,
-    store_globs: Vec<String>, resume: Option<&'static str /* "{id}" template */>,
-    no_resume_why: Option<&'static str>,
-}
+struct Hit { session: SessionKey, msg_idx: u32, ranges: Vec<Range<usize>>, score: f32 }
 ```
-This model is too thin and is being replaced by
-[Adapter trait and session model](../../.scratch/aigrep/issues/30-adapter-trait-and-session-model.md). Above
-all, resume is decided **per session**, not per harness: several harnesses resume only the sessions from
-their CLI store, and some resume only from the project folder.
+- **Resume** = the session's `StoreDesc.resume`, unless `resume_off` is set. A session can only switch resume
+  off, never add one. `from_project` is the `resume_needs_project` flag of the orphan modal. A `from_project`
+  session with no project can't resume ("no project recorded").
+- **Subagents** are their own sessions (`kind: Subagent`, `parent`), searchable and counted. They take the
+  parent's project, so deleted worktrees don't make false orphans, and their resume is off ("subagent · resume
+  the parent session"). The reader header shows `↳ subagent of <parent id>`.
+- **Forks** are `Main` sessions; each indexes only its own file's messages, not the prefix it inherits.
+- **Duplicates within a harness:** the index keeps every copy, keyed by `(harness, id, store file)`. After each
+  batch the writer marks the highest-priority surviving copy `visible`; queries see only visible copies.
+- **No project:** grouped under `(no project)`; cd, editor and pane are off; `project:` facets never match.
+- `duration` is derived (`updated - started`). The `model:` facet matches if any message's model matches.
+- **Orphan** = the project folder is missing. It isn't stored: the TUI and CLI `stat` each distinct project
+  at startup, and a failed `enter`/`r` opens the orphan modal.
+
+### Adapter contract
+```rust
+trait Adapter: Sync {
+    fn info(&self) -> &'static AdapterInfo;
+    fn discover(&self, env: &Env) -> Vec<StoreFile>;                 // the rescan units
+    fn read(&self, file: &StoreFile, env: &Env, out: &mut dyn Sink); // emits Session | AdapterWarning
+}
+enum AdapterWarning { UnknownSchema { version: String }, Encrypted { count: u32 },
+                      ParseErrors { count: u32, first: String }, StoreUnreadable { path: PathBuf, why: String } }
+```
+- `Env` (home, data, config and editor dirs, env vars) is injected; adapters never read the real environment.
+- The core makes the SQLite snapshot copy and passes its path to `read`. One scoped thread per adapter feeds the
+  writer's channel. A parse error skips the record or session, never the adapter. Warnings are aggregated per
+  adapter for Sources.
+- Shared formats are plain modules (`formats::cline_tasks` for `cln` and `kil` legacy, `formats::opencode_db`
+  for `opc` and `kil`), with no adapter inheritance. A static registry lists the adapters in table order.
+- Each aig reads only the OS it runs on (no WSL ↔ Windows bridge in v1).
+- **Fixtures:** `crates/aigrep-core/tests/fixtures/<code>/home/…` copies the real layout under a fake home,
+  one folder per store generation, captured from real runs where possible and scrubbed (fake tokens that match
+  the redaction rules). Each adapter has an `insta` snapshot of its parsed sessions.
+- **Read-only guard test:** copy every fixture to a temp dir, make it read-only recursively (directories too),
+  run a full index through the real writer, then assert the tree manifest (paths, sizes, mtimes, hashes) is
+  identical and no file appeared. It runs on Linux, macOS and Windows CI.
 `Family`: Anthropic, OpenAI, Google, GitHub, xAI, Mistral, Editors, Open-source/other.
-Orphan = `!project_exists`.
 
 ## Adapters (19, all in the MVP)
 For each adapter: verify the real store path(s) and format on macOS, Linux and Windows/WSL; parse
@@ -381,8 +435,8 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 - `cargo clippy -D warnings`, `cargo test` (parser, ranking, redaction, every adapter fixture).
 - Snapshot tests of each screen at 132×40 with ratatui's `TestBackend`, compared visually against the
   prototype.
-- No write ever lands in a harness store. Add a test that runs every adapter against a read-only fixture
-  copy.
+- No write ever lands in a harness store. The read-only guard test (see *Adapter contract*) runs every adapter
+  against a read-only fixture copy and checks that nothing changed.
 - Startup to interactive in under 150 ms with a warm index, and search under 50 ms on 5k sessions.
 
 Start by reading the prototype and summarising its screens back to me. Then list your verified store

@@ -108,6 +108,7 @@ ticket and been resolved, or been judged settled enough for the spec.
 - [Index design](issues/04-index-design.md): SQLite in WAL mode, one writer thread, batched commits that stream to the TUI; FTS5 `trigram` with external content on redacted `messages` (64 KB cap per message); **redact before indexing**, and reveal re-reads the store; SQLite stores are read from a **snapshot copy**; rescan by store file (mtime, size) with a session-hash diff; the index **mirrors** the stores (deletions follow); `notify` watcher with a polling fallback; rebuild on schema change, never migrate; hit ranges computed in Rust for each match mode, with FTS5 only finding and ranking candidates.
 - [Exit actions](issues/05-exit-actions.md): the `aig()` wrapper exports `AIGREP_CD_FILE` (which is also how aig detects the hook); the rc gets an `eval` line, or a static block for npx users, appended only once; resume runs shell-words argv after a `PATH` check (`exec` on Unix, spawn and wait on Windows) and leaves the shell in the project; new `resume_needs_project` flag for orphans; panes via tmux, zellij, Windows Terminal or WezTerm; editors on a GUI list are detached, others suspend the TUI; clipboard is arboard with OSC 52 (over SSH, with no display, and always on Linux); shells are zsh, bash, fish and pwsh only.
 - [Reconcile the adapter table](issues/29-reconcile-adapter-table.md): 22 → **19** harnesses: sunset ones removed (Gemini CLI, Roo Code, Amp), Windsurf → **Devin `dvn`** (Cascade not read); support level measures reading only; **resume is per session** with a from-project flag; encrypted stores never decrypted; table ported into `plan.md`, `design.md` and the prototype, along with the Exit actions UI.
+- [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md): resume on static **store descriptors** (a session can only switch it off); `(harness, id)` keys with every duplicate copy kept and the best one `visible`; subagents are their own sessions in the parent's project; `project: Option` (`(no project)`, not an orphan); one role per message; an injected `Env` with core-made SQLite snapshots; a fixture tree under a fake home and a read-only guard test; written into `plan.md`'s *Data model* and *Adapter contract*.
 
 ## Not yet specified
 
@@ -125,9 +126,9 @@ Otherwise mark it settled here, and `/to-spec` takes the defaults from `plan.md`
   `IndexProgress` commit event.
 - **Headless CLI surface.** Exact output formats for plain text and `--json`, `--file`, `sources`,
   `index`.
-- **Testing strategy.** `insta` snapshots at 132×40 (as in aikill), the read-only fixture guard
-  test (shape set by [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md)),
-  and performance budgets (startup under 150 ms, search under 50 ms on 5k sessions).
+- **Testing strategy.** `insta` snapshots at 132×40 (as in aikill) and performance budgets (startup
+  under 150 ms, search under 50 ms on 5k sessions). Fixtures and the read-only guard test are settled
+  by [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md).
 
 ### Build only: goes straight into the spec
 
@@ -158,3 +159,6 @@ Nothing to decide here. These are listed so `/to-spec` doesn't drop them; they n
 - **Sunset harnesses** (Gemini CLI, Roo Code, Amp, Windsurf Cascade): no adapter, not even for leftover
   sessions. Ruled out in [Reconcile the adapter table](issues/29-reconcile-adapter-table.md); their research
   stays under `.scratch/aigrep/research/`.
+- **Reading stores across WSL and Windows** (`/mnt/c/…` from WSL, `\\wsl$` from Windows). Each aig reads
+  only the OS it runs on; a bridge is a v1.1 candidate. Ruled out in
+  [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md).

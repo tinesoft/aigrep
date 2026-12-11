@@ -40,11 +40,24 @@ _Avoid_: Legacy harness, deprecated harness
 ### Sessions
 
 **Session**:
-One conversation with a harness, tied to a project, made of ordered messages.
+One conversation with a harness, made of ordered messages, usually tied to a project. One session is one
+id within its harness; when a harness keeps several copies of it (old and new stores), aigrep shows one.
 _Avoid_: Chat, conversation, thread, task
 
+**Subagent session**:
+A session a harness starts on its own from inside another session (its parent) to do part of the work.
+It belongs to the parent's project and is resumed through the parent.
+_Avoid_: Sidechain, child task
+
+**Fork**:
+A new session started as a copy of an existing one; it has its own id and is a session in its own right.
+
+**Imported session**:
+A session one harness copied from another harness's store (Cline importing Claude Code); both stay in aigrep.
+
 **Message**:
-One turn inside a session, with exactly one role.
+One turn inside a session, with exactly one role. A harness record that mixes roles (text and a tool call)
+becomes several messages.
 _Avoid_: Turn, entry, event
 
 **Role**:
@@ -56,7 +69,8 @@ The folder a session was run in.
 _Avoid_: Workspace, repo, cwd
 
 **Orphan**:
-A project whose folder no longer exists on disk; its sessions stay searchable.
+A project whose folder no longer exists on disk; its sessions stay searchable. A session with no project
+recorded is not an orphan.
 _Avoid_: Deleted project, stale project
 
 **Resume**:

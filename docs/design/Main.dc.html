@@ -65,8 +65,14 @@ const H = {
   cnt:{n:'Continue',         f:'oss',       s:'partial', ag:'cn',    store:'~/.continue/sessions',                       sess:0,    size:'—',      last:'—',   st:'none', res:null, why:'no resume by id · cn --fork {id} copies it into a new session', d:['#d8eea8','#383f1b'], l:['#5a6a1e','#eef4d6']},
 };
 const H_ORDER = ['cla','cdx','agy','cpc','cpv','grk','vib','cur','dvn','kir','zed','opc','aid','cln','fdr','qwn','kil','gse','cnt'];
-// resume is decided per session: a session from a store that can't resume (S.ide) gets the harness's reason instead
-const resOf = S => { const h = H[S.h]; return h.res && !S.ide ? {cmd:h.res, np:!!h.np} : {cmd:null, why:h.why}; };
+// resume is decided per session: a session from a store that can't resume (S.ide) gets the harness's reason instead;
+// a subagent session resumes through its parent; a session with no project can't resume a from-project command
+const NOP = '(no project)';
+const resOf = S => { const h = H[S.h];
+  if(S.parent) return {cmd:null, why:'subagent · resume the parent session'};
+  if(!h.res || S.ide) return {cmd:null, why:h.why};
+  if(S.p===NOP && h.np) return {cmd:null, why:'no project recorded'};
+  return {cmd:h.res, np:!!h.np}; };
 const fillCmd = (t,S,id) => t.replace('{id}', id==null ? S.id : id).replace('{project}', S.p).replace('{source_path}', S.p+'/.aider.chat.history.md');
 const PANE_WHY = 'needs tmux, zellij, Windows Terminal or WezTerm';
 const SHELLS = ['zsh','bash','fish','pwsh'];
@@ -179,6 +185,12 @@ const DEF = [
     m:[ {r:'user', t:'19:40', x:'widget refresh hits the weather API [[rate limit]] — cache for 15 minutes', rel:.66} ]},
   { id:'3af2b4d6-7e9a-4b13-bf5f-7b9d1f3b5d7f', h:'cpv', p:'~/code/design-system', br:'main', d:'2026-11-27', t:'10:20', dur:8, model:'gpt-5', files:['.github/workflows/chromatic.yml'],
     m:[ {r:'agent',t:'10:22', x:'Chromatic\'s upload hit a [[rate limit]]; the job now retries after the window resets.', rel:.55} ], ask:'why does the visual test job fail on Mondays?'},
+  // a subagent session: its own session, linked to its parent, in the parent's project; resume goes through the parent
+  { id:'4b03c5e7-8f1b-4c24-8a60-8cae2f4c6e80', h:'cla', parent:'8f2c41d9-6b1e-4a7c-9d2f-1e0b5c7a3f88', p:'~/code/billing-api', br:'feat/rate-limit', d:'2026-12-08', t:'14:31', dur:3, model:'claude-haiku-4.5', files:['src/middleware/ratelimit.rs'],
+    m:[ {r:'agent',t:'14:33', x:'Found two existing [[rate limit]] helpers; neither is wired into the charges router.', rel:.53} ], ask:'find every rate limiter already in the codebase'},
+  // a session with no project recorded (Zed threads before 2026-02, Copilot empty-window chats): not an orphan; cd, editor and pane are off
+  { id:'5c14d6f8-9a2c-4d35-9b71-9dbf3a5d7f91', h:'zed', p:'(no project)', br:'—', d:'2026-11-14', t:'09:05', dur:6, model:'claude-sonnet-4.5', files:[],
+    m:[ {r:'user', t:'09:05', x:'what headers should a [[rate limit]] response carry besides Retry-After?', rel:.5} ]},
 ];
 
 const SYN_ASK = ['why does the client retry storm when we hit the [[rate limit]]?','add a [[rate limit]] test for the burst case',
@@ -465,6 +477,7 @@ class Component extends DCLogic {
     const inc = (e,val,sub) => { if(!e) return true; const v = val.toLowerCase(); const m = x => sub ? v.indexOf(x)>=0 : v===x;
       if(e.inc.length && !e.inc.some(m)) return false; if(e.exc.some(m)) return false; return true; };
     if(!inc(f.harness,S.h,false)) return false;
+    if(f.project && S.p===NOP) return false;   // project: facets never match a session with no project
     if(!inc(f.project,S.p,true)) return false;
     if(!inc(f.branch,S.br,true)) return false;
     if(!inc(f.model,S.model,true)) return false;
@@ -1121,7 +1134,7 @@ class Component extends DCLogic {
       const last = same.slice().sort((a,b)=>this.ts(b)-this.ts(a))[0];
       this.text(px+3,r.y+2,this.clip(S.p,pw-6),orph?C('bad'):C('info'),null,true);
       const kv = [
-        ['status', orph ? '✗ orphaned · folder deleted' : '● exists', orph?C('bad'):C('good')],
+        ['status', orph ? '✗ orphaned · folder deleted' : S.p===NOP ? '— no project recorded' : '● exists', orph?C('bad'):S.p===NOP?C('faint'):C('good')],
         ['branch', orph ? '— (no repo)' : '⎇ '+(S.br==='main'?'main':S.br)+' · clean', orph?C('faint'):C('fg')],
         ['last', last.d+' '+last.t+' · '+this.ago(last), C('fg')],
         ['sessions', same.length+' across '+Object.keys(hs).length+(Object.keys(hs).length===1?' harness':' harnesses'), C('fg')],
@@ -1131,7 +1144,7 @@ class Component extends DCLogic {
       const acts = [['enter','cd'],['r','resume'],['e','editor'],['o','pane']];
       let ax = px+3; const ay = r.y+10;
       const ro = resOf(S), rs = ro.cmd;
-      acts.forEach(([k,l]) => { const dis = orph || (k==='r' && !rs) || (k==='o' && !st.pane); this.text(ax,ay,'['+k+']',dis?C('faint'):C('accent'),null,!dis); ax += k.length+3; this.text(ax,ay,l,dis?C('faint'):C('fg')); this.reg(ax-k.length-3,ay,k.length+3+l.length,1,()=>this.press(k==='enter'?'Enter':k)); ax += l.length+2; });
+      acts.forEach(([k,l]) => { const dis = orph || (k==='r' && !rs) || (k==='o' && !st.pane) || (k!=='r' && S.p===NOP); this.text(ax,ay,'['+k+']',dis?C('faint'):C('accent'),null,!dis); ax += k.length+3; this.text(ax,ay,l,dis?C('faint'):C('fg')); this.reg(ax-k.length-3,ay,k.length+3+l.length,1,()=>this.press(k==='enter'?'Enter':k)); ax += l.length+2; });
       if(orph){ this.text(px+3,r.y+12,'[a]',C('accent'),null,true); this.text(px+7,r.y+12,'clean up leftovers with aikill',C('fg')); this.reg(px+3,r.y+12,34,1,()=>this.setState({modal:{kind:'orphan'}})); }
       else if(!rs){ this.text(px+3,r.y+12,this.clip('resume: '+ro.why,pw-6),C('faint')); }
       else this.text(px+3,r.y+12,this.clip('$ '+fillCmd(rs,S,this.short(S.id)+'…'),pw-6),C('faint'));
@@ -1266,7 +1279,7 @@ class Component extends DCLogic {
     const nx = this.rtext(r.x+r.w-3,y+1,'prev',C('dim')); this.rtext(nx-2,y+1,'N',C('accent'),null,true);
     const nx2 = this.rtext(nx-6,y+1,'next',C('dim')); this.rtext(nx2-2,y+1,'n',C('accent'),null,true);
     this.reg(nx2-2,y+1,6,1,()=>this.press('n')); this.reg(nx-2,y+1,6,1,()=>this.press('N'));
-    this.text(r.x+3,y+1,this.short(S.id)+'…  ·  '+S.msgs.length+' messages  ·  resume: '+(resOf(S).cmd ? fillCmd(resOf(S).cmd,S,this.short(S.id)+'…') : 'n/a — '+resOf(S).why),C('faint'));
+    this.text(r.x+3,y+1,this.short(S.id)+'…  ·  '+S.msgs.length+' messages  ·  '+(S.parent ? '↳ subagent of '+this.short(S.parent)+'…  ·  ' : '')+'resume: '+(resOf(S).cmd ? fillCmd(resOf(S).cmd,S,this.short(S.id)+'…') : 'n/a — '+resOf(S).why),C('faint'));
     this.hline(r.x+1,r.y+3,r.w-2,C('border'));
     const box = {x:r.x+2, y:r.y+4, w:Math.min(r.w-6, 112), h:r.h-5};
     const out = this.drawTranscript(S,mi,box,st.rScroll,false);
@@ -1474,6 +1487,7 @@ class Component extends DCLogic {
   applyFacet(row){ if(row.t==='radio') this.setFacet('after', cur => cur[0]===row.v ? [] : [row.v]); else this.toggleFacet(row.key,row.v); }
   act(k){
     const c = this.cur(); if(!c) return; const S = c.S, orph = this.orphan(S);
+    if(S.p===NOP && (k==='Enter'||k==='e'||k==='o'||k==='y')) return this.toast('no project recorded · cd, editor and pane are off','warn');
     if(k==='Enter'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(this.state.hook==='none') return this.setState({modal:{kind:'init'}, pickedCd:S.p}); if(this.state.hook==='rc') return this.toast('this aig didn\'t start through the hook · path copied · run "aig"','warn'); this.setState({pendingCd:S.p}); return this.toast('on exit your shell will cd '+S.p+' · q to leave'); }
     if(k==='r'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!resOf(S).cmd) return this.toast(H[S.h].n+' can\'t resume this session · '+resOf(S).why,'warn'); return this.setState({modal:{kind:'resume'}}); }
     if(k==='e'){ if(orph) return this.setState({modal:{kind:'orphan'}}); return this.toast('opening '+S.p+' in $EDITOR (code)','info'); }
