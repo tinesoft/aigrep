@@ -95,6 +95,14 @@ jobs:
           - target: x86_64-pc-windows-msvc
             runner: windows-latest
             use_cross: false
+          # Same runners as release.yml, so a retired macOS image fails here
+          # rather than at release time.
+          - target: x86_64-apple-darwin
+            runner: macos-latest
+            use_cross: false
+          - target: aarch64-apple-darwin
+            runner: macos-latest
+            use_cross: false
     env:
       CARGO_TARGET_DIR: target
     steps:

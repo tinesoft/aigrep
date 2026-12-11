@@ -3,6 +3,15 @@ name: Release
 on:
   push:
     branches: [main]
+  # The first release (no v* tag yet) only runs from here, with first_release
+  # ticked, so pushing main can never ship 1.0.0 by accident. Later releases
+  # run on push as usual. See tools/scripts/check-release.sh.
+  workflow_dispatch:
+    inputs:
+      first_release:
+        description: 'Cut the first release (1.0.0). Only needed once.'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -58,6 +67,8 @@ jobs:
   version:
     name: Version & changelog
     needs: test
+    # A dispatch can pick any branch; releases only ever come from main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,6 +116,7 @@ jobs:
           # and its `nx affected` diff would fail anyway (no local `develop` ref
           # in this checkout).
           HUSKY: 0
+          FIRST_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.first_release }}
         run: tools/scripts/check-release.sh
 
   # ── 3. Build release binaries for all targets ─────────────────────────────────
@@ -124,10 +136,10 @@ jobs:
             runner: ubuntu-latest
             use_cross: true
           - target: x86_64-apple-darwin
-            runner: macos-14
+            runner: macos-latest
             use_cross: false
           - target: aarch64-apple-darwin
-            runner: macos-14
+            runner: macos-latest
             use_cross: false
           - target: x86_64-pc-windows-msvc
             runner: windows-latest

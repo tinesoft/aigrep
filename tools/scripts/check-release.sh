@@ -7,6 +7,11 @@
 # so `--skip-publish` is always passed. The first ever release has no prior
 # tag to diff against, so it needs `--first-release`.
 #
+# The first release only runs when FIRST_RELEASE=true (set by a manual
+# workflow_dispatch of release.yml). Otherwise a push to main with no release
+# tag yet (e.g. pushing the branch for the first time) would ship 1.0.0 of
+# whatever is there.
+#
 # Emits these step outputs (to $GITHUB_OUTPUT) for downstream jobs:
 #   released  true|false — whether a new version/tag was created
 #   tag       the new tag (e.g. v0.2.0), only set when released=true
@@ -22,6 +27,13 @@ describe_release_tag() {
 }
 
 prev_tag="$(describe_release_tag)"
+
+if [ -z "$prev_tag" ] && [ "${FIRST_RELEASE:-false}" != "true" ]; then
+    echo "No release tag yet, and the first release only runs from a manual"
+    echo "dispatch of release.yml with first_release=true. Skipping."
+    echo "released=false" >> "$GITHUB_OUTPUT"
+    exit 0
+fi
 
 if [ -z "$prev_tag" ]; then
     echo "No existing release tag — running first release."

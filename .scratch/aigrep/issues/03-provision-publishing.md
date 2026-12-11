@@ -78,3 +78,13 @@ pushed and the first `release.yml` run on `main` is green (or a no-op).
 **Follow-up after the first npm release** (not part of resolving this ticket): add a GitHub Actions trusted
 publisher (`tinesoft` / `aigrep` / `release.yml`, no environment) to each of the 6 packages, then
 `gh secret delete NPM_TOKEN` and revoke the token on npmjs.com.
+
+**2026-12-11: branches pushed, accidental 1.0.0 undone.** Pushing `main` for the first time ran `release.yml`,
+whose first-release path always cuts `1.0.0`: it tagged `v1.0.0`, pushed a release commit to `main` and created a
+GitHub Release of the empty scaffold. Nothing was published, because both macOS builds failed (`macos-14` is no
+longer a supported runner). The Release and tag were deleted and `main` force-reset to `develop`. The release run
+that the force-push started was cancelled before its version job.
+
+Fixed on `develop`: the macOS builds use `macos-latest`, and CI's `cross-build` job builds both macOS targets, so
+a retired runner fails in CI. The first release now only runs from a manual `workflow_dispatch` of `release.yml`
+with `first_release` ticked. Before a `v*` tag exists, a push to `main` tests and stops.
