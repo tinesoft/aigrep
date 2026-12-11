@@ -63,3 +63,31 @@ fn session_messages_of_an_unknown_session_are_empty() {
     };
     assert!(opened(&fx).session_messages(&key).unwrap().is_empty());
 }
+
+#[test]
+fn transcript_marks_messages_cut_at_the_index_cap() {
+    let fx = Fixture::new("cla");
+    let dir = fx.home.path().join(".claude/projects/-tmp-big");
+    std::fs::create_dir_all(&dir).unwrap();
+    let id = "99999999-9999-4999-8999-999999999999";
+    let line = |uuid: &str, text: &str| {
+        format!(
+            r#"{{"type":"user","cwd":"/tmp/big","sessionId":"{id}","timestamp":"2026-11-03T10:00:00.000Z","uuid":"{uuid}","message":{{"role":"user","content":"{text}"}}}}"#
+        )
+    };
+    let big = "word ".repeat(20_000);
+    let body = [line("u-1", "short question"), line("u-2", &big)].join("\n") + "\n";
+    std::fs::write(dir.join(format!("{id}.jsonl")), body).unwrap();
+
+    let core = opened(&fx);
+    let key = SessionKey {
+        harness: HarnessId::Cla,
+        id: id.into(),
+    };
+    let t = core.transcript(&key).unwrap();
+
+    assert_eq!(t.messages.len(), 2);
+    assert!(!t.is_truncated(t.messages[0].idx));
+    assert!(t.is_truncated(t.messages[1].idx));
+    assert!(t.messages[1].text.len() <= 64 * 1024);
+}

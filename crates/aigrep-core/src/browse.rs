@@ -1,6 +1,6 @@
 //! What the TUI reads from the index besides search results: totals and a session's messages.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use chrono::{TimeZone, Utc};
@@ -66,16 +66,35 @@ pub(crate) fn stats(conn: &Connection, index_path: &Path) -> Result<IndexStats> 
     })
 }
 
+/// A session's messages for the reader, with the ones cut at the index's text cap marked.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Transcript {
+    pub messages: Vec<Message>,
+    /// `idx` of every message whose text was cut at the cap (reveal re-reads the full text).
+    pub truncated: BTreeSet<u32>,
+}
+
+impl Transcript {
+    pub fn is_truncated(&self, idx: u32) -> bool {
+        self.truncated.contains(&idx)
+    }
+}
+
 /// The visible copy's messages, in order (text redacted, as indexed).
 pub(crate) fn session_messages(conn: &Connection, key: &SessionKey) -> Result<Vec<Message>> {
+    Ok(transcript(conn, key)?.messages)
+}
+
+/// The visible copy's messages with their truncation marks.
+pub(crate) fn transcript(conn: &Connection, key: &SessionKey) -> Result<Transcript> {
     let mut stmt = conn.prepare_cached(
-        "SELECT m.idx, m.role, m.ts, m.model, m.text, m.lang, m.files
+        "SELECT m.idx, m.role, m.ts, m.model, m.text, m.lang, m.files, m.truncated
          FROM messages m JOIN sessions s ON s.id = m.session
          WHERE s.visible = 1 AND s.harness = ?1 AND s.sid = ?2
          ORDER BY m.idx",
     )?;
     let rows = stmt.query_map(params![key.harness.code(), key.id], |r| {
-        Ok(Message {
+        let message = Message {
             idx: r.get(0)?,
             role: Role::from_name(&r.get::<_, String>(1)?).unwrap_or(Role::Tool),
             ts: r
@@ -85,7 +104,16 @@ pub(crate) fn session_messages(conn: &Connection, key: &SessionKey) -> Result<Ve
             text: r.get(4)?,
             lang: r.get(5)?,
             files: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
-        })
+        };
+        Ok((message, r.get::<_, bool>(7)?))
     })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    let mut out = Transcript::default();
+    for row in rows {
+        let (message, truncated) = row?;
+        if truncated {
+            out.truncated.insert(message.idx);
+        }
+        out.messages.push(message);
+    }
+    Ok(out)
 }

@@ -17,7 +17,7 @@ use std::path::Path;
 
 use chrono::{DateTime, Utc};
 
-pub use browse::IndexStats;
+pub use browse::{IndexStats, Transcript};
 pub use env::Env;
 pub use error::{Error, Result};
 pub use index::{IndexProgress, RescanSummary};
@@ -91,6 +91,11 @@ impl Aigrep {
     /// A session's messages in order, redacted as indexed; empty when it isn't indexed.
     pub fn session_messages(&self, key: &SessionKey) -> Result<Vec<Message>> {
         browse::session_messages(&self.index.conn, key)
+    }
+
+    /// A session's messages for the reader, with the truncated ones marked.
+    pub fn transcript(&self, key: &SessionKey) -> Result<Transcript> {
+        browse::transcript(&self.index.conn, key)
     }
 
     /// The index database file.
