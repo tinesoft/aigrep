@@ -217,3 +217,65 @@ fn opencode_splits_assistant_parts_into_one_role_each() {
         Some(std::path::Path::new("/home/user/proj/shop"))
     );
 }
+
+#[test]
+fn factory_droid_sessions() {
+    let read = read_all(HarnessId::Fdr);
+    insta::assert_yaml_snapshot!("fdr_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("fdr_warnings", read.warnings);
+}
+
+#[test]
+fn factory_droid_reads_per_project_and_flat_sessions_with_one_role_each() {
+    let read = read_all(HarnessId::Fdr);
+    let ids: Vec<(&str, Option<&str>)> = read
+        .sessions
+        .iter()
+        .map(|s| {
+            (
+                &s.key.id[33..],
+                s.project.as_deref().and_then(|p| p.to_str()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("00a", Some("/home/user/proj/api")),
+            ("00b", Some("/home/user/proj/gone")),
+            ("00c", None),
+        ]
+    );
+    let a = &read.sessions[0];
+    let roles: Vec<(Role, &str)> = a
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Why does the webhook signature check fail?"),
+            (Role::Agent, "Checking the verifier."),
+            (Role::Tool, "Read /home/user/proj/api/src/verify.rs"),
+            (Role::Shell, "cargo test verify"),
+            (
+                Role::Agent,
+                "The body is re-serialized before hashing. Hash the raw bytes:"
+            ),
+            (Role::Code, "let sig = hmac(raw_body);"),
+            (Role::Agent, "That keeps the signature stable."),
+            (Role::Diff, "/home/user/proj/api/src/verify.rs"),
+            (Role::Diff, "*** Begin Patch"),
+            (Role::User, "thanks, run clippy too"),
+        ]
+    );
+    assert!(a.messages[3].text.contains("FAILED"));
+    assert_eq!(
+        a.messages[8].files,
+        [std::path::Path::new("/home/user/proj/api/src/raw.rs")]
+    );
+    assert_eq!(a.models, ["claude-opus-4-5"]);
+    assert_eq!(a.title.as_deref(), Some("webhook signature check"));
+    assert_eq!(read.sessions[1].title.as_deref(), Some("scaffold gone"));
+}

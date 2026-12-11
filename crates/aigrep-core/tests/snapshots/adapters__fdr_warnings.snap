@@ -1,0 +1,9 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- ParseErrors:
+    count: 1
+    first: "f0000000-0000-4000-8000-00000000000a.jsonl line 9: expected ident at line 1 column 2"
+- UnknownSchema:
+    version: "f0000000-0000-4000-8000-00000000000d.jsonl: no session_start and no message"
