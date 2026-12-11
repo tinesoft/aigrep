@@ -1,0 +1,9 @@
+{
+  "sessionId": "c0000000-0000-4000-8000-00000000000c",
+  "title": "WSL project",
+  "workspaceDirectory": "vscode-remote://wsl+Ubuntu/home/user/proj/wsl",
+  "history": [
+    { "message": { "role": "user", "content": "Explain the WSL path mapping" }, "contextItems": [] },
+    { "message": { "role": "assistant", "content": "The distro root maps to /." }, "contextItems": [] }
+  ]
+}

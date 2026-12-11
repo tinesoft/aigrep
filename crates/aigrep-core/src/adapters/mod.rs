@@ -10,6 +10,7 @@ use crate::Env;
 mod claude_code;
 mod codex;
 mod common;
+mod continue_dev;
 mod factory_droid;
 mod formats;
 mod opencode;
@@ -93,6 +94,7 @@ static REGISTRY: &[&dyn Adapter] = &[
     &codex::Codex,
     &opencode::OpenCode,
     &factory_droid::FactoryDroid,
+    &continue_dev::Continue,
 ];
 
 /// Reads one store file the way the index does: a SQLite store is read from a snapshot copy

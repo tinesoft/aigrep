@@ -1,0 +1,9 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- ParseErrors:
+    count: 1
+    first: "c0000000-0000-4000-8000-00000000000e.json: EOF while parsing a string at line 3 column 17"
+- UnknownSchema:
+    version: "c0000000-0000-4000-8000-00000000000f.json: no history"

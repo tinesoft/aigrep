@@ -1,0 +1,5 @@
+Hand-written fake home shaped like Continue 2.0 / cn 1.5 (see .scratch/aigrep/research/harness-store-continue.md;
+no real store was available). sessions/sessions.json is the index (epoch-ms dateCreated, one legacy snake_case
+entry). 00a: IDE session, every role, model from chatModelTitle. 00b: file:/// URI with a percent-encoded Windows
+path. 00c: vscode-remote://wsl+ URI. 00d: CLI session missing from the index (Bash tool). 00e: truncated
+mid-write. 00f: an old snake_case session with no history (unknown schema).

@@ -279,3 +279,88 @@ fn factory_droid_reads_per_project_and_flat_sessions_with_one_role_each() {
     assert_eq!(a.title.as_deref(), Some("webhook signature check"));
     assert_eq!(read.sessions[1].title.as_deref(), Some("scaffold gone"));
 }
+
+/// Continue records no update time: `updated` (and `started`, for a session missing from the
+/// index) is the copy's mtime, so it is pinned before the snapshot.
+fn pin_file_times(read: &mut Collect) {
+    let recent = chrono::Utc::now() - chrono::Duration::days(1);
+    for s in &mut read.sessions {
+        assert!(s.updated >= s.started);
+        if s.started > recent {
+            s.started = chrono::DateTime::UNIX_EPOCH;
+        }
+        s.updated = s.started;
+    }
+}
+
+#[test]
+fn continue_sessions() {
+    let mut read = read_all(HarnessId::Cnt);
+    pin_file_times(&mut read);
+    insta::assert_yaml_snapshot!("cnt_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("cnt_warnings", read.warnings);
+}
+
+#[test]
+fn continue_decodes_each_workspace_encoding_and_gives_one_role_each() {
+    let read = read_all(HarnessId::Cnt);
+    let ids: Vec<(&str, Option<&str>)> = read
+        .sessions
+        .iter()
+        .map(|s| {
+            (
+                &s.key.id[33..],
+                s.project.as_deref().and_then(|p| p.to_str()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("00a", Some("/home/user/proj/billing")),
+            ("00b", Some("c:/Users/user/proj/win app")),
+            ("00c", Some("/home/user/proj/wsl")),
+            ("00d", Some("/home/user/proj/cli")),
+        ]
+    );
+    let a = &read.sessions[0];
+    let roles: Vec<(Role, &str)> = a
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (
+                Role::User,
+                "Why does the invoice export drop the VAT column?"
+            ),
+            (Role::Agent, "Reading the exporter."),
+            (Role::Tool, "read_file src/export.ts"),
+            (Role::Shell, "npm test export"),
+            (Role::Agent, "The column list omits VAT. Add it:"),
+            (Role::Code, "export const columns = ['net', 'vat'];"),
+            (Role::Diff, "src/export.ts"),
+        ]
+    );
+    assert!(a.messages[2].text.contains("['net']"));
+    assert!(a.messages[3].text.contains("VAT column missing"));
+    assert_eq!(
+        a.messages[6].text,
+        "src/export.ts\n-['net']\n+['net', 'vat']"
+    );
+    assert_eq!(a.models, ["Claude Sonnet"]);
+    assert_eq!(a.started.to_rfc3339(), "2025-12-04T09:00:00+00:00");
+    let d = &read.sessions[3];
+    assert_eq!(d.messages[1].text, "ls migrations\n0001_init.sql");
+    let info = registry()
+        .iter()
+        .find(|a| a.info().id == HarnessId::Cnt)
+        .unwrap()
+        .info();
+    assert!(matches!(
+        info.stores[0].resume,
+        aigrep_core::ResumeSpec::Unavailable { .. }
+    ));
+}
