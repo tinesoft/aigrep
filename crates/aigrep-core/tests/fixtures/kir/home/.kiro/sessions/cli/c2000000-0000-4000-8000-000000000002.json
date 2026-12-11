@@ -1,0 +1,26 @@
+{
+  "session_id": "c2000000-0000-4000-8000-000000000002",
+  "title": "Bump the node version",
+  "cwd": "/home/user/proj/web",
+  "created_at": "2025-11-30T11:13:20.000Z",
+  "updated_at": "2025-11-30T11:17:20.000Z",
+  "session_state": {
+    "rts_model_state": {
+      "model_info": {
+        "model_id": "claude-haiku-4.5"
+      }
+    },
+    "conversation_metadata": {
+      "user_turn_metadatas": [
+        {
+          "metering_usage": [
+            {
+              "value": 0.1,
+              "unit": "credit"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

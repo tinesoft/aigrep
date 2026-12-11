@@ -1696,3 +1696,356 @@ fn cursor_transcripts_and_cli_store_give_one_role_per_message() {
     assert_eq!(cli.messages[3].text, "cargo build\nFinished dev profile");
     assert_eq!(cli.models, ["gpt-5.5"]);
 }
+
+#[test]
+fn antigravity_sessions() {
+    let read = read_all(HarnessId::Agy);
+    insta::assert_yaml_snapshot!("agy_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("agy_warnings", read.warnings);
+}
+
+#[test]
+fn antigravity_prefers_transcripts_then_the_step_database_and_counts_encrypted_files() {
+    let read = read_all(HarnessId::Agy);
+    let ids: Vec<(&str, &str, &str)> = read
+        .sessions
+        .iter()
+        .map(|s| {
+            let text = s.messages.first().map_or("", |m| m.text.as_str());
+            (&s.key.id[33..], s.store, text)
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("00a", "cli", "Why does the tile cache miss on zoom?"),
+            ("00b", "cli", "Add a retry to the geocoder client"),
+            ("00d", "app", "Summarise the routing ADR"),
+        ]
+    );
+    // e (app) and f (legacy IDE) exist only as encrypted .pb files.
+    let encrypted: u32 = read
+        .warnings
+        .iter()
+        .map(|w| match w {
+            AdapterWarning::Encrypted { count } => *count,
+            _ => 0,
+        })
+        .sum();
+    assert_eq!(encrypted, 2);
+}
+
+#[test]
+fn antigravity_reads_roles_and_project_from_transcript_and_protobuf_steps() {
+    let read = read_all(HarnessId::Agy);
+    let roles = |id: &str| -> Vec<(Role, String)> {
+        let s = read
+            .sessions
+            .iter()
+            .find(|s| s.key.id.ends_with(id))
+            .unwrap();
+        s.messages
+            .iter()
+            .map(|m| (m.role, m.text.lines().next().unwrap_or("").to_owned()))
+            .collect()
+    };
+    let a = roles("00a");
+    let a: Vec<(Role, &str)> = a.iter().map(|(r, t)| (*r, t.as_str())).collect();
+    assert_eq!(
+        a,
+        [
+            (Role::User, "Why does the tile cache miss on zoom?"),
+            (Role::Agent, "The key ignores the zoom level. Include it:"),
+            (Role::Code, "let key = (x, y, zoom);"),
+            (Role::Agent, "Then rerun the tests."),
+            (Role::Shell, "cargo test tile_cache"),
+            (Role::Diff, "/home/user/proj/maps/src/cache.rs"),
+            (Role::Tool, "view_file /home/user/proj/maps/src/lib.rs"),
+            (Role::Tool, "test tile_cache ... ok"),
+            (Role::Agent, "Fixed: zoom is part of the cache key."),
+        ]
+    );
+    let b = roles("00b");
+    let b: Vec<(Role, &str)> = b.iter().map(|(r, t)| (*r, t.as_str())).collect();
+    assert_eq!(
+        b,
+        [
+            (Role::User, "Add a retry to the geocoder client"),
+            (Role::Agent, "Wrapping the call in a backoff loop:"),
+            (Role::Code, "retry(3, || geocode(q))"),
+            (Role::Tool, "run_command cargo test geocoder"),
+            (Role::Agent, "Done: the geocoder retries three times."),
+        ]
+    );
+    let project = |id: &str| {
+        read.sessions
+            .iter()
+            .find(|s| s.key.id.ends_with(id))
+            .unwrap()
+            .project
+            .clone()
+    };
+    assert_eq!(project("00a"), Some("/home/user/proj/maps".into()));
+    assert_eq!(project("00b"), Some("/home/user/proj/geo".into()));
+    let app = read.sessions.iter().find(|s| s.store == "app").unwrap();
+    assert_eq!(app.project, None);
+}
+
+/// Kiro IDE 0.x workspace sessions record no time: they take the file's mtime, which a fixture
+/// copy resets. Pinned so the snapshot is stable.
+fn kiro() -> Collect {
+    let mut read = read_all(HarnessId::Kir);
+    let pinned = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+    for s in &mut read.sessions {
+        if s.source_path
+            .to_string_lossy()
+            .contains("workspace-sessions")
+        {
+            s.started = pinned;
+            s.updated = pinned;
+        }
+    }
+    read
+}
+
+#[test]
+fn kiro_sessions() {
+    let read = kiro();
+    insta::assert_yaml_snapshot!("kir_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("kir_warnings", read.warnings);
+}
+
+#[test]
+fn kiro_reads_every_store_generation_as_one_adapter() {
+    let read = kiro();
+    let ids: Vec<(&str, &str, &str)> = read
+        .sessions
+        .iter()
+        .map(|s| {
+            let text = s.messages.first().map_or("", |m| m.text.as_str());
+            (s.key.id.as_str(), s.store, text)
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            (
+                "k3000000-0000-4000-8000-000000000001",
+                "v3",
+                "Why is the login test flaky?"
+            ),
+            (
+                "exec-sub-1",
+                "v3",
+                "Find every place the session cookie is read"
+            ),
+            (
+                "c2000000-0000-4000-8000-000000000002",
+                "cli2",
+                "Bump node to 24 in CI"
+            ),
+            (
+                "e1000000-0000-4000-8000-000000000004",
+                "cli1",
+                "Explain the backup script"
+            ),
+            (
+                "d2000000-0000-4000-8000-000000000003",
+                "cli-db",
+                "Why does the cron job run twice?"
+            ),
+            ("f00dfeed0001", "ide", "Add dark mode to the settings page"),
+            (
+                "a0000000-0000-4000-8000-000000000005",
+                "ide",
+                "Draft a spec for CSV export"
+            ),
+        ]
+    );
+    let sub = &read.sessions[1];
+    assert_eq!(sub.kind, aigrep_core::SessionKind::Subagent);
+    assert_eq!(sub.parent.as_ref().unwrap().id, read.sessions[0].key.id);
+    assert_eq!(sub.project, read.sessions[0].project);
+    let project = |i: usize| read.sessions[i].project.clone();
+    assert_eq!(project(0), Some("/home/user/proj/auth".into()));
+    assert_eq!(project(2), Some("/home/user/proj/web".into()));
+    assert_eq!(project(3), Some("/home/user/proj/ops".into()));
+    assert_eq!(project(5), Some("/home/user/proj/ide app".into()));
+    assert_eq!(project(6), Some("/home/user/proj/spec".into()));
+}
+
+#[test]
+fn kiro_cli_sessions_resume_and_ide_sessions_do_not() {
+    let info = registry()
+        .iter()
+        .find(|a| a.info().id == HarnessId::Kir)
+        .unwrap()
+        .info();
+    let resume = |store: &str| {
+        let desc = info.stores.iter().find(|s| s.id == store).unwrap();
+        match desc.resume {
+            aigrep_core::ResumeSpec::Command { template, .. } => Some(template),
+            aigrep_core::ResumeSpec::Unavailable { .. } => None,
+        }
+    };
+    assert_eq!(resume("v3"), Some("kiro-cli chat --resume-id {id}"));
+    assert_eq!(resume("cli2"), Some("kiro-cli chat --resume-id {id}"));
+    assert_eq!(resume("cli-db"), Some("kiro-cli chat --resume-id {id}"));
+    assert_eq!(resume("cli1"), Some("kiro-cli chat --resume"));
+    assert_eq!(resume("ide"), None);
+}
+
+#[test]
+fn kiro_splits_tool_calls_into_shell_diff_and_tool() {
+    let read = kiro();
+    let roles = |i: usize| -> Vec<(Role, String)> {
+        read.sessions[i]
+            .messages
+            .iter()
+            .map(|m| (m.role, m.text.lines().next().unwrap_or("").to_owned()))
+            .collect()
+    };
+    let s = |v: &[(Role, &str)]| -> Vec<(Role, String)> {
+        v.iter().map(|(r, t)| (*r, t.to_string())).collect()
+    };
+    assert_eq!(
+        roles(0),
+        s(&[
+            (Role::User, "Why is the login test flaky?"),
+            (Role::Agent, "It races the session cookie. Await it:"),
+            (Role::Code, "await page.waitForResponse('/session');"),
+            (Role::Shell, "npm test -- login"),
+            (Role::Diff, "/home/user/proj/auth/test/login.spec.ts"),
+            (Role::Tool, "readFile /home/user/proj/auth/README.md"),
+        ])
+    );
+    assert!(read.sessions[0].messages[3].text.contains("1 passing"));
+    assert_eq!(
+        roles(2),
+        s(&[
+            (Role::User, "Bump node to 24 in CI"),
+            (Role::Agent, "Updating the workflow."),
+            (Role::Diff, "/home/user/proj/web/.github/workflows/ci.yml"),
+            (Role::Shell, "npm ci"),
+        ])
+    );
+    assert!(read.sessions[2].messages[3]
+        .text
+        .contains("added 812 packages"));
+    assert_eq!(
+        roles(4),
+        s(&[
+            (Role::User, "Why does the cron job run twice?"),
+            (Role::Agent, "Checking the crontab."),
+            (Role::Shell, "crontab -l"),
+            (Role::Agent, "It is scheduled in both crontab and systemd."),
+        ])
+    );
+    assert!(read.sessions[4].messages[2]
+        .text
+        .contains("0 * * * * run.sh"));
+    assert_eq!(
+        roles(5),
+        s(&[
+            (Role::User, "Add dark mode to the settings page"),
+            (Role::Agent, "I'll read the theme file first."),
+            (Role::Tool, "readFile src/theme.ts"),
+            (Role::Agent, "Dark mode added to settings."),
+        ])
+    );
+    assert!(read.sessions[5].messages[2]
+        .text
+        .contains("export const light"));
+}
+
+/// The relative paths an adapter discovers under `home`, given extra env vars.
+fn discovered(
+    code: HarnessId,
+    home: &std::path::Path,
+    vars: &[(&str, std::path::PathBuf)],
+) -> Vec<String> {
+    let mut all = vec![(
+        "AIGREP_HOME".to_string(),
+        home.join("aigrep").display().to_string(),
+    )];
+    all.extend(
+        vars.iter()
+            .map(|(k, v)| (k.to_string(), v.display().to_string())),
+    );
+    let env = aigrep_core::Env::new(home.to_path_buf(), home.join(".local/share"), all);
+    let adapter = registry().iter().find(|a| a.info().id == code).unwrap();
+    adapter
+        .discover(&env)
+        .into_iter()
+        .map(|f| {
+            let rel = f.path.strip_prefix(home).unwrap();
+            format!("{} {}", f.store, rel.to_string_lossy().replace('\\', "/"))
+        })
+        .collect()
+}
+
+fn touch(path: std::path::PathBuf) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, b"").unwrap();
+}
+
+#[test]
+fn kiro_finds_its_stores_on_macos_windows_and_linux_and_under_kiro_home() {
+    let home = tempfile::TempDir::new().unwrap();
+    let h = home.path();
+    let agent = "User/globalStorage/kiro.kiroagent/0cc175b9c0f1b6a831c399e269772661/x.chat";
+    touch(h.join("Library/Application Support/kiro-cli/data.sqlite3"));
+    touch(h.join("Library/Application Support/Kiro").join(agent));
+    touch(h.join("AppData/Local/kiro-cli/data.sqlite3"));
+    touch(h.join("AppData/Roaming/amazon-q/data.sqlite3"));
+    touch(h.join("AppData/Roaming/Kiro").join(agent));
+    touch(h.join(".kiro-server/data").join(agent));
+    touch(h.join("xdg/kiro-cli/data.sqlite3"));
+    touch(h.join("cfg/Kiro").join(agent));
+    touch(h.join("kh/sessions/abc/sess_1/messages.jsonl"));
+    touch(h.join("kh/sessions/cli/2.jsonl"));
+    let found = discovered(
+        HarnessId::Kir,
+        h,
+        &[
+            ("KIRO_HOME", h.join("kh")),
+            ("XDG_DATA_HOME", h.join("xdg")),
+            ("XDG_CONFIG_HOME", h.join("cfg")),
+        ],
+    );
+    let chat = |root: &str| format!("ide {root}/{agent}");
+    assert_eq!(
+        found,
+        [
+            "v3 kh/sessions/abc/sess_1/messages.jsonl".to_string(),
+            "cli2 kh/sessions/cli/2.jsonl".into(),
+            "cli-db xdg/kiro-cli/data.sqlite3".into(),
+            "cli-db Library/Application Support/kiro-cli/data.sqlite3".into(),
+            "cli-db AppData/Local/kiro-cli/data.sqlite3".into(),
+            "cli-db AppData/Roaming/amazon-q/data.sqlite3".into(),
+            chat("cfg/Kiro"),
+            chat("Library/Application Support/Kiro"),
+            chat("AppData/Roaming/Kiro"),
+            chat(".kiro-server/data"),
+        ]
+    );
+}
+
+#[test]
+fn antigravity_finds_its_three_roots_under_the_home_on_every_os() {
+    let home = tempfile::TempDir::new().unwrap();
+    let h = home.path();
+    touch(h.join(".gemini/antigravity-cli/conversations/c.db"));
+    touch(h.join(".gemini/antigravity-cli/conversations/c.db-wal"));
+    touch(h.join(".gemini/antigravity/conversations/a.pb"));
+    touch(h.join(".gemini/antigravity-ide/brain/i/.system_generated/logs/transcript.jsonl"));
+    touch(h.join(".gemini/antigravity-ide/conversations/i.pb"));
+    assert_eq!(
+        discovered(HarnessId::Agy, h, &[]),
+        [
+            "cli .gemini/antigravity-cli/conversations/c.db",
+            "app .gemini/antigravity/conversations/a.pb",
+            "ide .gemini/antigravity-ide/brain/i/.system_generated/logs/transcript.jsonl",
+        ]
+    );
+}

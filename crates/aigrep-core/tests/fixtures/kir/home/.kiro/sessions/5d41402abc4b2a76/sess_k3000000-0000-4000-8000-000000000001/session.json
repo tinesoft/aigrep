@@ -1,0 +1,10 @@
+{
+  "id": "k3000000-0000-4000-8000-000000000001",
+  "title": "Flaky login test",
+  "modelId": "claude-sonnet-4.5",
+  "workspacePaths": [
+    "/home/user/proj/auth"
+  ],
+  "createdAt": "2025-11-30T10:53:20.000Z",
+  "lastModifiedAt": "2025-11-30T11:02:20.000Z"
+}

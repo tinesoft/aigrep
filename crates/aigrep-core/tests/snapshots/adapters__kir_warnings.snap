@@ -1,0 +1,13 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- ParseErrors:
+    count: 1
+    first: "messages.jsonl line 9: key must be a string at line 1 column 2"
+- ParseErrors:
+    count: 1
+    first: "cli-db row bad: key must be a string at line 1 column 2"
+- ParseErrors:
+    count: 1
+    first: "f00dfeed0002.chat: key must be a string at line 1 column 3"

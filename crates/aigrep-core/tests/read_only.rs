@@ -86,6 +86,10 @@ fn a_full_index_of_every_fixture_store_leaves_the_stores_untouched() {
     for (text, harness) in [
         ("rate limit", HarnessId::Cla),
         ("cent drift", HarnessId::Cdx),
+        ("tile cache", HarnessId::Agy),
+        ("geocoder", HarnessId::Agy),
+        ("login test", HarnessId::Kir),
+        ("cron job", HarnessId::Kir),
         ("flaky webhook", HarnessId::Cpc),
         ("slugify", HarnessId::Grk),
         ("checkout slow", HarnessId::Opc),

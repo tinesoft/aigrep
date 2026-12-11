@@ -8,6 +8,7 @@ use crate::model::{AdapterInfo, Session};
 use crate::Env;
 
 mod aider;
+mod antigravity;
 mod claude_code;
 mod cline;
 mod codex;
@@ -22,9 +23,11 @@ mod formats;
 mod goose;
 mod grok_build;
 mod kilo_code;
+mod kiro;
 mod opencode;
 mod qwen_code;
 pub(crate) mod snapshot;
+mod tool_calls;
 mod vibe;
 mod zed;
 
@@ -104,12 +107,14 @@ pub trait Adapter: Sync {
 static REGISTRY: &[&dyn Adapter] = &[
     &claude_code::ClaudeCode,
     &codex::Codex,
+    &antigravity::Antigravity,
     &copilot_cli::CopilotCli,
     &copilot_vscode::CopilotVsCode,
     &grok_build::GrokBuild,
     &vibe::Vibe,
     &cursor::Cursor,
     &devin::Devin,
+    &kiro::Kiro,
     &zed::Zed,
     &opencode::OpenCode,
     &aider::Aider,

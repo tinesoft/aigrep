@@ -1,0 +1,11 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- ParseErrors:
+    count: 1
+    first: "transcript.jsonl line 3: not a step object"
+- Encrypted:
+    count: 1
+- Encrypted:
+    count: 1

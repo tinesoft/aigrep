@@ -1,0 +1,31 @@
+{
+  "sessionId": "a0000000-0000-4000-8000-000000000005",
+  "title": "Write the spec",
+  "selectedModel": "claude-sonnet-4",
+  "history": [
+    {
+      "message": {
+        "role": "user",
+        "content": "Draft a spec for CSV export"
+      }
+    },
+    {
+      "message": {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Spec drafted in requirements.md."
+          }
+        ]
+      }
+    },
+    {
+      "message": {
+        "role": "assistant",
+        "content": "On it."
+      },
+      "executionId": "x1"
+    }
+  ]
+}
