@@ -1,0 +1,30 @@
+{
+ "files_in_context": [
+  {
+   "path": "src/api.ts",
+   "record_state": "active",
+   "record_source": "cline_edited"
+  }
+ ],
+ "model_usage": [
+  {
+   "ts": 1764500060000,
+   "model_id": "claude-sonnet-5",
+   "model_provider_id": "anthropic",
+   "mode": "act"
+  },
+  {
+   "ts": 1764500300000,
+   "model_id": "claude-sonnet-5",
+   "model_provider_id": "anthropic",
+   "mode": "act"
+  },
+  {
+   "ts": 1764500360000,
+   "model_id": "gpt-5.5",
+   "model_provider_id": "openai",
+   "mode": "plan"
+  }
+ ],
+ "environment_history": []
+}

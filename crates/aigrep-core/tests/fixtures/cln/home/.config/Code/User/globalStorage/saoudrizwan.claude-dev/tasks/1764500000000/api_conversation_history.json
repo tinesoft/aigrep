@@ -1,0 +1,24 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "<task>\nWhy does the api client time out?\n</task>"
+   },
+   {
+    "type": "text",
+    "text": "<environment_details>\n# VSCode Visible Files\nsrc/api.ts\n\n# Current Working Directory (/home/user/proj/api) Files\nsrc/\n\n# Workspace Configuration\n{\n  \"workspaces\": {\n    \"/home/user/proj/api\": {\n      \"hint\": \"api\",\n      \"latestGitBranchName\": \"fix/timeouts\"\n    }\n  }\n}\n</environment_details>"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "The socket has no keepalive."
+   }
+  ]
+ }
+]

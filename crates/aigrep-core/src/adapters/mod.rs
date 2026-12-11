@@ -7,12 +7,15 @@ use serde::Serialize;
 use crate::model::{AdapterInfo, Session};
 use crate::Env;
 
+mod aider;
 mod claude_code;
+mod cline;
 mod codex;
 mod common;
 mod continue_dev;
 mod factory_droid;
 mod formats;
+mod kilo_code;
 mod opencode;
 pub(crate) mod snapshot;
 mod vibe;
@@ -95,7 +98,10 @@ static REGISTRY: &[&dyn Adapter] = &[
     &codex::Codex,
     &vibe::Vibe,
     &opencode::OpenCode,
+    &aider::Aider,
+    &cline::Cline,
     &factory_droid::FactoryDroid,
+    &kilo_code::KiloCode,
     &continue_dev::Continue,
 ];
 

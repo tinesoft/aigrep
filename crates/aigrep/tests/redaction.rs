@@ -19,6 +19,12 @@ fn headless_search_prints_redacted_secrets() {
         .env_remove("VIBE_HOME")
         .env_remove("CONTINUE_GLOBAL_DIR")
         .env_remove("FACTORY_HOME")
+        .env_remove("APPDATA")
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("CLINE_DIR")
+        .env_remove("CLINE_DATA_DIR")
+        .env_remove("CLINE_SESSION_DATA_DIR")
+        .env_remove("KILO_DB")
         .output()
         .expect("binary runs");
     assert!(out.status.success());

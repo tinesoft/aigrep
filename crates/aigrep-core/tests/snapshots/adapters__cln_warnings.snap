@@ -1,0 +1,12 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- ParseErrors:
+    count: 1
+    first: "1764501800000/ui_messages.json: EOF while parsing an object at line 1 column 24"
+- ParseErrors:
+    count: 1
+    first: "1764503600000_ef56g.messages.json: EOF while parsing a string at line 1 column 61"
+- UnknownSchema:
+    version: cline session manifest v2

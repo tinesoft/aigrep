@@ -1,0 +1,11 @@
+{
+ "version": 1,
+ "agent": "lead",
+ "messages": [
+  {
+   "role": "user",
+   "ts": 1764503000000,
+   "content": "Why does the API client keep failing with a Rate Limit error? (imported)"
+  }
+ ]
+}

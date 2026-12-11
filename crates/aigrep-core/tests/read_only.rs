@@ -90,6 +90,12 @@ fn a_full_index_of_every_fixture_store_leaves_the_stores_untouched() {
         ("tokenizer cache", HarnessId::Vib),
         ("webhook signature", HarnessId::Fdr),
         ("invoice export", HarnessId::Cnt),
+        ("coupon rounding", HarnessId::Aid),
+        ("keepalive", HarnessId::Cln),
+        ("request ids", HarnessId::Cln),
+        ("cache the build", HarnessId::Cln),
+        ("pdfkit", HarnessId::Kil),
+        ("integer cents", HarnessId::Kil),
     ] {
         let found = core.search(&Query::literal(text)).unwrap();
         let harnesses: Vec<_> = found.groups.iter().map(|g| g.harness).collect();

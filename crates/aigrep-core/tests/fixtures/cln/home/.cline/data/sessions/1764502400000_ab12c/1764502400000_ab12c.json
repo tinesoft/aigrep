@@ -1,0 +1,17 @@
+{
+ "version": 1,
+ "session_id": "1764502400000_ab12c",
+ "source": "cli",
+ "pid": 4242,
+ "started_at": "2025-11-30T11:33:20Z",
+ "ended_at": "2025-11-30T11:40:00Z",
+ "status": "completed",
+ "interactive": true,
+ "provider": "anthropic",
+ "model": "claude-sonnet-5",
+ "cwd": "/home/user/proj/web",
+ "workspace_root": "/home/user/proj/web",
+ "metadata": {
+  "title": "Cache the build"
+ }
+}
