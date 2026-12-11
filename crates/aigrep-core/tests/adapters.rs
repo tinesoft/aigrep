@@ -364,3 +364,102 @@ fn continue_decodes_each_workspace_encoding_and_gives_one_role_each() {
         aigrep_core::ResumeSpec::Unavailable { .. }
     ));
 }
+
+#[test]
+fn vibe_sessions() {
+    let read = read_all(HarnessId::Vib);
+    insta::assert_yaml_snapshot!("vib_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("vib_warnings", read.warnings);
+}
+
+#[test]
+fn vibe_reads_the_current_generation_and_the_legacy_folder_with_one_role_each() {
+    let read = read_all(HarnessId::Vib);
+    let ids: Vec<(&str, &str)> = read
+        .sessions
+        .iter()
+        .map(|s| (&s.key.id[24..], s.store))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("00000000000a", "unified"),
+            ("00000000000d", "unified"),
+            ("000000000001", "legacy")
+        ]
+    );
+    let a = &read.sessions[0];
+    let roles: Vec<(Role, &str)> = a
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Why is the tokenizer cache cold on every run?"),
+            (Role::Agent, "Checking the cache path."),
+            (Role::Shell, "ls ~/.cache/tok"),
+            (Role::Tool, "read_file src/cache.py"),
+            (Role::Diff, "/home/fixture/proj/tok/src/cache.py"),
+            (Role::Agent, "Fixed it:"),
+            (Role::Code, "CACHE = user_cache_dir()"),
+            (Role::Agent, "The cache now persists."),
+        ]
+    );
+    assert!(a.messages[2].text.contains("cannot access"));
+    assert!(a.messages[3].text.contains("CACHE = '/tmp/tok'"));
+    assert_eq!(
+        a.messages[3].files,
+        [std::path::Path::new("/home/fixture/proj/tok/src/cache.py")]
+    );
+    assert_eq!(a.messages[1].model.as_deref(), Some("devstral-2"));
+    assert_eq!(a.messages[5].model.as_deref(), Some("mistral-large"));
+    assert_eq!(a.branch.as_deref(), Some("cache-fix"));
+    assert_eq!(a.updated.to_rfc3339(), "2026-12-05T14:20:00+00:00");
+    let d = &read.sessions[1];
+    assert_eq!(d.forked_from.as_ref().unwrap().id, a.key.id);
+    let legacy = &read.sessions[2];
+    let roles: Vec<(Role, &str)> = legacy
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Port the CLI flags to clap"),
+            (Role::Agent, "Using the derive API."),
+            (Role::Shell, "cargo add clap"),
+            (Role::Tool, "grep getopts"),
+            (Role::Agent, "Done:"),
+            (Role::Code, "#[derive(Parser)]"),
+        ]
+    );
+    assert_eq!(legacy.messages[2].text, "cargo add clap\nAdding clap v4");
+    assert_eq!(legacy.messages[3].text, "grep getopts\nsrc/main.rs:3");
+}
+
+#[test]
+fn vibe_honours_the_save_dir_override_in_config_toml() {
+    let fx = common::Fixture::new("vib");
+    let home = fx.home.path();
+    std::fs::rename(home.join(".vibe/logs/session"), home.join("elsewhere")).unwrap();
+    std::fs::write(
+        home.join(".vibe/config.toml"),
+        format!(
+            "active_model = \"devstral-2\"\n\n[session_logging]\nenabled = true\nsave_dir = \"{}\"\n",
+            home.join("elsewhere").display().to_string().replace('\\', "\\\\")
+        ),
+    )
+    .unwrap();
+    let adapter = registry()
+        .iter()
+        .find(|a| a.info().id == HarnessId::Vib)
+        .unwrap();
+    let found = adapter.discover(&fx.env());
+    assert_eq!(found.len(), 5);
+    assert!(found
+        .iter()
+        .all(|f| f.path.starts_with(home.join("elsewhere"))));
+}

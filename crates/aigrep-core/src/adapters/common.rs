@@ -139,3 +139,12 @@ pub(super) fn parse_ts(text: &str) -> Option<DateTime<Utc>> {
         .ok()
         .map(|t| t.with_timezone(&Utc))
 }
+
+/// `name` followed by the tool's string arguments.
+pub(super) fn tool_text(name: &str, args: &Value) -> String {
+    let values: Vec<&str> = match args {
+        Value::Object(map) => map.values().filter_map(Value::as_str).collect(),
+        _ => vec![],
+    };
+    format!("{name} {}", values.join(" ")).trim_end().to_owned()
+}

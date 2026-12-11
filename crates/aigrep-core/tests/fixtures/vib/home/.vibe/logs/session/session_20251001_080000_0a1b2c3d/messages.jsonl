@@ -1,0 +1,8 @@
+{"role": "system", "content": "You are Vibe."}
+{"role": "user", "content": "Port the CLI flags to clap", "message_id": "u1"}
+{"role": "assistant", "content": "Using the derive API.", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "bash", "arguments": "{\"command\": \"cargo add clap\"}"}}, {"id": "c2", "type": "function", "function": {"name": "grep", "arguments": "{\"pattern\": \"getopts\"}"}}]}
+{"role": "tool", "tool_call_id": "c1", "name": "bash", "content": "Adding clap v4"}
+{broken
+{"role": "tool", "tool_call_id": "c2", "name": "grep", "content": "src/main.rs:3"}
+{"role": "user", "content": "<context>injected</context>", "injected": true}
+{"role": "assistant", "content": "Done:\n```rust\n#[derive(Parser)]\nstruct Args {}\n```"}

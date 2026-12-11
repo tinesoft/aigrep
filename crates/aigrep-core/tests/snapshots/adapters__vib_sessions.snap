@@ -1,0 +1,177 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: vib
+    id: 0193b2c3-d4e5-7f60-8a9b-00000000000a
+  synthetic_id: false
+  store: unified
+  source_path: ".vibe/logs/session/unified/0193b2c3-d4e5-7f60-8a9b-00000000000a/CURRENT"
+  project: /home/fixture/proj/tok
+  title: tokenizer cache
+  branch: cache-fix
+  models:
+    - devstral-2
+    - mistral-large
+  started: "2026-12-05T14:00:00Z"
+  updated: "2026-12-05T14:20:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-05T14:00:01Z"
+      model: ~
+      text: Why is the tokenizer cache cold on every run?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-05T14:00:03Z"
+      model: devstral-2
+      text: Checking the cache path.
+      lang: ~
+      files: []
+    - idx: 2
+      role: shell
+      ts: "2026-12-05T14:00:04Z"
+      model: devstral-2
+      text: "ls ~/.cache/tok\nls: cannot access '~/.cache/tok'"
+      lang: ~
+      files: []
+    - idx: 3
+      role: tool
+      ts: "2026-12-05T14:00:06Z"
+      model: devstral-2
+      text: "read_file src/cache.py\nCACHE = '/tmp/tok'"
+      lang: ~
+      files:
+        - /home/fixture/proj/tok/src/cache.py
+    - idx: 4
+      role: diff
+      ts: "2026-12-05T14:01:08Z"
+      model: devstral-2
+      text: "/home/fixture/proj/tok/src/cache.py\n-CACHE = '/tmp/tok'\n+CACHE = user_cache_dir()"
+      lang: ~
+      files:
+        - /home/fixture/proj/tok/src/cache.py
+    - idx: 5
+      role: agent
+      ts: "2026-12-05T14:01:10Z"
+      model: mistral-large
+      text: "Fixed it:"
+      lang: ~
+      files: []
+    - idx: 6
+      role: code
+      ts: "2026-12-05T14:01:10Z"
+      model: mistral-large
+      text: CACHE = user_cache_dir()
+      lang: python
+      files: []
+    - idx: 7
+      role: agent
+      ts: "2026-12-05T14:01:10Z"
+      model: mistral-large
+      text: The cache now persists.
+      lang: ~
+      files: []
+- key:
+    harness: vib
+    id: 0193b2c3-d4e5-7f60-8a9b-00000000000d
+  synthetic_id: false
+  store: unified
+  source_path: ".vibe/logs/session/unified/0193b2c3-d4e5-7f60-8a9b-00000000000d/CURRENT"
+  project: /home/fixture/proj/gone
+  title: cache fork
+  branch: ~
+  models:
+    - devstral-2
+  started: "2026-12-05T14:30:00Z"
+  updated: "2026-12-05T14:30:02Z"
+  kind: Main
+  parent: ~
+  forked_from:
+    harness: vib
+    id: 0193b2c3-d4e5-7f60-8a9b-00000000000a
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-05T14:30:01Z"
+      model: ~
+      text: Try the cache in a gone folder
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-05T14:30:02Z"
+      model: devstral-2
+      text: Moved it.
+      lang: ~
+      files: []
+- key:
+    harness: vib
+    id: 0a1b2c3d-0000-4000-8000-000000000001
+  synthetic_id: false
+  store: legacy
+  source_path: ".vibe/logs/session/session_20251001_080000_0a1b2c3d/messages.jsonl"
+  project: /home/fixture/proj/cli
+  title: clap port
+  branch: main
+  models: []
+  started: "2025-10-01T08:00:00Z"
+  updated: "2025-10-01T08:10:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: ~
+      model: ~
+      text: Port the CLI flags to clap
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: ~
+      model: ~
+      text: Using the derive API.
+      lang: ~
+      files: []
+    - idx: 2
+      role: shell
+      ts: ~
+      model: ~
+      text: "cargo add clap\nAdding clap v4"
+      lang: ~
+      files: []
+    - idx: 3
+      role: tool
+      ts: ~
+      model: ~
+      text: "grep getopts\nsrc/main.rs:3"
+      lang: ~
+      files: []
+    - idx: 4
+      role: agent
+      ts: ~
+      model: ~
+      text: "Done:"
+      lang: ~
+      files: []
+    - idx: 5
+      role: code
+      ts: ~
+      model: ~
+      text: "#[derive(Parser)]\nstruct Args {}"
+      lang: rust
+      files: []

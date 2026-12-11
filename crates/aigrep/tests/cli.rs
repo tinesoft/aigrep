@@ -43,6 +43,9 @@ fn aig_on_fixture(args: &[&str]) -> (std::process::Output, tempfile::TempDir) {
         .env_remove("CODEX_HOME")
         .env_remove("XDG_DATA_HOME")
         .env_remove("OPENCODE_DB")
+        .env_remove("VIBE_HOME")
+        .env_remove("CONTINUE_GLOBAL_DIR")
+        .env_remove("FACTORY_HOME")
         .output()
         .expect("binary runs");
     (out, aigrep_home)
@@ -213,6 +216,9 @@ fn aig_in(aigrep_home: &std::path::Path, args: &[&str]) -> (bool, String) {
         .env_remove("CODEX_HOME")
         .env_remove("XDG_DATA_HOME")
         .env_remove("OPENCODE_DB")
+        .env_remove("VIBE_HOME")
+        .env_remove("CONTINUE_GLOBAL_DIR")
+        .env_remove("FACTORY_HOME")
         .output()
         .expect("binary runs");
     (out.status.success(), String::from_utf8(out.stdout).unwrap())

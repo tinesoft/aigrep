@@ -1,0 +1,13 @@
+{
+  "session_id": "0a1b2c3d-0000-4000-8000-000000000001",
+  "start_time": "2025-10-01T08:00:00+00:00",
+  "end_time": "2025-10-01T08:10:00+00:00",
+  "git_branch": "main",
+  "environment": {
+    "working_directory": "/home/fixture/proj/cli"
+  },
+  "title": "clap port",
+  "title_source": "auto",
+  "total_messages": 3,
+  "username": "fixture"
+}

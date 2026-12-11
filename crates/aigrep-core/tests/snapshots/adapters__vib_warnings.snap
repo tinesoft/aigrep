@@ -1,0 +1,13 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- Encrypted:
+    count: 1
+- UnknownSchema:
+    version: mistral.vibe.unified-session-store/v1 minor 13
+- UnknownSchema:
+    version: mistral.vibe.unified-session-store/v1 layout log
+- ParseErrors:
+    count: 1
+    first: "messages.jsonl line 5: not a message"
