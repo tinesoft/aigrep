@@ -1,0 +1,17 @@
+[
+ {
+  "id": "1764500000000",
+  "ts": 1764500000000,
+  "task": "Why does the api client time out?\nmore detail",
+  "tokensIn": 10,
+  "tokensOut": 20,
+  "totalCost": 0.01,
+  "cwdOnTaskInitialization": "/home/user/proj/api"
+ },
+ {
+  "id": "1764500600000",
+  "ts": 1764500600000,
+  "task": "STALE editor copy",
+  "cwdOnTaskInitialization": "/home/user/proj/api"
+ }
+]

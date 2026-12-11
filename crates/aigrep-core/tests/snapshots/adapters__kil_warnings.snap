@@ -1,0 +1,5 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+[]

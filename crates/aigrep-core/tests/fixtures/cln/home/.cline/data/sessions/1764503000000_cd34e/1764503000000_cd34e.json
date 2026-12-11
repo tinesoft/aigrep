@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "session_id": "1764503000000_cd34e",
+ "source": "vscode",
+ "started_at": "2025-11-30T11:43:20Z",
+ "status": "completed",
+ "provider": "anthropic",
+ "model": "claude-sonnet-5",
+ "cwd": "/tmp/demo",
+ "metadata": {
+  "title": "Imported rate limit chat",
+  "importedFrom": {
+   "tool": "claude-code",
+   "sourceSessionId": "11111111-1111-4111-8111-111111111111",
+   "sourcePath": "~/.claude/projects/-tmp-demo/11111111-1111-4111-8111-111111111111.jsonl"
+  }
+ }
+}

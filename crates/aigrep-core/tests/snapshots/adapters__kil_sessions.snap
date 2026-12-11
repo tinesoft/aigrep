@@ -1,0 +1,134 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: kil
+    id: ses_K1
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/kilo/kilo.db"
+  project: /home/user/proj/invoices
+  title: PDF export
+  branch: ~
+  models:
+    - claude-sonnet-5
+  started: "2025-12-01T14:40:00Z"
+  updated: "2025-12-01T14:49:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-12-01T14:41:00Z"
+      model: ~
+      text: Export invoices as PDF
+      lang: ~
+      files: []
+    - idx: 1
+      role: shell
+      ts: "2025-12-01T14:44:00Z"
+      model: claude-sonnet-5
+      text: "npm i pdfkit\nadded 12 packages"
+      lang: ~
+      files: []
+    - idx: 2
+      role: diff
+      ts: "2025-12-01T14:44:00Z"
+      model: claude-sonnet-5
+      text: "/home/user/proj/invoices/src/export.ts\n+import PDFDocument from 'pdfkit';"
+      lang: ~
+      files:
+        - /home/user/proj/invoices/src/export.ts
+    - idx: 3
+      role: agent
+      ts: "2025-12-01T14:44:00Z"
+      model: claude-sonnet-5
+      text: Invoices now export as PDF via pdfkit.
+      lang: ~
+      files: []
+- key:
+    harness: kil
+    id: ses_K2
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/kilo/kilo.db"
+  project: /home/user/proj/invoices
+  title: Find the pdf code
+  branch: ~
+  models:
+    - claude-sonnet-5
+  started: "2025-12-01T14:42:00Z"
+  updated: "2025-12-01T14:43:00Z"
+  kind: Subagent
+  parent:
+    harness: kil
+    id: ses_K1
+  forked_from: ~
+  imported_from: ~
+  resume_off: subagent · resume the parent session
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-12-01T14:42:00Z"
+      model: ~
+      text: Where is the invoice renderer?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-12-01T14:43:00Z"
+      model: claude-sonnet-5
+      text: In src/render.ts.
+      lang: ~
+      files: []
+- key:
+    harness: kil
+    id: "1764400000000"
+  synthetic_id: false
+  store: legacy
+  source_path: ".config/Code/User/globalStorage/kilocode.kilo-code/tasks/1764400000000/ui_messages.json"
+  project: /home/user/proj/invoices
+  title: Sum the invoice lines in cents
+  branch: ~
+  models: []
+  started: "2025-11-29T07:06:40Z"
+  updated: "2025-11-29T07:09:40Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-29T07:06:40Z"
+      model: ~
+      text: Sum the invoice lines in cents
+      lang: ~
+      files: []
+    - idx: 1
+      role: diff
+      ts: "2025-11-29T07:07:40Z"
+      model: ~
+      text: "src/total.ts\n-sum(lines)\n+sumCents(lines)"
+      lang: ~
+      files:
+        - src/total.ts
+    - idx: 2
+      role: shell
+      ts: "2025-11-29T07:08:40Z"
+      model: ~
+      text: "npm test -- total\n1 passing"
+      lang: ~
+      files: []
+    - idx: 3
+      role: agent
+      ts: "2025-11-29T07:09:40Z"
+      model: ~
+      text: Totals are summed in integer cents.
+      lang: ~
+      files: []

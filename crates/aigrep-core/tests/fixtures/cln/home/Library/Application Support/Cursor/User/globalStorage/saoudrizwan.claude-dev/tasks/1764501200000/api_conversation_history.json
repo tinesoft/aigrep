@@ -1,0 +1,33 @@
+[
+ {
+  "role": "user",
+  "content": "<task>\nRename the retry helper\n</task>\n<environment_details>\n# VSCode Visible Files\nsrc/api.ts\n\n# Current Working Directory (/home/user/proj/gone) Files\nsrc/\n\n# Workspace Configuration\n{\n  \"workspaces\": {\n    \"/home/user/proj/gone\": {\n      \"hint\": \"api\",\n      \"latestGitBranchName\": \"main\"\n    }\n  }\n}\n</environment_details>"
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "Renaming it.\n<replace_in_file>\n<path>src/retry.ts</path>\n</replace_in_file>"
+   },
+   {
+    "type": "tool_use",
+    "id": "t1",
+    "name": "read_file",
+    "input": {
+     "path": "src/retry.ts"
+    }
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "tool_result",
+    "tool_use_id": "t1",
+    "content": "export function retry() {}"
+   }
+  ]
+ }
+]

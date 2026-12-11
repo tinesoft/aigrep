@@ -218,6 +218,502 @@ fn opencode_splits_assistant_parts_into_one_role_each() {
     );
 }
 
+/// Aider ids start with 8 hex of blake3(source_path), which holds the temp home: masked.
+fn aider_snapshot_settings() -> insta::Settings {
+    let mut settings = insta::Settings::clone_current();
+    settings.add_redaction(
+        ".**.key.id",
+        insta::dynamic_redaction(|value, _| {
+            let id = value.as_str().unwrap();
+            format!("########{}", &id[8..])
+        }),
+    );
+    // Header times are local: the UTC values depend on the machine's zone (checked below).
+    settings.add_redaction(".**.started", "[local time]");
+    settings.add_redaction(".**.updated", "[local time]");
+    // Under the temp home; asserted in `aider_finds_…` and `aider_parses_…`.
+    settings.add_redaction("[].project", "[source_path's folder]");
+    settings.add_redaction("[].messages[].files[]", "[project]/…");
+    settings
+}
+
+#[test]
+fn aider_sessions() {
+    let read = read_all(HarnessId::Aid);
+    aider_snapshot_settings().bind(|| {
+        insta::assert_yaml_snapshot!("aid_sessions", read.sessions);
+        insta::assert_yaml_snapshot!("aid_warnings", read.warnings);
+    });
+}
+
+/// The Aider sessions of the fixture, with absolute source paths (the fixture is kept alive).
+fn aider_read() -> (Fixture, Collect) {
+    let fx = Fixture::new("aid");
+    let env = fx.env();
+    let adapter: &dyn Adapter = *registry()
+        .iter()
+        .find(|a| a.info().id == HarnessId::Aid)
+        .unwrap();
+    let mut sink = Collect::default();
+    for file in adapter.discover(&env) {
+        read_store(adapter, &file, &env, &mut sink);
+    }
+    (fx, sink)
+}
+
+#[test]
+fn aider_finds_one_session_per_header_with_content_and_synthetic_ids() {
+    let (fx, read) = aider_read();
+    let shop = fx.home.path().join("code/shop/.aider.chat.history.md");
+    let notes = fx
+        .home
+        .path()
+        .join("code/clients/acme/notes/.aider.chat.history.md");
+    let hash = |p: &std::path::Path| {
+        blake3::hash(p.to_string_lossy().as_bytes()).to_hex()[..8].to_string()
+    };
+    let ids: Vec<(String, bool, &std::path::Path)> = read
+        .sessions
+        .iter()
+        .map(|s| (s.key.id.clone(), s.synthetic_id, s.source_path.as_path()))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            (
+                format!("{}-20261020T080509", hash(&notes)),
+                true,
+                notes.as_path()
+            ),
+            (
+                format!("{}-20261102T091500-2", hash(&shop)),
+                true,
+                shop.as_path()
+            ),
+            (
+                format!("{}-20261105T143012", hash(&shop)),
+                true,
+                shop.as_path()
+            ),
+            (
+                format!("{}-20261107T180000", hash(&shop)),
+                true,
+                shop.as_path()
+            ),
+        ]
+    );
+    for s in &read.sessions {
+        assert_eq!(s.project.as_deref(), s.source_path.parent());
+        assert_eq!(s.store, "project");
+        assert_eq!(s.branch, None);
+    }
+}
+
+#[test]
+fn aider_header_times_are_local() {
+    use chrono::{Local, NaiveDate, TimeZone, Utc};
+    let (_fx, read) = aider_read();
+    let s = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.ends_with("-20261105T143012"))
+        .unwrap();
+    let naive = NaiveDate::from_ymd_opt(2026, 11, 5)
+        .unwrap()
+        .and_hms_opt(14, 30, 12)
+        .unwrap();
+    let local = Local.from_local_datetime(&naive).earliest().unwrap();
+    assert_eq!(s.started, local.with_timezone(&Utc));
+    // Not the last session of its file: no end time is recorded.
+    assert_eq!(s.updated, s.started);
+}
+
+#[test]
+fn aider_parses_markdown_into_roles() {
+    let (fx, read) = aider_read();
+    let roles = |suffix: &str| -> Vec<(Role, String)> {
+        read.sessions
+            .iter()
+            .find(|s| s.key.id.ends_with(suffix))
+            .unwrap()
+            .messages
+            .iter()
+            .map(|m| (m.role, m.text.lines().next().unwrap_or("").to_owned()))
+            .collect()
+    };
+    let r = |role, text: &str| (role, text.to_owned());
+    assert_eq!(
+        roles("-20261102T091500-2"),
+        [
+            r(
+                Role::Tool,
+                "/home/dev/.local/bin/aider --model claude-sonnet-4-5"
+            ),
+            r(
+                Role::User,
+                "The checkout total is off by a cent when a coupon applies."
+            ),
+            r(
+                Role::Agent,
+                "I'll round once, after the coupon is applied. Here is the change:"
+            ),
+            r(Role::Diff, "<<<<<<< SEARCH"),
+            r(Role::Agent, "A quick check of the helper:"),
+            r(Role::Code, "def cents(x):"),
+            r(
+                Role::Tool,
+                "Tokens: 2.1k sent, 180 received. Cost: $0.01 message, $0.01 session."
+            ),
+            r(Role::Shell, "cargo test"),
+            r(
+                Role::Tool,
+                "Add 12 lines of output to the chat? (Y)es/(N)o [Yes]: y"
+            ),
+            r(Role::Agent, "The tests pass now. Run the linter too:"),
+            r(Role::Code, "make lint"),
+            r(Role::Tool, "Run shell command? (Y)es/(N)o [Yes]: y"),
+            r(Role::Shell, "make lint"),
+            r(Role::Shell, "git status"),
+        ]
+    );
+    assert_eq!(
+        roles("-20261105T143012"),
+        [
+            r(Role::Tool, "/home/dev/.local/bin/aider --model gpt-4.1"),
+            r(Role::User, "/chat-mode ask"),
+            r(Role::Tool, "Aider v0.86.2"),
+            r(Role::User, "why is the checkout page slow?"),
+            r(
+                Role::Agent,
+                "The page loads every product one query at a time. A comment in the loop says why:"
+            ),
+            r(Role::Code, "# Not a header: fetch each product"),
+            r(
+                Role::User,
+                "Not a user line either? Aider's own reader treats it as one, so do we."
+            ),
+            r(Role::Agent, "Batch the queries instead:"),
+            r(Role::Diff, "-for id in ids:"),
+        ]
+    );
+    // The line still being written is left for the next pass.
+    let last = roles("-20261107T180000");
+    assert_eq!(
+        last.last().unwrap(),
+        &r(
+            Role::Agent,
+            "Added `test_coupon_rounding` to tests/test_app.py."
+        )
+    );
+
+    let a = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.ends_with("-20261102T091500-2"))
+        .unwrap();
+    let user = &a.messages[1];
+    assert_eq!(
+        user.text,
+        "The checkout total is off by a cent when a coupon applies.\nCan you fix the rounding?"
+    );
+    let applied = &a.messages[6];
+    assert_eq!(
+        applied.files,
+        [fx.home.path().join("code/shop").join("src/app.py")]
+    );
+    assert_eq!(a.messages[3].lang.as_deref(), Some("python"));
+    assert_eq!(a.messages[2].model.as_deref(), Some("claude-sonnet-4-5"));
+    assert_eq!(a.models, ["claude-sonnet-4-5"]);
+    let b = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.ends_with("-20261105T143012"))
+        .unwrap();
+    assert_eq!(b.models, ["o3", "gpt-4.1"]);
+    assert!(a.messages.iter().all(|m| m.ts.is_none()));
+}
+
+#[test]
+fn aider_reads_crlf_histories_like_lf_ones() {
+    let (_fx, read) = aider_read();
+    let notes = &read.sessions[0];
+    let texts: Vec<(Role, &str)> = notes
+        .messages
+        .iter()
+        .skip(1)
+        .map(|m| (m.role, m.text.as_str()))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            (Role::User, "summarise the meeting notes in notes.md"),
+            (
+                Role::Agent,
+                "Three decisions: ship Friday, freeze the API, hire a tester."
+            ),
+        ]
+    );
+    assert!(notes.messages[0]
+        .text
+        .lines()
+        .all(|l| !l.ends_with(' ') && !l.ends_with('\r')));
+}
+
+#[test]
+fn aider_walks_the_project_roots_from_config() {
+    let fx = Fixture::new("aid");
+    let env = fx.env();
+    let home = fx.home.path();
+    let elsewhere = home.join("elsewhere/deep/proj");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join(".aider.chat.history.md"), "").unwrap();
+    std::fs::write(
+        fx.aigrep_home.path().join("config.toml"),
+        format!(
+            "theme = 'dark'\nproject_roots = ['{}', '~/code/scratch']\n",
+            home.join("elsewhere").display()
+        ),
+    )
+    .unwrap();
+    let adapter: &dyn Adapter = *registry()
+        .iter()
+        .find(|a| a.info().id == HarnessId::Aid)
+        .unwrap();
+    let found: Vec<_> = adapter
+        .discover(&env)
+        .into_iter()
+        .map(|f| f.path.strip_prefix(home).unwrap().to_path_buf())
+        .collect();
+    assert_eq!(
+        found,
+        [
+            std::path::PathBuf::from("elsewhere/deep/proj/.aider.chat.history.md"),
+            std::path::PathBuf::from("code/scratch/.aider.chat.history.md"),
+        ]
+    );
+}
+
+#[test]
+fn aider_resume_restores_the_whole_file_from_the_project() {
+    let info = registry()
+        .iter()
+        .find(|a| a.info().id == HarnessId::Aid)
+        .unwrap()
+        .info();
+    assert_eq!(info.support, aigrep_core::Support::Partial);
+    match &info.stores[0].resume {
+        aigrep_core::ResumeSpec::Command {
+            template,
+            from_project,
+        } => {
+            assert_eq!(
+                *template,
+                "aider --restore-chat-history --chat-history-file {source_path}"
+            );
+            assert!(*from_project);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn ids_by_store(read: &Collect) -> Vec<(&str, &str)> {
+    read.sessions
+        .iter()
+        .map(|s| (s.key.id.as_str(), s.store))
+        .collect()
+}
+
+#[test]
+fn cline_sessions() {
+    let read = read_all(HarnessId::Cln);
+    insta::assert_yaml_snapshot!("cln_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("cln_warnings", read.warnings);
+}
+
+#[test]
+fn cline_reads_the_editor_data_and_sdk_stores_on_every_os_path() {
+    let read = read_all(HarnessId::Cln);
+    assert_eq!(
+        ids_by_store(&read),
+        [
+            // editor globalStorage: Windows (VSCodium, malformed), macOS (Cursor), Linux (VS Code)
+            ("1764501200000", "editor"),
+            ("1764500000000", "editor"),
+            ("1764500600000", "editor"),
+            ("1764500600000", "data"),
+            ("1764502400000_ab12c", "sdk"),
+            ("1764502400000_ab12c__explorer", "sdk"),
+            ("1764503000000_cd34e", "sdk"),
+        ]
+    );
+    let warnings = format!("{:?}", read.warnings);
+    assert!(warnings.contains("ui_messages.json"), "{warnings}");
+    assert!(
+        warnings.contains("1764503600000_ef56g.messages.json"),
+        "{warnings}"
+    );
+    assert!(warnings.contains("UnknownSchema"), "{warnings}");
+}
+
+#[test]
+fn cline_legacy_tasks_map_ui_messages_to_one_role_each() {
+    let read = read_all(HarnessId::Cln);
+    let s = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id == "1764500000000")
+        .unwrap();
+    let roles: Vec<(Role, &str)> = s
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Why does the api client time out?"),
+            (Role::Agent, "The socket has no keepalive."),
+            (Role::Code, "agent.keepAlive = true;"),
+            (Role::Agent, "That keeps it open."),
+            (Role::Tool, "readFile /home/user/proj/api/src/api.ts"),
+            (Role::Diff, "/home/user/proj/api/src/api.ts"),
+            (Role::Shell, "npm test"),
+            (Role::Agent, "Also raise the timeout?"),
+            (Role::User, "no, keepalive is enough"),
+            (Role::Agent, "Keepalive is on and the tests pass."),
+        ]
+    );
+    assert_eq!(s.messages[6].text, "npm test\n12 passing");
+    assert_eq!(
+        s.project.as_deref(),
+        Some(std::path::Path::new("/home/user/proj/api"))
+    );
+    assert_eq!(s.branch.as_deref(), Some("fix/timeouts"));
+    assert_eq!(s.models, ["claude-sonnet-5", "gpt-5.5"]);
+    assert_eq!(
+        s.title.as_deref(),
+        Some("Why does the api client time out?")
+    );
+}
+
+#[test]
+fn cline_sdk_sessions_resume_and_record_imports_and_subagents() {
+    let read = read_all(HarnessId::Cln);
+    let info = registry()
+        .iter()
+        .find(|a| a.info().id == HarnessId::Cln)
+        .unwrap()
+        .info();
+    let resumable: Vec<&str> = info
+        .stores
+        .iter()
+        .filter(|s| matches!(s.resume, aigrep_core::ResumeSpec::Command { .. }))
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(resumable, ["sdk"]);
+
+    let main = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id == "1764502400000_ab12c")
+        .unwrap();
+    let roles: Vec<(Role, &str)> = main
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Cache the build output"),
+            (Role::Agent, "Checking the build first."),
+            (Role::Shell, "npm run build"),
+            (Role::Diff, "*** Begin Patch"),
+            (Role::Tool, "read_files /home/user/proj/web/cache.mjs"),
+            (Role::Agent, "The build is cached now."),
+        ]
+    );
+    assert_eq!(main.messages[2].text, "npm run build\nbuilt in 41s");
+    assert_eq!(main.branch.as_deref(), Some("feat/cache"));
+    assert_eq!(main.title.as_deref(), Some("Cache the build"));
+
+    let sub = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.ends_with("__explorer"))
+        .unwrap();
+    assert_eq!(sub.kind, aigrep_core::SessionKind::Subagent);
+    assert_eq!(sub.parent.as_ref().unwrap().id, "1764502400000_ab12c");
+
+    let imported = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id == "1764503000000_cd34e")
+        .unwrap();
+    assert_eq!(
+        imported.imported_from,
+        Some(aigrep_core::SessionKey {
+            harness: HarnessId::Cla,
+            id: "11111111-1111-4111-8111-111111111111".into()
+        })
+    );
+}
+
+#[test]
+fn kilo_code_sessions() {
+    let read = read_all(HarnessId::Kil);
+    insta::assert_yaml_snapshot!("kil_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("kil_warnings", read.warnings);
+}
+
+#[test]
+fn kilo_code_reads_the_database_and_the_legacy_extension_tasks() {
+    let read = read_all(HarnessId::Kil);
+    assert_eq!(
+        ids_by_store(&read),
+        [
+            ("ses_K1", "db"),
+            ("ses_K2", "db"),
+            ("1764400000000", "legacy"),
+        ]
+    );
+    let k1 = &read.sessions[0];
+    let roles: Vec<(Role, &str)> = k1
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Export invoices as PDF"),
+            (Role::Shell, "npm i pdfkit"),
+            (Role::Diff, "/home/user/proj/invoices/src/export.ts"),
+            (Role::Agent, "Invoices now export as PDF via pdfkit."),
+        ]
+    );
+    assert_eq!(read.sessions[1].parent.as_ref().unwrap().id, "ses_K1");
+    let legacy = &read.sessions[2];
+    let roles: Vec<Role> = legacy.messages.iter().map(|m| m.role).collect();
+    assert_eq!(roles, [Role::User, Role::Diff, Role::Shell, Role::Agent]);
+    assert_eq!(
+        legacy.project.as_deref(),
+        Some(std::path::Path::new("/home/user/proj/invoices"))
+    );
+    let info = registry()
+        .iter()
+        .find(|a| a.info().id == HarnessId::Kil)
+        .unwrap()
+        .info();
+    let resumable: Vec<&str> = info
+        .stores
+        .iter()
+        .filter(|s| matches!(s.resume, aigrep_core::ResumeSpec::Command { .. }))
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(resumable, ["db"]);
+}
+
 #[test]
 fn factory_droid_sessions() {
     let read = read_all(HarnessId::Fdr);

@@ -1,0 +1,328 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: cln
+    id: "1764501200000"
+  synthetic_id: false
+  store: editor
+  source_path: Library/Application Support/Cursor/User/globalStorage/saoudrizwan.claude-dev/tasks/1764501200000/api_conversation_history.json
+  project: /home/user/proj/gone
+  title: Rename the retry helper
+  branch: main
+  models: []
+  started: "2025-11-30T11:13:20Z"
+  updated: "2025-11-30T11:13:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: ~
+      model: ~
+      text: Rename the retry helper
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: ~
+      model: ~
+      text: "Renaming it.\n<replace_in_file>\n<path>src/retry.ts</path>\n</replace_in_file>"
+      lang: ~
+      files: []
+    - idx: 2
+      role: tool
+      ts: ~
+      model: ~
+      text: read_file src/retry.ts
+      lang: ~
+      files: []
+- key:
+    harness: cln
+    id: "1764500000000"
+  synthetic_id: false
+  store: editor
+  source_path: ".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/1764500000000/ui_messages.json"
+  project: /home/user/proj/api
+  title: Why does the api client time out?
+  branch: fix/timeouts
+  models:
+    - claude-sonnet-5
+    - gpt-5.5
+  started: "2025-11-30T10:53:20Z"
+  updated: "2025-11-30T11:00:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:53:20Z"
+      model: ~
+      text: "Why does the api client time out?\nmore detail"
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T10:54:20.001Z"
+      model: claude-sonnet-5
+      text: The socket has no keepalive.
+      lang: ~
+      files: []
+    - idx: 2
+      role: code
+      ts: "2025-11-30T10:54:20.001Z"
+      model: claude-sonnet-5
+      text: agent.keepAlive = true;
+      lang: ts
+      files: []
+    - idx: 3
+      role: agent
+      ts: "2025-11-30T10:54:20.001Z"
+      model: claude-sonnet-5
+      text: That keeps it open.
+      lang: ~
+      files: []
+    - idx: 4
+      role: tool
+      ts: "2025-11-30T10:55:20Z"
+      model: ~
+      text: readFile /home/user/proj/api/src/api.ts
+      lang: ~
+      files:
+        - /home/user/proj/api/src/api.ts
+    - idx: 5
+      role: diff
+      ts: "2025-11-30T10:56:20Z"
+      model: ~
+      text: "/home/user/proj/api/src/api.ts\n-agent.keepAlive = false;\n+agent.keepAlive = true;"
+      lang: ~
+      files:
+        - /home/user/proj/api/src/api.ts
+    - idx: 6
+      role: shell
+      ts: "2025-11-30T10:57:20Z"
+      model: ~
+      text: "npm test\n12 passing"
+      lang: ~
+      files: []
+    - idx: 7
+      role: agent
+      ts: "2025-11-30T10:58:20Z"
+      model: ~
+      text: Also raise the timeout?
+      lang: ~
+      files: []
+    - idx: 8
+      role: user
+      ts: "2025-11-30T10:59:20Z"
+      model: ~
+      text: "no, keepalive is enough"
+      lang: ~
+      files: []
+    - idx: 9
+      role: agent
+      ts: "2025-11-30T11:00:20Z"
+      model: ~
+      text: Keepalive is on and the tests pass.
+      lang: ~
+      files: []
+- key:
+    harness: cln
+    id: "1764500600000"
+  synthetic_id: false
+  store: editor
+  source_path: ".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks/1764500600000/ui_messages.json"
+  project: /home/user/proj/api
+  title: STALE editor copy
+  branch: ~
+  models: []
+  started: "2025-11-30T11:03:20Z"
+  updated: "2025-11-30T11:03:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:03:20Z"
+      model: ~
+      text: STALE editor copy
+      lang: ~
+      files: []
+- key:
+    harness: cln
+    id: "1764500600000"
+  synthetic_id: false
+  store: data
+  source_path: ".cline/data/tasks/1764500600000/ui_messages.json"
+  project: /home/user/proj/api
+  title: Add request ids to the logs
+  branch: ~
+  models:
+    - claude-opus-5
+  started: "2025-11-30T11:03:20Z"
+  updated: "2025-11-30T11:05:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:03:20Z"
+      model: ~
+      text: Add request ids to the logs
+      lang: ~
+      files: []
+    - idx: 1
+      role: diff
+      ts: "2025-11-30T11:04:20Z"
+      model: ~
+      text: "/home/user/proj/api/src/reqid.ts\nexport const reqId = () => crypto.randomUUID();"
+      lang: ~
+      files:
+        - /home/user/proj/api/src/reqid.ts
+    - idx: 2
+      role: agent
+      ts: "2025-11-30T11:05:20Z"
+      model: ~
+      text: Request ids are logged.
+      lang: ~
+      files: []
+- key:
+    harness: cln
+    id: 1764502400000_ab12c
+  synthetic_id: false
+  store: sdk
+  source_path: ".cline/data/sessions/1764502400000_ab12c/1764502400000_ab12c.messages.json"
+  project: /home/user/proj/web
+  title: Cache the build
+  branch: feat/cache
+  models:
+    - claude-sonnet-5
+  started: "2025-11-30T11:33:20Z"
+  updated: "2025-11-30T11:40:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:33:20Z"
+      model: ~
+      text: Cache the build output
+      lang: ~
+      files:
+        - /home/user/proj/web/build.mjs
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:34:20Z"
+      model: claude-sonnet-5
+      text: Checking the build first.
+      lang: ~
+      files: []
+    - idx: 2
+      role: shell
+      ts: "2025-11-30T11:34:20Z"
+      model: claude-sonnet-5
+      text: "npm run build\nbuilt in 41s"
+      lang: ~
+      files: []
+    - idx: 3
+      role: diff
+      ts: "2025-11-30T11:34:20Z"
+      model: claude-sonnet-5
+      text: "*** Begin Patch\n*** Update File: build.mjs\n-build()\n+cached(build)()\n*** End Patch"
+      lang: ~
+      files:
+        - build.mjs
+    - idx: 4
+      role: tool
+      ts: "2025-11-30T11:34:20Z"
+      model: claude-sonnet-5
+      text: "read_files /home/user/proj/web/cache.mjs\nexport const cache = new Map()"
+      lang: ~
+      files:
+        - /home/user/proj/web/cache.mjs
+    - idx: 5
+      role: agent
+      ts: "2025-11-30T11:36:20Z"
+      model: claude-sonnet-5
+      text: The build is cached now.
+      lang: ~
+      files: []
+- key:
+    harness: cln
+    id: 1764502400000_ab12c__explorer
+  synthetic_id: false
+  store: sdk
+  source_path: ".cline/data/sessions/1764502400000_ab12c/1764502400000_ab12c__explorer.messages.json"
+  project: /home/user/proj/web
+  title: Find every place the build is invoked
+  branch: ~
+  models:
+    - claude-haiku-5
+  started: "2025-11-30T11:34:00Z"
+  updated: "2025-11-30T11:34:20.020Z"
+  kind: Subagent
+  parent:
+    harness: cln
+    id: 1764502400000_ab12c
+  forked_from: ~
+  imported_from: ~
+  resume_off: subagent · resume the parent session
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:34:20.010Z"
+      model: ~
+      text: Find every place the build is invoked
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:34:20.020Z"
+      model: claude-haiku-5
+      text: Only build.mjs calls it.
+      lang: ~
+      files: []
+- key:
+    harness: cln
+    id: 1764503000000_cd34e
+  synthetic_id: false
+  store: sdk
+  source_path: ".cline/data/sessions/1764503000000_cd34e/1764503000000_cd34e.messages.json"
+  project: /tmp/demo
+  title: Imported rate limit chat
+  branch: ~
+  models:
+    - claude-sonnet-5
+  started: "2025-11-30T11:43:20Z"
+  updated: "2025-11-30T11:43:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from:
+    harness: cla
+    id: 11111111-1111-4111-8111-111111111111
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:43:20Z"
+      model: ~
+      text: Why does the API client keep failing with a Rate Limit error? (imported)
+      lang: ~
+      files: []

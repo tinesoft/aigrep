@@ -1,0 +1,20 @@
+{
+ "version": 1,
+ "agent": "subagent",
+ "sessionId": "1764502400000_ab12c__explorer",
+ "messages": [
+  {
+   "role": "user",
+   "ts": 1764502460010,
+   "content": "Find every place the build is invoked"
+  },
+  {
+   "role": "assistant",
+   "ts": 1764502460020,
+   "modelInfo": {
+    "id": "claude-haiku-5"
+   },
+   "content": "Only build.mjs calls it."
+  }
+ ]
+}

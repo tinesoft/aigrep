@@ -1,0 +1,10 @@
+{
+ "version": 1,
+ "session_id": "1764502400000_ab12c__explorer",
+ "source": "cli",
+ "started_at": "2025-11-30T11:34:00Z",
+ "status": "completed",
+ "provider": "anthropic",
+ "model": "claude-haiku-5",
+ "cwd": "/home/user/proj/web"
+}

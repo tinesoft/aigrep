@@ -1,0 +1,27 @@
+-- kilo.db as Kilo CLI 7.8 leaves it.
+PRAGMA journal_mode=WAL;
+CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY, hash TEXT NOT NULL, created_at NUMERIC);
+CREATE TABLE project (id TEXT PRIMARY KEY, worktree TEXT NOT NULL, vcs TEXT, name TEXT, time_created INTEGER, time_updated INTEGER, sandboxes TEXT);
+CREATE TABLE workspace (id TEXT PRIMARY KEY, type TEXT, name TEXT, branch TEXT, directory TEXT, project_id TEXT);
+CREATE TABLE session (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, workspace_id TEXT, parent_id TEXT, slug TEXT, directory TEXT NOT NULL, path TEXT, title TEXT, version TEXT, metadata TEXT, cost REAL, agent TEXT, model TEXT, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, time_compacting INTEGER, time_archived INTEGER);
+CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT NOT NULL, session_id TEXT NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL, seq INTEGER NOT NULL, time_created INTEGER NOT NULL, time_updated INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE account (id TEXT PRIMARY KEY, email TEXT);
+INSERT INTO __drizzle_migrations VALUES (1, '20261122000000_account_server_scoped_key', 1764600000000);
+INSERT INTO project VALUES ('prj_inv', '/home/user/proj/invoices', 'git', 'invoices', 1764600000000, 1764600000000, '[]');
+INSERT INTO session VALUES ('ses_K1', 'prj_inv', NULL, NULL, 'pdf-export', '/home/user/proj/invoices', '', 'PDF export', '7.8.44', '{}', 0.2, 'code', '{"id":"kilo-auto","providerID":"kilo"}', 1764600000000, 1764600540000, NULL, NULL);
+INSERT INTO session VALUES ('ses_K2', 'prj_inv', NULL, 'ses_K1', 'find-pdf', '/home/user/proj/invoices', '', 'Find the pdf code', '7.8.44', '{}', 0.0, 'explore', '{"id":"kilo-auto","providerID":"kilo"}', 1764600120000, 1764600180000, NULL, NULL);
+INSERT INTO message VALUES ('msg_K1a', 'ses_K1', 1764600060000, 1764600060000, '{"role":"user","time":{"created":1764600060000},"agent":"code","model":{"providerID":"kilo","modelID":"kilo-auto"},"editorContext":{"directory":"/home/user/proj/invoices"}}');
+INSERT INTO message VALUES ('msg_K1b', 'ses_K1', 1764600240000, 1764600480000, '{"role":"assistant","time":{"created":1764600240000,"completed":1764600240000},"parentID":"x","modelID":"claude-sonnet-5","providerID":"anthropic","mode":"code","agent":"code","path":{"cwd":"/home/user/proj/invoices","root":"/home/user/proj/invoices"}}');
+INSERT INTO message VALUES ('msg_K2a', 'ses_K2', 1764600120000, 1764600120000, '{"role":"user","time":{"created":1764600120000},"agent":"code","model":{"providerID":"kilo","modelID":"kilo-auto"},"editorContext":{"directory":"/home/user/proj/invoices"}}');
+INSERT INTO message VALUES ('msg_K2b', 'ses_K2', 1764600180000, 1764600180000, '{"role":"assistant","time":{"created":1764600180000,"completed":1764600180000},"parentID":"x","modelID":"claude-sonnet-5","providerID":"anthropic","mode":"code","agent":"code","path":{"cwd":"/home/user/proj/invoices","root":"/home/user/proj/invoices"}}');
+INSERT INTO part VALUES ('prt_1', 'msg_K1a', 'ses_K1', 1764600060000, 1764600060000, '{"type":"text","text":"Export invoices as PDF"}');
+INSERT INTO part VALUES ('prt_2', 'msg_K1a', 'ses_K1', 1764600060000, 1764600060000, '{"type":"text","text":"<editor context>","synthetic":true}');
+INSERT INTO part VALUES ('prt_3', 'msg_K1b', 'ses_K1', 1764600240000, 1764600240000, '{"type":"reasoning","text":"pdf libs"}');
+INSERT INTO part VALUES ('prt_4', 'msg_K1b', 'ses_K1', 1764600300000, 1764600300000, '{"type":"tool","callID":"c1","tool":"bash","state":{"status":"completed","input":{"command":"npm i pdfkit"},"output":"added 12 packages"}}');
+INSERT INTO part VALUES ('prt_5', 'msg_K1b', 'ses_K1', 1764600360000, 1764600360000, '{"type":"tool","callID":"c2","tool":"edit","state":{"status":"completed","input":{"filePath":"/home/user/proj/invoices/src/export.ts"},"metadata":{"diff":"+import PDFDocument from ''pdfkit'';"}}}');
+INSERT INTO part VALUES ('prt_6', 'msg_K1b', 'ses_K1', 1764600480000, 1764600480000, '{"type":"text","text":"Invoices now export as PDF via pdfkit."}');
+INSERT INTO part VALUES ('prt_7', 'msg_K2a', 'ses_K2', 1764600120000, 1764600120000, '{"type":"text","text":"Where is the invoice renderer?"}');
+INSERT INTO part VALUES ('prt_8', 'msg_K2b', 'ses_K2', 1764600180000, 1764600180000, '{"type":"text","text":"In src/render.ts."}');
+INSERT INTO session_message VALUES ('sm_1', 'ses_K1', 'user', 1, 1764600060000, 1764600060000, '{"text":"Export invoices as PDF"}');

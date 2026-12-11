@@ -6,12 +6,12 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A shared Cline-style tasks format module (used by Cline and Kilo's legacy store) and a shared opencode-database module (used by opencode and Kilo)
-- [ ] Cline: editor globalStorage, `~/.cline/data/tasks`, and the SDK sessions store, deduplicated by id; only the SDK store resumes
-- [ ] Imported sessions recorded with `imported_from`; both copies kept
-- [ ] Kilo Code: the current SQLite store (resumable) and the legacy extension tasks (no resume)
-- [ ] Store paths, formats and resume commands taken from the harness's research ticket in the aigrep map, verified on macOS, Linux and Windows paths
-- [ ] Fixtures under a fake home (one folder per store generation, scrubbed) and an `insta` snapshot per adapter
-- [ ] Covered by the read-only guard test; a Sources status and warnings for each
+- [x] A shared Cline-style tasks format module (used by Cline and Kilo's legacy store) and a shared opencode-database module (used by opencode and Kilo)
+- [x] Cline: editor globalStorage, `~/.cline/data/tasks`, and the SDK sessions store, deduplicated by id; only the SDK store resumes
+- [x] Imported sessions recorded with `imported_from`; both copies kept
+- [x] Kilo Code: the current SQLite store (resumable) and the legacy extension tasks (no resume)
+- [x] Store paths, formats and resume commands taken from the harness's research ticket in the aigrep map, verified on macOS, Linux and Windows paths
+- [x] Fixtures under a fake home (one folder per store generation, scrubbed) and an `insta` snapshot per adapter
+- [x] Covered by the read-only guard test; a Sources status and warnings for each
