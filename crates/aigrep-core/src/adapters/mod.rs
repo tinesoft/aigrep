@@ -14,14 +14,17 @@ mod codex;
 mod common;
 mod continue_dev;
 mod copilot_cli;
+mod devin;
 mod factory_droid;
 mod formats;
+mod goose;
 mod grok_build;
 mod kilo_code;
 mod opencode;
 mod qwen_code;
 pub(crate) mod snapshot;
 mod vibe;
+mod zed;
 
 /// A rescan unit: one file of a harness store.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,12 +105,15 @@ static REGISTRY: &[&dyn Adapter] = &[
     &copilot_cli::CopilotCli,
     &grok_build::GrokBuild,
     &vibe::Vibe,
+    &devin::Devin,
+    &zed::Zed,
     &opencode::OpenCode,
     &aider::Aider,
     &cline::Cline,
-    &qwen_code::QwenCode,
     &factory_droid::FactoryDroid,
+    &qwen_code::QwenCode,
     &kilo_code::KiloCode,
+    &goose::Goose,
     &continue_dev::Continue,
 ];
 

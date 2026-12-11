@@ -1,0 +1,107 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: dvn
+    id: brisk-otter
+  synthetic_id: false
+  store: cli
+  source_path: ".local/share/devin/cli/sessions.db"
+  project: /home/user/proj/billing
+  title: Fix invoice rounding
+  branch: ~
+  models:
+    - claude-sonnet-5
+  started: "2026-08-29T10:40:00Z"
+  updated: "2026-08-29T10:49:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-08-29T10:41:00.123456Z"
+      model: ~
+      text: "Invoice totals are off by a cent, fix the rounding"
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-08-29T10:42:00.123456Z"
+      model: claude-sonnet-5
+      text: Running the invoice tests.
+      lang: ~
+      files: []
+    - idx: 2
+      role: shell
+      ts: "2026-08-29T10:42:00.123456Z"
+      model: claude-sonnet-5
+      text: "cargo test invoice\ntest invoice::total ... FAILED"
+      lang: ~
+      files: []
+    - idx: 3
+      role: diff
+      ts: "2026-08-29T10:44:00.123456Z"
+      model: claude-sonnet-5
+      text: "/home/user/proj/billing/src/invoice.rs\n-lines.map(round).sum()\n+round(lines.sum())\nEdited src/invoice.rs"
+      lang: ~
+      files:
+        - /home/user/proj/billing/src/invoice.rs
+    - idx: 4
+      role: agent
+      ts: "2026-08-29T10:46:00.123456Z"
+      model: claude-sonnet-5
+      text: "Round once at the end:"
+      lang: ~
+      files: []
+    - idx: 5
+      role: code
+      ts: "2026-08-29T10:46:00.123456Z"
+      model: claude-sonnet-5
+      text: round(lines.sum())
+      lang: rust
+      files: []
+- key:
+    harness: dvn
+    id: quiet-lynx
+  synthetic_id: false
+  store: cli
+  source_path: ".local/share/devin/cli/sessions.db"
+  project: /home/user/proj/web
+  title: ~
+  branch: ~
+  models:
+    - gpt-5.5
+  started: "2026-08-29T11:10:00Z"
+  updated: "2026-08-29T11:13:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-08-29T11:10:00.123456Z"
+      model: ~
+      text: Plan the web signup page
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-08-29T11:11:00.123456Z"
+      model: gpt-5.5
+      text: "Plan: a form, then validation."
+      lang: ~
+      files: []
+    - idx: 2
+      role: tool
+      ts: "2026-08-29T11:11:00.123456Z"
+      model: gpt-5.5
+      text: "read_file /home/user/proj/web/src/signup.tsx\nexport function Signup() {}"
+      lang: ~
+      files:
+        - /home/user/proj/web/src/signup.tsx

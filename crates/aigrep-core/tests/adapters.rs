@@ -1225,3 +1225,226 @@ fn store_roots_follow_their_home_variables() {
         assert_eq!(sink.sessions.len(), sessions, "{var}");
     }
 }
+
+#[test]
+fn zed_sessions() {
+    let read = read_all(HarnessId::Zed);
+    insta::assert_yaml_snapshot!("zed_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("zed_warnings", read.warnings);
+}
+
+#[test]
+fn zed_decodes_zstd_and_json_rows_into_one_role_each() {
+    let read = read_all(HarnessId::Zed);
+    let main = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.starts_with("1111"))
+        .unwrap();
+    let roles: Vec<(Role, &str)> = main
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Why does the websocket reconnect loop spin?"),
+            (Role::Agent, "Let me run the tests first."),
+            (Role::Shell, "cargo test ws"),
+            (Role::Tool, "read_file chat/src/ws.rs"),
+            (Role::Diff, "chat/src/ws.rs"),
+            (Role::Agent, "Added a backoff:"),
+            (Role::Code, "sleep(backoff(attempt));"),
+            (Role::Agent, "That stops the spin."),
+            (Role::User, "Thanks, ship it"),
+        ]
+    );
+    // folder_paths_order puts the second recorded folder first.
+    assert_eq!(
+        main.project.as_deref(),
+        Some(std::path::Path::new("/home/user/proj/chat-docs"))
+    );
+    assert_eq!(main.branch.as_deref(), Some("fix/reconnect"));
+    assert_eq!(main.models, ["claude-sonnet-5"]);
+    assert!(main.messages.iter().all(|m| m.ts.is_none()));
+
+    let project = |prefix: &str| {
+        let s = read.sessions.iter().find(|s| s.key.id.starts_with(prefix));
+        s.unwrap().project.clone()
+    };
+    // A row from before folder_paths: the project snapshot's worktree.
+    assert_eq!(project("3333"), Some("/home/user/proj/docs".into()));
+    // Nothing recorded: no project, never a guess.
+    assert_eq!(project("4444"), None);
+
+    let sub = read.sessions.iter().find(|s| s.key.id.starts_with("2222"));
+    let sub = sub.unwrap();
+    assert_eq!(sub.kind, aigrep_core::SessionKind::Subagent);
+    assert_eq!(sub.parent.as_ref().unwrap().id, main.key.id);
+}
+
+#[test]
+fn zed_has_no_resume_and_says_why() {
+    let adapter = registry()
+        .iter()
+        .find(|a| a.info().id == HarnessId::Zed)
+        .unwrap();
+    for store in adapter.info().stores {
+        assert!(matches!(
+            store.resume,
+            aigrep_core::ResumeSpec::Unavailable { reason } if reason.contains("Zed")
+        ));
+    }
+}
+
+#[test]
+fn goose_sessions() {
+    let read = read_all(HarnessId::Gse);
+    insta::assert_yaml_snapshot!("gse_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("gse_warnings", read.warnings);
+}
+
+#[test]
+fn goose_pairs_tool_requests_with_their_responses() {
+    let read = read_all(HarnessId::Gse);
+    let one = |id: &str| read.sessions.iter().find(|s| s.key.id == id).unwrap();
+    let roles = |id: &str| -> Vec<(Role, String)> {
+        one(id)
+            .messages
+            .iter()
+            .map(|m| (m.role, m.text.clone()))
+            .collect()
+    };
+    let s = |r: Role, t: &str| (r, t.to_owned());
+    assert_eq!(
+        roles("20251101_1"),
+        [
+            s(Role::User, "Why does pagination skip the last page?"),
+            s(Role::Agent, "Let me run the tests."),
+            s(Role::Shell, "cargo test page\ntest page::last ... FAILED"),
+            s(
+                Role::Diff,
+                "/home/user/proj/api/src/page.rs\n-n / size\n+n.div_ceil(size)\nedited"
+            ),
+            s(
+                Role::Code,
+                "/home/user/proj/api/tests/page.rs\n#[test] fn last_page() {}\nwritten"
+            ),
+            s(Role::Agent, "Fixed with a ceiling division:"),
+            s(Role::Code, "n.div_ceil(size)"),
+        ]
+    );
+    assert_eq!(
+        roles("20251101_2"),
+        [
+            s(Role::User, "Rename load_cfg to load_config"),
+            s(
+                Role::Diff,
+                "/home/user/proj/old/src/cfg.rs\n-fn load_cfg\n+fn load_config\nok"
+            ),
+            s(
+                Role::Tool,
+                "text_editor view /home/user/proj/old/src/main.rs\nfn main() { load_cfg() }"
+            ),
+            s(
+                Role::Tool,
+                "linear__search config loader\nLIN-42 config loader"
+            ),
+        ]
+    );
+    let a = one("20251101_1");
+    assert_eq!(a.models, ["claude-sonnet-5-20261001"]);
+    assert_eq!(a.title.as_deref(), Some("Fix pagination"));
+    assert_eq!(a.branch, None);
+    assert_eq!(
+        one("20251101_2").title.as_deref(),
+        Some("Rename the config loader")
+    );
+    assert_eq!(one("20251101_2").models, ["gpt-5.5"]);
+    let sub = one("20251101_3");
+    assert_eq!(sub.kind, aigrep_core::SessionKind::Subagent);
+    assert_eq!(sub.parent.as_ref().unwrap().id, "20251101_1");
+    assert!(read.sessions.iter().all(|s| s.key.id != "20251101_4"));
+}
+
+#[test]
+fn goose_reads_the_database_and_the_legacy_jsonl_beside_it() {
+    let read = read_all(HarnessId::Gse);
+    let ids: Vec<(&str, &str)> = read
+        .sessions
+        .iter()
+        .map(|s| (s.key.id.as_str(), s.store))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("20250325_200615", "db"),
+            ("20251101_1", "db"),
+            ("20251101_2", "db"),
+            ("20251101_3", "db"),
+            ("20250320_101500", "legacy"),
+            ("20250325_200615", "legacy"),
+        ]
+    );
+    let legacy = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id == "20250320_101500")
+        .unwrap();
+    assert_eq!(legacy.project, None);
+    assert_eq!(legacy.title.as_deref(), Some("Draft release notes"));
+}
+
+#[test]
+fn devin_sessions() {
+    let read = read_all(HarnessId::Dvn);
+    insta::assert_yaml_snapshot!("dvn_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("dvn_warnings", read.warnings);
+}
+
+#[test]
+fn devin_reads_the_main_chain_with_tool_results_attached() {
+    let read = read_all(HarnessId::Dvn);
+    let ids: Vec<&str> = read.sessions.iter().map(|s| s.key.id.as_str()).collect();
+    // calm-heron is hidden; the Cascade .pb store is never read.
+    assert_eq!(ids, ["brisk-otter", "quiet-lynx"]);
+    let roles = |id: &str| -> Vec<(Role, String)> {
+        let s = read.sessions.iter().find(|s| s.key.id == id).unwrap();
+        s.messages
+            .iter()
+            .map(|m| (m.role, m.text.clone()))
+            .collect()
+    };
+    let s = |r: Role, t: &str| (r, t.to_owned());
+    assert_eq!(
+        roles("brisk-otter"),
+        [
+            s(Role::User, "Invoice totals are off by a cent, fix the rounding"),
+            s(Role::Agent, "Running the invoice tests."),
+            s(Role::Shell, "cargo test invoice\ntest invoice::total ... FAILED"),
+            s(
+                Role::Diff,
+                "/home/user/proj/billing/src/invoice.rs\n-lines.map(round).sum()\n+round(lines.sum())\nEdited src/invoice.rs"
+            ),
+            s(Role::Agent, "Round once at the end:"),
+            s(Role::Code, "round(lines.sum())"),
+        ]
+    );
+    assert_eq!(
+        roles("quiet-lynx"),
+        [
+            s(Role::User, "Plan the web signup page"),
+            s(Role::Agent, "Plan: a form, then validation."),
+            s(
+                Role::Tool,
+                "read_file /home/user/proj/web/src/signup.tsx\nexport function Signup() {}"
+            ),
+        ]
+    );
+    let lynx = read.sessions.iter().find(|s| s.key.id == "quiet-lynx");
+    assert_eq!(
+        lynx.unwrap().project.as_deref(),
+        Some(std::path::Path::new("/home/user/proj/web"))
+    );
+}

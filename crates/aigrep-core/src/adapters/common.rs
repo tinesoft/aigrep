@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
-use super::{AdapterWarning, Sink};
+use super::{AdapterWarning, Sink, StoreFile};
 use crate::model::Role;
+use crate::Env;
 
 /// `Session::resume_off` for subagent sessions.
 pub(super) const SUBAGENT_RESUME_OFF: &str = "subagent · resume the parent session";
@@ -170,6 +171,32 @@ pub(super) fn read_jsonl(text: &str, errors: &mut ParseErrors, mut record: impl 
     }
 }
 
+/// Opens a SQLite store from the core's snapshot copy (read-write, so SQLite can replay its WAL:
+/// the copy is aigrep's own), or the live file read-only when there is no snapshot.
+/// Reports `StoreUnreadable` and returns `None` when it can't be opened.
+pub(super) fn open_db(file: &StoreFile, out: &mut dyn Sink) -> Option<rusqlite::Connection> {
+    use rusqlite::{Connection, OpenFlags};
+    let opened = match &file.snapshot {
+        Some(copy) => Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE),
+        None => Connection::open_with_flags(&file.path, OpenFlags::SQLITE_OPEN_READ_ONLY),
+    };
+    // Reading the schema proves the file is a database at all.
+    let checked = opened.and_then(|c| {
+        c.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
+        Ok(c)
+    });
+    match checked {
+        Ok(conn) => Some(conn),
+        Err(e) => {
+            out.warning(AdapterWarning::StoreUnreadable {
+                path: file.path.clone(),
+                why: e.to_string(),
+            });
+            None
+        }
+    }
+}
+
 /// `name` followed by the tool's string arguments.
 pub(super) fn tool_text(name: &str, args: &Value) -> String {
     let values: Vec<&str> = match args {
@@ -177,4 +204,108 @@ pub(super) fn tool_text(name: &str, args: &Value) -> String {
         _ => vec![],
     };
     format!("{name} {}", values.join(" ")).trim_end().to_owned()
+}
+
+/// The column names of a table (empty when the table doesn't exist).
+pub(super) fn columns(conn: &rusqlite::Connection, table: &str) -> Vec<String> {
+    conn.prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+        .and_then(|mut s| s.query_map([], |r| r.get(0))?.collect())
+        .unwrap_or_default()
+}
+
+/// `name` when `cols` has it, else `NULL`, for selecting columns a store added over time.
+pub(super) fn col_or_null(cols: &[String], name: &str) -> String {
+    if cols.iter().any(|c| c == name) {
+        name.to_owned()
+    } else {
+        "NULL".to_owned()
+    }
+}
+
+/// A store directory under an OS-specific base: `var` when set, else `fallback` under the home.
+pub(super) fn base_dir(env: &Env, var: &str, fallback: &str) -> PathBuf {
+    env.var(var)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| env.home().join(fallback))
+}
+
+/// Paths, without duplicates, keeping the first of each.
+pub(super) fn dedup_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = vec![];
+    for p in paths {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// A text value of a JSON tool result or content list: a string, `{"Text": s}`,
+/// `{"type":"text","text": s}`, or an array of those, joined by newlines.
+pub(super) fn text_of(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Array(items) => items
+            .iter()
+            .map(text_of)
+            .filter(|t| !t.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Value::Object(map) => ["Text", "text"]
+            .iter()
+            .find_map(|k| map.get(*k))
+            .map(text_of)
+            .unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+/// A session's messages as an adapter builds them, numbered in order. Blank texts are dropped.
+#[derive(Default)]
+pub(super) struct Transcript {
+    pub(super) messages: Vec<crate::model::Message>,
+    /// Every model use, for [`by_use`].
+    pub(super) model_uses: Vec<String>,
+}
+
+impl Transcript {
+    /// Adds one message and returns its position, or `None` when the text is blank.
+    pub(super) fn push(
+        &mut self,
+        role: Role,
+        ts: Option<DateTime<Utc>>,
+        model: Option<&str>,
+        text: &str,
+        files: Vec<PathBuf>,
+    ) -> Option<usize> {
+        if text.trim().is_empty() {
+            return None;
+        }
+        self.messages.push(crate::model::Message {
+            idx: self.messages.len() as u32,
+            role,
+            ts,
+            model: model.map(str::to_owned),
+            text: text.to_owned(),
+            lang: None,
+            files,
+        });
+        Some(self.messages.len() - 1)
+    }
+
+    /// Agent prose, split on fenced code blocks.
+    pub(super) fn prose(&mut self, ts: Option<DateTime<Utc>>, model: Option<&str>, text: &str) {
+        for (role, lang, body) in split_fences(text) {
+            if let Some(i) = self.push(role, ts, model, &body, vec![]) {
+                self.messages[i].lang = lang;
+            }
+        }
+    }
+
+    /// Appends more text (a tool's output) to the message at `i`.
+    pub(super) fn append_to(&mut self, i: usize, more: &str) {
+        if let Some(m) = self.messages.get_mut(i) {
+            append(&mut m.text, more);
+        }
+    }
 }
