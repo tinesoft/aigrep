@@ -1,10 +1,11 @@
-//! The headless CLI: plain-text results, grouped like the Results layout.
+//! The headless CLI: plain-text results grouped like the Results layout, or JSON lines.
 
 use std::io::{self, Write};
 
 use aigrep_core::adapters::registry;
-use aigrep_core::{HitResult, SearchResults, SessionKind, SessionResult};
+use aigrep_core::{HarnessId, HitResult, SearchResults, SessionKind, SessionSummary};
 use chrono::Local;
+use serde_json::{json, Value};
 
 /// Longest snippet printed for one hit, in chars.
 const SNIPPET: usize = 120;
@@ -14,10 +15,7 @@ pub fn print_results(results: &SearchResults, out: &mut impl Write) -> io::Resul
         return writeln!(out, "0 hits");
     }
     for group in &results.groups {
-        let name = registry()
-            .iter()
-            .find(|a| Some(a.info().id) == group.harness)
-            .map_or("", |a| a.info().name);
+        let name = group.harness.map_or("", harness_name);
         writeln!(
             out,
             "{} · {name} · {} · {}",
@@ -25,8 +23,16 @@ pub fn print_results(results: &SearchResults, out: &mut impl Write) -> io::Resul
             count(group.hit_count, "hit"),
             count(group.sessions.len(), "session")
         )?;
-        for session in &group.sessions {
-            print_session(session, out)?;
+        for s in &group.sessions {
+            writeln!(
+                out,
+                "{}  {}",
+                session_line(&s.session),
+                count(s.hits.len(), "hit") + &subagent_note(&s.session)
+            )?;
+            for hit in &s.hits {
+                writeln!(out, "    {} {}", hit.role.glyph(), snippet(hit))?;
+            }
         }
     }
     writeln!(
@@ -37,8 +43,91 @@ pub fn print_results(results: &SearchResults, out: &mut impl Write) -> io::Resul
     )
 }
 
-fn print_session(s: &SessionResult, out: &mut impl Write) -> io::Result<()> {
-    let meta = &s.session;
+/// One JSON line per hit, with the session's fields.
+pub fn print_json(results: &SearchResults, out: &mut impl Write) -> io::Result<()> {
+    for group in &results.groups {
+        for s in &group.sessions {
+            for hit in &s.hits {
+                let mut line = session_json(&s.session);
+                let fields = line.as_object_mut().expect("an object");
+                fields.insert("msg_idx".into(), json!(hit.hit.msg_idx));
+                fields.insert("role".into(), json!(hit.role));
+                fields.insert("ts".into(), json!(hit.ts));
+                fields.insert("model".into(), json!(hit.model));
+                fields.insert("text".into(), json!(hit.text));
+                let ranges: Vec<[usize; 2]> =
+                    hit.hit.ranges.iter().map(|r| [r.start, r.end]).collect();
+                fields.insert("ranges".into(), json!(ranges));
+                fields.insert("score".into(), json!(hit.hit.score));
+                fields.insert("relevance".into(), json!(s.relevance));
+                writeln!(out, "{line}")?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Sessions grouped by harness, as plain text (`aig --file`).
+pub fn print_sessions(sessions: &[SessionSummary], out: &mut impl Write) -> io::Result<()> {
+    if sessions.is_empty() {
+        return writeln!(out, "0 sessions");
+    }
+    let mut harnesses: Vec<HarnessId> = sessions.iter().map(|s| s.key.harness).collect();
+    harnesses.sort();
+    harnesses.dedup();
+    for harness in harnesses {
+        let group: Vec<_> = sessions
+            .iter()
+            .filter(|s| s.key.harness == harness)
+            .collect();
+        writeln!(
+            out,
+            "{} · {} · {}",
+            harness.code(),
+            harness_name(harness),
+            count(group.len(), "session")
+        )?;
+        for s in group {
+            writeln!(out, "{}{}", session_line(s), subagent_note(s))?;
+        }
+    }
+    writeln!(out, "\n{}", count(sessions.len(), "session"))
+}
+
+/// One JSON line per session (`aig --file --json`).
+pub fn print_sessions_json(sessions: &[SessionSummary], out: &mut impl Write) -> io::Result<()> {
+    for s in sessions {
+        writeln!(out, "{}", session_json(s))?;
+    }
+    Ok(())
+}
+
+fn session_json(s: &SessionSummary) -> Value {
+    json!({
+        "harness": s.key.harness,
+        "id": s.key.id,
+        "store": s.store,
+        "source_path": s.source_path,
+        "project": s.project,
+        "title": s.title,
+        "branch": s.branch,
+        "models": s.models,
+        "started": s.started,
+        "updated": s.updated,
+        "kind": match s.kind { SessionKind::Main => "main", SessionKind::Subagent => "subagent" },
+        "parent": s.parent.as_ref().map(|p| &p.id),
+    })
+}
+
+fn harness_name(id: HarnessId) -> &'static str {
+    registry()
+        .iter()
+        .find(|a| a.info().id == id)
+        .map_or("", |a| a.info().name)
+}
+
+/// `  <updated>  <project>  ⎇ <branch>  <short id>`
+fn session_line(meta: &SessionSummary) -> String {
     let mut line = format!(
         "  {}  {}",
         meta.updated.with_timezone(&Local).format("%Y-%m-%d %H:%M"),
@@ -49,15 +138,14 @@ fn print_session(s: &SessionResult, out: &mut impl Write) -> io::Result<()> {
     if let Some(branch) = &meta.branch {
         line += &format!("  ⎇ {branch}");
     }
-    line += &format!("  {}  {}", short(&meta.key.id), count(s.hits.len(), "hit"));
-    if let (SessionKind::Subagent, Some(parent)) = (meta.kind, &meta.parent) {
-        line += &format!("  ↳ subagent of {}", short(&parent.id));
+    line + "  " + short(&meta.key.id)
+}
+
+fn subagent_note(meta: &SessionSummary) -> String {
+    match (meta.kind, &meta.parent) {
+        (SessionKind::Subagent, Some(parent)) => format!("  ↳ subagent of {}", short(&parent.id)),
+        _ => String::new(),
     }
-    writeln!(out, "{line}")?;
-    for hit in &s.hits {
-        writeln!(out, "    {} {}", hit.role.glyph(), snippet(hit))?;
-    }
-    Ok(())
 }
 
 fn count(n: usize, noun: &str) -> String {

@@ -84,6 +84,122 @@ fn headless_search_with_no_hits_says_so() {
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "0 hits\n");
 }
 
+fn stdout_of(out: &std::process::Output) -> String {
+    assert!(
+        out.status.success(),
+        "status {:?}, stderr: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout.clone()).unwrap()
+}
+
+#[test]
+fn json_prints_one_line_per_hit() {
+    let (out, _home) = aig_on_fixture(&["rate limit", "--json"]);
+    let stdout = stdout_of(&out);
+    let lines: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("each line is JSON"))
+        .collect();
+    assert_eq!(lines.len(), 5);
+    let first = lines
+        .iter()
+        .find(|l| l["text"].as_str().unwrap().starts_with("Why does"))
+        .unwrap();
+    assert_eq!(first["harness"], "cla");
+    assert_eq!(first["id"], "11111111-1111-4111-8111-111111111111");
+    assert_eq!(first["project"], "/tmp/demo");
+    assert_eq!(first["title"], "Fix rate limit retries");
+    assert_eq!(first["branch"], "main");
+    assert_eq!(
+        first["models"],
+        serde_json::json!(["claude-opus-5-5", "claude-sonnet-5"])
+    );
+    assert_eq!(first["started"], "2026-11-02T14:03:00Z");
+    assert_eq!(first["updated"], "2026-11-02T14:09:00Z");
+    assert_eq!(first["role"], "user");
+    assert_eq!(first["msg_idx"], 0);
+    assert_eq!(first["ranges"], serde_json::json!([[44, 48], [49, 54]]));
+    assert!(first["relevance"].as_f64().unwrap() > 0.0);
+}
+
+#[test]
+fn flags_narrow_the_query_like_facets() {
+    let (out, _home) = aig_on_fixture(&[
+        "limit",
+        "--harness",
+        "cla,cdx",
+        "--role",
+        "agent",
+        "--after",
+        "2026-11-01",
+        "--project",
+        "demo",
+    ]);
+    let stdout = stdout_of(&out);
+    assert!(
+        stdout.contains("◇ The client retries without backoff"),
+        "{stdout}"
+    );
+    assert!(stdout.ends_with("\n1 hit · 1 session\n"), "{stdout}");
+}
+
+#[test]
+fn limit_caps_the_sessions() {
+    let (out, _home) = aig_on_fixture(&["rate limit", "--limit", "1"]);
+    let stdout = stdout_of(&out);
+    assert!(stdout.ends_with(" · 1 session\n"), "{stdout}");
+}
+
+#[test]
+fn regex_and_fuzzy_modes_are_available() {
+    let (out, _home) = aig_on_fixture(&["--mode", "regex", r"rs:\d+: retry"]);
+    assert!(stdout_of(&out).ends_with("\n1 hit · 1 session\n"));
+    let (out, _home) = aig_on_fixture(&["--mode", "fuzzy", "retr backof"]);
+    assert!(stdout_of(&out).ends_with("\n2 hits · 1 session\n"));
+}
+
+#[test]
+fn any_invalid_token_exits_2_with_an_error() {
+    for args in [
+        &["harnes:cla rate"][..],
+        &["rate role:boss"],
+        &["rate", "--harness", "xyz"],
+        &["rate", "--after", "soon"],
+        &["--mode", "regex", "rate ("],
+    ] {
+        let (out, _home) = aig_on_fixture(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert!(stderr.contains("invalid"), "{args:?}: {stderr}");
+    }
+}
+
+#[test]
+fn file_lists_the_sessions_that_touched_it() {
+    let (out, _home) = aig_on_fixture(&["--file", "src/client.rs"]);
+    let stdout = stdout_of(&out);
+    assert_eq!(
+        stdout,
+        "cla · Claude Code · 1 session\n\
+         \x20 2026-11-02 14:09  /tmp/demo  ⎇ main  11111111\n\
+         \n1 session\n"
+    );
+    let (out, _home) = aig_on_fixture(&["--file", "nothing.rs"]);
+    assert_eq!(stdout_of(&out), "0 sessions\n");
+    let (out, _home) = aig_on_fixture(&["--file", "client.rs", "--json"]);
+    let line: serde_json::Value = serde_json::from_str(stdout_of(&out).trim()).unwrap();
+    assert_eq!(line["id"], "11111111-1111-4111-8111-111111111111");
+}
+
+#[test]
+fn mcp_says_it_comes_in_v1_1() {
+    let (out, _home) = aig_on_fixture(&["mcp"]);
+    assert!(stdout_of(&out).contains("v1.1"));
+}
+
 /// Runs `aig <args>` over the Claude Code fixture home with an existing `AIGREP_HOME`.
 fn aig_in(aigrep_home: &std::path::Path, args: &[&str]) -> (bool, String) {
     let home = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
