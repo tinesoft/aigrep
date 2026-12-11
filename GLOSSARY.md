@@ -108,6 +108,11 @@ _Avoid_: Search type
 One message that matches the query.
 _Avoid_: Result, match
 
+**Relevance**:
+How well a session answers the query, taken from its best hit and weighted toward recent sessions; the
+default order of sessions in the results.
+_Avoid_: Score, rank
+
 **Redaction**:
 Replacing detected secrets with `xxx…████████` everywhere aigrep shows or writes text.
 _Avoid_: Masking, scrubbing

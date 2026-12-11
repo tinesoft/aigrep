@@ -209,6 +209,19 @@ folder, so an orphan can't resume it in `~`. Placeholders are `{id}`, `{project}
   - invalid values or tokens: bad
   - free text: fg, or info in regex mode
 - An invalid regex shows `error` in the hit count and a `bad` inset on the query box.
+- Grammar per match mode (facets are parsed in every mode):
+  - **literal:** free-text terms are ANDed within one message, in any order; `"…"` is an exact
+    phrase; `-term`/`-"phrase"` drops every session that contains it anywhere.
+  - **regex:** the rest of the free text is one pattern, spaces included; no quoting, no `-term`; a
+    `word:` token with an unknown key is regex text.
+  - **fuzzy:** the rest is one nucleo pattern (whitespace-separated atoms must all match).
+  - Case-insensitive everywhere; `(?-i)` opts in to case sensitivity in regex mode.
+- Invalid tokens: the TUI shows them in `bad` and ignores them (only an invalid regex stops the
+  search); the headless CLI prints an error to stderr and exits 2.
+- Ranking: a session's relevance is its best hit's score × the recency factor
+  `0.5 + 0.5·2^(−age_days/30)`. The hit score is `bm25()` in literal mode and the nucleo score in fuzzy
+  mode; regex mode and queries under 3 characters use the session's hit count. Groups are ordered by
+  hit count. The `relevance` bar is relevance ÷ the best relevance in the results.
 
 ## Screens (see the matching `draw*` in the prototype)
 **Screen grid:** header row 0 · query box rows 2–6 · content rows 8–35 · key hints row 37 · status row 39.

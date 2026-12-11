@@ -112,26 +112,24 @@ ticket and been resolved, or been judged settled enough for the spec.
 - [Exit actions](issues/05-exit-actions.md): the `aig()` wrapper exports `AIGREP_CD_FILE` (which is also how aig detects the hook); the rc gets an `eval` line, or a static block for npx users, appended only once; resume runs shell-words argv after a `PATH` check (`exec` on Unix, spawn and wait on Windows) and leaves the shell in the project; new `resume_needs_project` flag for orphans; panes via tmux, zellij, Windows Terminal or WezTerm; editors on a GUI list are detached, others suspend the TUI; clipboard is arboard with OSC 52 (over SSH, with no display, and always on Linux); shells are zsh, bash, fish and pwsh only.
 - [Reconcile the adapter table](issues/29-reconcile-adapter-table.md): 22 → **19** harnesses: sunset ones removed (Gemini CLI, Roo Code, Amp), Windsurf → **Devin `dvn`** (Cascade not read); support level measures reading only; **resume is per session** with a from-project flag; encrypted stores never decrypted; table ported into `plan.md`, `design.md` and the prototype, along with the Exit actions UI.
 - [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md): resume on static **store descriptors** (a session can only switch it off); `(harness, id)` keys with every duplicate copy kept and the best one `visible`; subagents are their own sessions in the parent's project; `project: Option` (`(no project)`, not an orphan); one role per message; an injected `Env` with core-made SQLite snapshots; a fixture tree under a fake home and a read-only guard test; written into `plan.md`'s *Data model* and *Adapter contract*.
+- [Query grammar and ranking](issues/31-query-grammar-and-ranking.md): literal terms are ANDed within one message, with `"…"` for a phrase and `-term` dropping whole sessions; regex is one pattern and fuzzy one nucleo pattern; case-insensitive; the TUI ignores invalid tokens and the CLI exits 2; relevance is the best hit (`bm25`, nucleo, or hit count) × a 30-day-half-life recency factor that never drops below half; written into `plan.md`'s *Query language*. **The handoff gate is met:** next is `/to-spec`.
 
 ## Not yet specified
 
 ### May still hold a decision
 
-Graduate a patch into a grilling ticket only if the spec can't be written without the user's call.
-Otherwise mark it settled here, and `/to-spec` takes the defaults from `plan.md`, the prototype and aikill.
+None left. [Query grammar and ranking](issues/31-query-grammar-and-ranking.md) resolved the last open
+item. The others were judged settled enough for the spec, and `/to-spec` takes their defaults from
+`plan.md`, the prototype and aikill:
 
-- **Query parser and ranking.** Grammar edge cases (quoting, negation, invalid tokens), and how the
-  recency boost weighs against `bm25()`. [Index design](issues/04-index-design.md) settled the
-  base: trigram candidates, a regex trigram prefilter, a scan below 3 characters, and hit ranges
-  computed in Rust.
-- **TUI model layer.** AppState, the event loop and the modal stack (ported from aikill's `app.rs`).
-  Streaming is settled by [Index design](issues/04-index-design.md): the TUI re-queries on each
+- **TUI model layer.** AppState, the event loop and the modal stack, ported from aikill's `app.rs`.
+  [Index design](issues/04-index-design.md) settled streaming: the TUI re-queries on each
   `IndexProgress` commit event.
-- **Headless CLI surface.** Exact output formats for plain text and `--json`, `--file`, `sources`,
-  `index`.
-- **Testing strategy.** `insta` snapshots at 132×40 (as in aikill) and performance budgets (startup
-  under 150 ms, search under 50 ms on 5k sessions). Fixtures and the read-only guard test are settled
-  by [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md).
+- **Headless CLI surface.** Use `plan.md`'s *Headless CLI*. `--json` fields follow the *Data model*.
+  Invalid query tokens exit 2.
+- **Testing strategy.** `insta` snapshots at 132×40 (as in aikill) and the `plan.md` performance
+  budgets. [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md) settled
+  fixtures and the read-only guard test.
 
 ### Build only: goes straight into the spec
 
