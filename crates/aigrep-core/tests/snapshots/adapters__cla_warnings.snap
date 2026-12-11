@@ -1,0 +1,7 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- ParseErrors:
+    count: 1
+    first: "line 21: key must be a string at line 1 column 2"
