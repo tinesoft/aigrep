@@ -18,11 +18,18 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::adapters::snapshot::sidecar;
 use crate::adapters::{read_store, Adapter, AdapterWarning, Collect, StoreFile};
 use crate::model::{HarnessId, Session};
+use crate::redact::{redact, ruleset_version};
 use crate::{Env, Result};
 
 /// Bump on any change to the schema or to what gets indexed (including the redaction ruleset):
 /// a mismatch deletes the index and rebuilds it. The index is never migrated.
 const SCHEMA_VERSION: i32 = 2;
+
+/// What `PRAGMA user_version` holds: the schema version and the redaction ruleset, so that a
+/// change to either rebuilds the index.
+fn format_version(schema: i32, ruleset: u32) -> i32 {
+    (schema << 20) | (ruleset & 0xF_FFFF) as i32
+}
 
 /// Message text is capped per message (bytes, cut on a char boundary).
 const TEXT_CAP: usize = 64 * 1024;
@@ -136,7 +143,7 @@ impl Index {
                 let version = conn
                     .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                     .ok();
-                if version == Some(SCHEMA_VERSION) {
+                if version == Some(format_version(SCHEMA_VERSION, ruleset_version())) {
                     conn
                 } else {
                     drop(conn);
@@ -321,7 +328,11 @@ fn create(path: &Path) -> Result<Connection> {
     }
     let conn = Connection::open(path)?;
     conn.execute_batch(SCHEMA)?;
-    conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    conn.pragma_update(
+        None,
+        "user_version",
+        format_version(SCHEMA_VERSION, ruleset_version()),
+    )?;
     Ok(conn)
 }
 
@@ -505,7 +516,7 @@ fn insert(conn: &Connection, file: i64, hash: i64, priority: u8, s: &Session) ->
         s.store,
         s.source_path.to_string_lossy(),
         s.project.as_ref().map(|p| p.to_string_lossy().into_owned()),
-        s.title,
+        s.title.as_deref().map(redact),
         s.branch,
         serde_json::to_string(&s.models).expect("strings serialise"),
         millis(s.started),
@@ -524,7 +535,9 @@ fn insert(conn: &Connection, file: i64, hash: i64, priority: u8, s: &Session) ->
     )?;
     let mut fts = conn.prepare_cached("INSERT INTO messages_fts (rowid, text) VALUES (?1, ?2)")?;
     for m in &s.messages {
-        let text = cap(&m.text);
+        // Redact before indexing (and before capping): the index never holds a secret.
+        let redacted = redact(&m.text);
+        let text = cap(&redacted);
         msg.execute(params![
             session,
             m.idx,
@@ -532,7 +545,7 @@ fn insert(conn: &Connection, file: i64, hash: i64, priority: u8, s: &Session) ->
             m.ts.map(millis),
             m.model,
             text,
-            text.len() < m.text.len(),
+            text.len() < redacted.len(),
             m.lang,
             serde_json::to_string(&m.files).expect("paths serialise"),
         ])?;
@@ -550,4 +563,16 @@ fn cap(text: &str) -> &str {
         end -= 1;
     }
     &text[..end]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ruleset_change_changes_the_format_version() {
+        assert_ne!(format_version(1, 0xA1B2C), format_version(1, 0xA1B2D));
+        assert_ne!(format_version(1, 7), format_version(2, 7));
+        assert!(format_version(1, u32::MAX) > 0);
+    }
 }
