@@ -49,5 +49,15 @@ Decided with the user:
   follow later, once the crates exist.
 - **Branches: the user pushes `develop` and `main` themselves.**
 
+**2026-12-11: npm switched to the tinesoft/watchdog pattern (user's request).** This replaces the placeholder
+plan above. `NPM_TOKEN` is used **only for the first publish**, and the first CI release creates the 6
+packages. After that, add a trusted publisher to each package (`tinesoft` / `aigrep` / `release.yml`), then
+**delete the `NPM_TOKEN` secret**. npm picks OIDC on its own once a package has it set up. The `npm-publish` job
+keeps `id-token: write` and passes `NODE_AUTH_TOKEN: secrets.NPM_TOKEN`. There is no npm upgrade step.
+`npm-publish.mjs` publishes with `--provenance --access public`. Token: granular, bypass 2FA, read-write on
+all packages (`aigrep` doesn't exist yet, so it can't be picked by name), 30 days. **1.0.0 must ship before
+January 2027**, when npm stops token publishing.
+
 Checklist: [`.scratch/aigrep/scripts/provision-publishing.sh`](../scripts/provision-publishing.sh) (run from
-the repo root). Stages: npm org → placeholders → 6 trusted publishers → crates.io token → secret → push branches.
+the repo root). Stages: npm org → `NPM_TOKEN` → crates.io token → `CARGO_REGISTRY_TOKEN` → push branches. Its closing
+summary lists the follow-up after the first release (trusted publishers, delete `NPM_TOKEN`).

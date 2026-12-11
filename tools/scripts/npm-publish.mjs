@@ -120,8 +120,8 @@ function publishPlatformPackage(platform) {
                 version: VERSION,
                 description: `aigrep prebuilt binary for ${platform.os}/${platform.cpu}`,
                 license: 'MIT',
-                // npm trusted publishing (OIDC) rejects a publish whose
-                // repository.url doesn't match the publishing GitHub repo.
+                // npm provenance and trusted publishing (OIDC) reject a
+                // publish whose repository.url doesn't match the GitHub repo.
                 repository: {
                     type: 'git',
                     url: 'git+https://github.com/tinesoft/aigrep.git',
@@ -139,7 +139,11 @@ function publishPlatformPackage(platform) {
     );
 
     console.log(`» publishing ${platform.name}@${VERSION}`);
-    execFileSync('npm', ['publish', pkgDir], { stdio: 'inherit' });
+    execFileSync(
+        'npm',
+        ['publish', pkgDir, '--provenance', '--access', 'public'],
+        { stdio: 'inherit' },
+    );
 }
 
 function publishMainPackage() {
@@ -155,7 +159,11 @@ function publishMainPackage() {
     writeFileSync(pkgJsonPath, JSON.stringify(pkgJson, null, 2) + '\n');
 
     console.log(`» publishing aigrep@${VERSION}`);
-    execFileSync('npm', ['publish', work], { stdio: 'inherit' });
+    execFileSync(
+        'npm',
+        ['publish', work, '--provenance', '--access', 'public'],
+        { stdio: 'inherit' },
+    );
 }
 
 for (const platform of PLATFORMS) {

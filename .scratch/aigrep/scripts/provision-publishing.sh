@@ -200,10 +200,9 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=6
+TOTAL_STAGES=5
 
 REPO="tinesoft/aigrep"
-REPO_URL="git+https://github.com/tinesoft/aigrep.git"
 NPM_PKGS=(aigrep @aigrep/darwin-arm64 @aigrep/darwin-x64 @aigrep/linux-x64-gnu @aigrep/linux-arm64-gnu @aigrep/win32-x64-msvc)
 
 banner "aigrep: provision npm + crates.io publishing"
@@ -218,64 +217,24 @@ step "Organization name: aigrep. Plan: Unlimited public packages (free)."
 step "Skip inviting members."
 pause "Press Enter once the aigrep org exists"
 
-# ── Stage 2: placeholder publish ──────────────────────────────────────────
-stage "npm: publish 0.0.0 placeholders"
-say "Trusted publishing can only be set up on a package that exists, so we"
-say "publish a 0.0.0 placeholder of each of the 6 packages from this machine."
-say "The first CI release (1.0.0) then publishes over them through OIDC."
-note "Packages: ${NPM_PKGS[*]}"
-if ! npm whoami >/dev/null 2>&1; then
-  step "You're not logged in to npm here. Running 'npm login' now."
-  npm login
-fi
-say "Logged in to npm as: $(npm whoami)"
-warn "Publishing is permanent: a published name+version can't be reused."
-if confirm "Publish the 6 placeholders now? (npm may ask for your 2FA code each time)"; then
-  local work pkg dir
-  work=$(mktemp -d)
-  for pkg in "${NPM_PKGS[@]}"; do
-    if npm view "$pkg" version >/dev/null 2>&1; then
-      printf '  %s✓%s %s already exists, skipping\n' "$GREEN" "$RESET" "$pkg"
-      continue
-    fi
-    dir="$work/${pkg//[@\/]/_}"
-    mkdir -p "$dir"
-    cat > "$dir/package.json" <<JSON
-{
-  "name": "$pkg",
-  "version": "0.0.0",
-  "description": "Placeholder: aigrep is not released yet. See https://github.com/$REPO",
-  "license": "MIT",
-  "repository": { "type": "git", "url": "$REPO_URL" },
-  "publishConfig": { "access": "public" }
-}
-JSON
-    printf '# %s\n\nPlaceholder. aigrep is not released yet: https://github.com/%s\n' "$pkg" "$REPO" > "$dir/README.md"
-    (cd "$dir" && npm publish --access public)
-    printf '  %s✓ published%s %s@0.0.0\n' "$GREEN" "$RESET" "$pkg"
-  done
-  rm -rf "$work"
-else
-  SKIPPED+=("npm placeholders (re-run the wizard to publish them)")
-  warn "skipped; stage 3 needs the packages to exist"
-fi
+# ── Stage 2: npm bootstrap token ──────────────────────────────────────────
+stage "npm: create the first-publish token"
+say "release.yml publishes with trusted publishing (OIDC) once it's set up for a"
+say "package, but that needs the package to exist. The first CI release creates"
+say "the 6 packages with this token. Delete it once trusted publishing is on."
+warn "npm stops token publishing in January 2027: release 1.0.0 before then."
+open_url "https://www.npmjs.com/settings/tinesoft/tokens/granular-access-tokens/new"
+step "Token name: aigrep-first-publish"
+step "Tick 'Bypass two-factor authentication (2FA)' (CI can't type a code)."
+step "Packages and scopes: Read and write → All packages"
+note "  (aigrep doesn't exist yet, so it can't be picked by name.)"
+step "Organizations: No access."
+step "Expiration: 30 days. It only has to last until the first release."
+step "Generate token, then copy it. It's shown once."
+ask_secret NPM_TOKEN "Paste the npm token:"
+set_secret NPM_TOKEN "$NPM_TOKEN"
+note "No local copy is written: the token lives only in the GitHub secret."
 pause
-
-# ── Stage 3: trusted publishers ───────────────────────────────────────────
-stage "npm: add a trusted publisher to each package"
-say "This lets release.yml publish with OIDC, so there's no NPM_TOKEN."
-say "Fields are case-sensitive and npm doesn't validate them on save:"
-step "Publisher: GitHub Actions"
-step "Organization or user: tinesoft"
-step "Repository: aigrep"
-step "Workflow filename: release.yml"
-step "Environment: (leave empty)"
-for pkg in "${NPM_PKGS[@]}"; do
-  printf '\n'
-  open_url "https://www.npmjs.com/package/$pkg/access"
-  step "$pkg: Settings tab → Trusted Publisher → GitHub Actions → fill in the fields above → Set up."
-  pause "Enter once $pkg is done"
-done
 
 # ── Stage 4: crates.io token ──────────────────────────────────────────────
 stage "crates.io: create the publish token"
@@ -310,6 +269,13 @@ note "job pushes the release commit and the v{version} tag to main."
 pause "Enter once both branches are pushed"
 
 finish
+printf '  %sAfter the first release (1.0.0) is on npm:%s\n' "$BOLD" "$RESET"
+for pkg in "${NPM_PKGS[@]}"; do
+  note "  - https://www.npmjs.com/package/$pkg/access → Trusted Publisher → GitHub Actions"
+done
+note "    (tinesoft / aigrep / release.yml, no environment)"
+note "  - then: gh secret delete NPM_TOKEN, and revoke the token on npmjs.com"
+printf '\n'
 printf '  %sFor the ticket record:%s crates.io token expiry = %s%s%s\n\n' \
   "$BOLD" "$RESET" "$BOLD" "${CRATES_TOKEN_EXPIRY:-?}" "$RESET"
 }
