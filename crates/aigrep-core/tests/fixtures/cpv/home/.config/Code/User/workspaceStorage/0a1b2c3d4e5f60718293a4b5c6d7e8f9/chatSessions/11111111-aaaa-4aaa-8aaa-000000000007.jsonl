@@ -1,0 +1,1 @@
+{"kind":0,"v":{"version":9,"sessionId":"11111111-aaaa-4aaa-8aaa-000000000007","creationDate":1764500720000,"initialLocation":"panel","responderUsername":"GitHub Copilot","requests":[{"requestId":"r1","timestamp":1764500720000,"message":{"text":"From the future","parts":[]},"modelId":"copilot/gpt-5.5","response":[],"elapsedMs":30000,"modelState":{"value":1}}]}}

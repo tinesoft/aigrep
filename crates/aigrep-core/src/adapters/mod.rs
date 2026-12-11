@@ -14,6 +14,8 @@ mod codex;
 mod common;
 mod continue_dev;
 mod copilot_cli;
+mod copilot_vscode;
+mod cursor;
 mod devin;
 mod factory_droid;
 mod formats;
@@ -103,8 +105,10 @@ static REGISTRY: &[&dyn Adapter] = &[
     &claude_code::ClaudeCode,
     &codex::Codex,
     &copilot_cli::CopilotCli,
+    &copilot_vscode::CopilotVsCode,
     &grok_build::GrokBuild,
     &vibe::Vibe,
+    &cursor::Cursor,
     &devin::Devin,
     &zed::Zed,
     &opencode::OpenCode,
