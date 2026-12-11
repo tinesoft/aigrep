@@ -6,13 +6,13 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Store files are rescan units keyed on (path, mtime, size); an unchanged file is not re-read
-- [ ] When a file changes, only sessions whose content hash changed are rewritten
-- [ ] A deleted store file, or a session a file no longer emits, is removed from the index
-- [ ] Every duplicate copy is kept; after each batch the highest-priority surviving copy is marked visible and queries see only visible copies
-- [ ] One writer thread with batched commits (~250 ms or 500 sessions) emitting `IndexProgress { done, total, harness }`
-- [ ] `PRAGMA user_version` mismatch deletes and rebuilds the index; never migrates
-- [ ] `aig index`, `aig index --rebuild`, and `aig index --semantic` printing the v1.1 notice
-- [ ] Message text is capped at 64 KB in the index
+- [x] Store files are rescan units keyed on (path, mtime, size); an unchanged file is not re-read
+- [x] When a file changes, only sessions whose content hash changed are rewritten
+- [x] A deleted store file, or a session a file no longer emits, is removed from the index
+- [x] Every duplicate copy is kept; after each batch the highest-priority surviving copy is marked visible and queries see only visible copies
+- [x] One writer thread with batched commits (~250 ms or 500 sessions) emitting `IndexProgress { done, total, harness }`
+- [x] `PRAGMA user_version` mismatch deletes and rebuilds the index; never migrates
+- [x] `aig index`, `aig index --rebuild`, and `aig index --semantic` printing the v1.1 notice
+- [x] Message text is capped at 64 KB in the index
