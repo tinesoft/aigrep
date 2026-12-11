@@ -1,5 +1,5 @@
 Type: grilling
-Status: open
+Status: resolved
 
 ## Question
 
@@ -49,3 +49,51 @@ modal; the new toast after appending the hook (`added to <rc> · path copied · 
 in a new shell`) and the "didn't start through the hook" toast; the faint orphan `[r] resume in ~`
 for harnesses that resume only from the project folder; the faint `o` with its reason; and the Quit
 modal and summary copy after a hook append.
+
+## Answer
+
+Decided in a grilling session on 2026-12-11. Every recommendation was accepted; the user added the sunset
+rule. The result is ported into [`plan.md`](../../../docs/design/plan.md) (the *Adapters* table, which now
+holds the store, resume, from-project flag and reason for each harness), [`design.md`](../../../docs/design/design.md)
+(chips) and [`Main.dc.html`](../../../docs/design/Main.dc.html) (`H` table, per-session resume, Sources rows).
+
+### Rules
+
+- **Support level measures reading only**, not resume. Full: a documented or open, stable format with
+  roles, project and timestamps. Partial: readable, but key fields or some stores are missing, or the
+  schema is private and changes often. Experimental: a reverse-engineered or unofficial schema. (Glossary
+  updated.)
+- **Resume is per session.** A harness can resume some stores and not others (CLI vs IDE). Fixed here as
+  the input to [Adapter trait and session model](30-adapter-trait-and-session-model.md), which designs the
+  mechanics.
+- **A fork is not resume.** Continue has no resume; its reason text points to `cn --fork {id}`.
+- **Sunset harnesses are removed entirely** (no adapter, no leftovers, no Sources row): a product with no
+  more public releases, or one that no longer keeps sessions on disk. (Glossary: *Sunset harness*.)
+- **Encrypted stores are never decrypted** (no vendor keys shipped). Antigravity's legacy `.pb` files are
+  only counted, as a Sources warning.
+
+### The table: 22 → 19 harnesses
+
+- **Removed:** Gemini CLI `gem` (moved to Antigravity CLI), Roo Code `roo` (archived upstream 2026-05-15),
+  Amp `amp` (no local transcripts since 2026-04).
+- **Windsurf → Devin.** `wsf` becomes **`dvn` "Devin"** (Devin Desktop, formerly Windsurf, and Devin CLI,
+  both in `sessions.db`), experimental, `devin -r {id}`. The retired Cascade `.pb` store is not read.
+- **Support changes:** Zed ◐, Vibe ◐, goose ◐, Continue ◐, Antigravity ◐, Qwen ●, Kilo ●, Cline ◐
+  (stores A/B are unversioned), Grok Build ● (provisional), Factory Droid ○.
+- **Resume changes:** Qwen `qwen --resume {id}`, goose `goose session --resume --session-id {id}`, Kilo
+  `kilo -s {id}`; CLI-store sessions of Antigravity, Cursor, Kiro, Cline and Kilo resume, IDE ones get a
+  reason; Aider restores the whole history file (`{source_path}`).
+- **Resumes only from the project folder** (faint `[r] resume in ~` on orphans): cla, agy, kir, aid, cln,
+  fdr, qwn, kil, gse. Taken from the research's "run from the project dir"; the adapter ticket may refine it.
+- **Names:** `cur` stays "Cursor" with a Sources note that it is now the Grok Build desktop app; `grk`
+  stays "Grok Build".
+- **New Sources rows:** `note` (Cursor rebrand, Devin, Aider's whole-file resume) and Antigravity's
+  encrypted-files warning; the mock's "amp schema v3" warning is gone.
+
+### Ported from Exit actions into the prototype
+
+pwsh tab in the hook modal; the `added to <rc> · path copied · start aig with "aig" in a new shell` and
+`this aig didn't start through the hook · path copied · run "aig"` toasts (new `hook` tweak: none / rc /
+active); the faint orphan `[r] resume in ~` with its reason; the faint `o` with
+`needs tmux, zellij, Windows Terminal or WezTerm` (new `pane` tweak); the Quit modal and exit summary after a
+hook append.

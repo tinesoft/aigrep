@@ -26,8 +26,16 @@ The part of aigrep that knows how to find and read one harness's store.
 _Avoid_: Scanner, plugin, parser
 
 **Support level**:
-How much of a harness's sessions aigrep can read: full `●`, partial `◐` or experimental `○`.
+How completely and reliably aigrep can read a harness's sessions: full `●` (a documented or open, stable
+format with roles, project and timestamps), partial `◐` (readable, but key fields or some stores are
+missing, or the format is private and changes often) or experimental `○` (a reverse-engineered or
+unofficial format). Whether a session can be resumed is separate.
 _Avoid_: Tier, status
+
+**Sunset harness**:
+A harness whose product no longer gets public releases, or no longer keeps sessions on disk; aigrep doesn't
+support it, even for leftover sessions.
+_Avoid_: Legacy harness, deprecated harness
 
 ### Sessions
 
@@ -52,8 +60,9 @@ A project whose folder no longer exists on disk; its sessions stay searchable.
 _Avoid_: Deleted project, stale project
 
 **Resume**:
-Reopening a session in its own harness, from the command the harness provides; not every harness
-can resume.
+Reopening a session in its own harness, from the command the harness provides. Whether a session can
+resume is decided for each session, because a harness may resume only the sessions from some of its
+stores. Copying a session into a new one (a fork) is not resume.
 _Avoid_: Reopen, continue
 
 **Shell hook**:

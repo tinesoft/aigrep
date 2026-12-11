@@ -25,7 +25,7 @@ a{color:#5fd6bf}a:hover{color:#8fe6d4}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "$preview": {"width": 1280, "height": 800}}'>
+<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "hook": {"editor": "enum", "options": ["none", "rc", "active"], "default": "none", "tsType": "string", "section": "Environment"}, "pane": {"editor": "enum", "options": ["tmux", "none"], "default": "tmux", "tsType": "string", "section": "Environment"}, "$preview": {"width": 1280, "height": 800}}'>
 const COLS = 132, ROWS = 40, LH = 1.3;
 // screen grid: header 0 · query 2–6 · content 8–35 · hints 37 · status 39 · side margins 3 cols
 const TODAY = Date.UTC(2026, 11, 10);
@@ -42,32 +42,38 @@ const ACC_ORDER = ['teal','indigo','amber'];
 // ---- harness registry: family colour shades, support level, store, resume ----
 const FAMS = { anthropic:'Anthropic', openai:'OpenAI', google:'Google', github:'GitHub', xai:'xAI', mistral:'Mistral', editors:'Editors', oss:'Open-source / other' };
 const H = {
-  cla:{n:'Claude Code',      f:'anthropic', s:'full', ag:'claude',   store:'~/.claude/projects',                         sess:1406, size:'612 MB', last:'2m',  st:'ok',   res:'claude --resume {id}', d:['#f2a57e','#45210f'], l:['#9c4a24','#f7dccd']},
-  cdx:{n:'Codex CLI',        f:'openai',    s:'full', ag:'codex',    store:'~/.codex/sessions',                          sess:884,  size:'301 MB', last:'2m',  st:'ok',   res:'codex resume {id}',    d:['#8fe0c9','#0f3a31'], l:['#0d6352','#cdeee4']},
-  gem:{n:'Gemini CLI (legacy)',f:'google',  s:'full', ag:'gemini',   store:'~/.gemini/tmp/*/chats',                      sess:212,  size:'64 MB',  last:'1h',  st:'ok',   res:'gemini --resume {id}', d:['#f0c879','#40310b'], l:['#80590c','#f4e6c2']},
-  agy:{n:'Antigravity',      f:'google',    s:'exp',  ag:'antigravity', store:'~/.antigravity/conversations',            sess:41,   size:'18 MB',  last:'2m',  st:'ok',   res:null, why:'reopens in the app only', d:['#f6dca2','#4a3a12'], l:['#6b4c0a','#faefd5']},
+  // res: the harness's resume template ({id}, {project}, {source_path}); why: why a session can't resume (with res too: only
+  // some of its stores can); np: resumes only from the project folder; note / warn: extra Sources rows
+  cla:{n:'Claude Code',      f:'anthropic', s:'full', ag:'claude',   store:'~/.claude/projects',                         sess:1667, size:'612 MB', last:'2m',  st:'ok',   res:'claude --resume {id}', np:true, d:['#f2a57e','#45210f'], l:['#9c4a24','#f7dccd']},
+  cdx:{n:'Codex CLI',        f:'openai',    s:'full', ag:'codex',    store:'~/.codex/{sessions,archived_sessions}',      sess:884,  size:'301 MB', last:'2m',  st:'ok',   res:'codex resume {id}',    d:['#8fe0c9','#0f3a31'], l:['#0d6352','#cdeee4']},
+  agy:{n:'Antigravity',      f:'google',    s:'partial', ag:'agy',   store:'~/.gemini/antigravity{,-cli,-ide}',          sess:41,   size:'18 MB',  last:'2m',  st:'warn', res:'agy --conversation {id}', np:true, why:'desktop sessions reopen in the app only', warn:'7 legacy .pb conversations are encrypted · not indexed', d:['#f6dca2','#4a3a12'], l:['#6b4c0a','#faefd5']},
   cpc:{n:'Copilot CLI',      f:'github',    s:'full', ag:'copilot',  store:'~/.copilot/session-state',                   sess:318,  size:'88 MB',  last:'2m',  st:'ok',   res:'copilot --resume {id}', d:['#c3a8f2','#2c1f47'], l:['#5b3a9e','#e8ddf7']},
-  cpv:{n:'Copilot VS Code',  f:'github',    s:'partial', ag:'copilot', store:'~/Library/…/Code/User/workspaceStorage',   sess:126,  size:'140 MB', last:'9m',  st:'ok',   res:null, why:'no resume command in VS Code', d:['#d9c8f7','#3a2c57'], l:['#4a2f85','#f0e8fb']},
+  cpv:{n:'Copilot VS Code',  f:'github',    s:'partial', ag:'copilot', store:'…/Code/User/workspaceStorage/*/chatSessions', sess:126, size:'140 MB', last:'9m', st:'ok',   res:null, why:'no resume by id · open the project in VS Code, then its chat history', d:['#d9c8f7','#3a2c57'], l:['#4a2f85','#f0e8fb']},
   grk:{n:'Grok Build',       f:'xai',       s:'full', ag:'grok',     store:'~/.grok/sessions',                           sess:97,   size:'22 MB',  last:'2m',  st:'ok',   res:'grok --resume {id}',  d:['#d9d9e2','#2f2f38'], l:['#34343c','#e4e4ea']},
-  vib:{n:'Vibe',             f:'mistral',   s:'full', ag:'vibe',     store:'~/.vibe/logs/session',                       sess:64,   size:'15 MB',  last:'2m',  st:'ok',   res:'vibe --resume {id}',  d:['#f497a6','#47161f'], l:['#9b2c43','#f8d8de']},
-  cur:{n:'Cursor',           f:'editors',   s:'partial', ag:'cursor', store:'~/Library/…/Cursor/User/globalStorage',     sess:702,  size:'410 MB', last:'4m',  st:'ok',   res:null, why:'reopens in the editor only', d:['#8cbcf0','#102f4f'], l:['#245f99','#d6e6f7']},
-  wsf:{n:'Windsurf',         f:'editors',   s:'partial', ag:'cascade', store:'~/.codeium/windsurf/cascade',              sess:188,  size:'96 MB',  last:'4m',  st:'idx',  res:null, why:'Cascade has no CLI resume', d:['#93d3f0','#0f3546'], l:['#17637f','#d2ecf6']},
-  kir:{n:'Kiro',             f:'editors',   s:'partial', ag:'kiro',   store:'~/.kiro/sessions',                           sess:52,   size:'20 MB',  last:'4m',  st:'ok',   res:null, why:'reopens in the IDE only', d:['#a9b9f6','#1a2350'], l:['#34479f','#dde2f9']},
-  zed:{n:'Zed',              f:'editors',   s:'exp',  ag:'zed',      store:'~/.local/share/zed/threads',                 sess:0,    size:'—',      last:'—',   st:'none', res:null, why:'reopens in the editor only', d:['#b9cae2','#25303f'], l:['#41536f','#e2e8f0']},
-  opc:{n:'opencode',         f:'oss',       s:'full', ag:'opencode', store:'~/.local/share/opencode/storage',            sess:331,  size:'74 MB',  last:'2m',  st:'ok',   res:'opencode --session {id}', d:['#9ddf8c','#173a12'], l:['#2d6f20','#d8f0d1']},
-  aid:{n:'Aider',            f:'oss',       s:'partial', ag:'aider',  store:'**/.aider.chat.history.md',                  sess:143,  size:'12 MB',  last:'6m',  st:'ok',   res:'aider --restore-chat-history', d:['#bde38f','#2b3a12'], l:['#4a6f1a','#e5f1d3']},
-  cln:{n:'Cline',            f:'oss',       s:'partial', ag:'cline',  store:'…/saoudrizwan.claude-dev/tasks',             sess:96,   size:'58 MB',  last:'9m',  st:'ok',   res:null, why:'reopen from the task history panel', d:['#8fe2b4','#123a26'], l:['#1c6e45','#d3f1e1']},
-  roo:{n:'Roo',              f:'oss',       s:'partial', ag:'roo',    store:'…/rooveterinaryinc.roo-cline/tasks',         sess:61,   size:'31 MB',  last:'9m',  st:'ok',   res:null, why:'reopen from the task history panel', d:['#cfe590','#363b17'], l:['#58661a','#edf2d3']},
-  amp:{n:'Amp',              f:'oss',       s:'exp',  ag:'amp',      store:'~/.local/share/amp/threads',                 sess:49,   size:'11 MB',  last:'3d',  st:'warn', res:'amp threads continue {id}', d:['#a9e0a1','#1d3b1a'], l:['#34702d','#dcf0d9']},
-  fdr:{n:'Factory Droid',    f:'oss',       s:'exp',  ag:'droid',    store:'~/.factory/sessions',                        sess:0,    size:'—',      last:'—',   st:'none', res:'droid --resume {id}', d:['#93dbc0','#143a2f'], l:['#22684f','#d5efe5']},
-  qwn:{n:'Qwen Code',        f:'oss',       s:'exp',  ag:'qwen',     store:'~/.qwen/tmp',                                sess:42,   size:'9 MB',   last:'2m',  st:'ok',   res:null, why:'no resume flag yet', d:['#c4eaa6','#2a3d1c'], l:['#456b25','#e6f3da']},
-  kil:{n:'Kilo Code',        f:'oss',       s:'exp',  ag:'kilo',     store:'…/kilocode.kilo-code/tasks',                 sess:0,    size:'—',      last:'—',   st:'none', res:null, why:'reopen from the task history panel', d:['#b0d98c','#263a14'], l:['#3f6a1c','#e0efd2']},
-  gse:{n:'goose',            f:'oss',       s:'exp',  ag:'goose',    store:'~/.local/share/goose/sessions',              sess:0,    size:'—',      last:'—',   st:'none', res:'goose session resume --id {id}', d:['#9fe6c9','#143c30'], l:['#1f6a52','#d6f2e7']},
-  cnt:{n:'Continue',         f:'oss',       s:'exp',  ag:'continue', store:'~/.continue/sessions',                       sess:0,    size:'—',      last:'—',   st:'none', res:null, why:'reopens in the editor only', d:['#d8eea8','#383f1b'], l:['#5a6a1e','#eef4d6']},
+  vib:{n:'Vibe',             f:'mistral',   s:'partial', ag:'vibe',  store:'~/.vibe/logs/session/unified',               sess:64,   size:'15 MB',  last:'2m',  st:'ok',   res:'vibe --resume {id}',  d:['#f497a6','#47161f'], l:['#9b2c43','#f8d8de']},
+  cur:{n:'Cursor',           f:'editors',   s:'partial', ag:'agent', store:'~/.cursor/projects/*/agent-transcripts',     sess:702,  size:'410 MB', last:'4m',  st:'ok',   res:'agent --resume {id} --workspace {project}', why:'editor sessions reopen in the editor only', note:'now the Grok Build desktop app · its stores did not move', d:['#8cbcf0','#102f4f'], l:['#245f99','#d6e6f7']},
+  dvn:{n:'Devin',            f:'editors',   s:'exp',  ag:'devin',    store:'~/.local/share/devin/cli/sessions.db',       sess:188,  size:'96 MB',  last:'4m',  st:'idx',  res:'devin -r {id}', note:'Devin Desktop (formerly Windsurf) and Devin CLI · retired Cascade chats are not read', d:['#93d3f0','#0f3546'], l:['#17637f','#d2ecf6']},
+  kir:{n:'Kiro',             f:'editors',   s:'partial', ag:'kiro-cli', store:'~/.kiro/sessions',                        sess:52,   size:'20 MB',  last:'4m',  st:'ok',   res:'kiro-cli chat --resume-id {id}', np:true, why:'IDE sessions reopen in the IDE only', d:['#a9b9f6','#1a2350'], l:['#34479f','#dde2f9']},
+  zed:{n:'Zed',              f:'editors',   s:'partial', ag:'zed',   store:'~/.local/share/zed/threads/threads.db',      sess:0,    size:'—',      last:'—',   st:'none', res:null, why:'no resume by id · Zed reopens the project only', d:['#b9cae2','#25303f'], l:['#41536f','#e2e8f0']},
+  opc:{n:'opencode',         f:'oss',       s:'full', ag:'opencode', store:'~/.local/share/opencode/opencode.db',        sess:331,  size:'74 MB',  last:'2m',  st:'ok',   res:'opencode --session {id}', d:['#9ddf8c','#173a12'], l:['#2d6f20','#d8f0d1']},
+  aid:{n:'Aider',            f:'oss',       s:'partial', ag:'aider',  store:'**/.aider.chat.history.md',                  sess:143,  size:'12 MB',  last:'6m',  st:'ok',   res:'aider --restore-chat-history --chat-history-file {source_path}', np:true, note:'resume restores the whole history file, not one session', d:['#bde38f','#2b3a12'], l:['#4a6f1a','#e5f1d3']},
+  cln:{n:'Cline',            f:'oss',       s:'partial', ag:'cline',  store:'~/.cline/data/{sessions,tasks} · …/saoudrizwan.claude-dev', sess:96, size:'58 MB', last:'9m', st:'ok', res:'cline --id {id}', np:true, why:'editor tasks reopen from the task history panel', d:['#8fe2b4','#123a26'], l:['#1c6e45','#d3f1e1']},
+  fdr:{n:'Factory Droid',    f:'oss',       s:'exp',  ag:'droid',    store:'~/.factory/sessions/*',                      sess:0,    size:'—',      last:'—',   st:'none', res:'droid --resume {id}', np:true, d:['#93dbc0','#143a2f'], l:['#22684f','#d5efe5']},
+  qwn:{n:'Qwen Code',        f:'oss',       s:'full', ag:'qwen',     store:'~/.qwen/projects/*/chats',                   sess:42,   size:'9 MB',   last:'2m',  st:'ok',   res:'qwen --resume {id}', np:true, d:['#c4eaa6','#2a3d1c'], l:['#456b25','#e6f3da']},
+  kil:{n:'Kilo Code',        f:'oss',       s:'full', ag:'kilo',     store:'~/.local/share/kilo/kilo.db',                sess:61,   size:'31 MB',  last:'9m',  st:'ok',   res:'kilo -s {id}', np:true, why:'legacy extension tasks reopen from the task history panel', d:['#b0d98c','#263a14'], l:['#3f6a1c','#e0efd2']},
+  gse:{n:'goose',            f:'oss',       s:'partial', ag:'goose', store:'~/.local/share/goose/sessions/sessions.db',  sess:0,    size:'—',      last:'—',   st:'none', res:'goose session --resume --session-id {id}', np:true, d:['#9fe6c9','#143c30'], l:['#1f6a52','#d6f2e7']},
+  cnt:{n:'Continue',         f:'oss',       s:'partial', ag:'cn',    store:'~/.continue/sessions',                       sess:0,    size:'—',      last:'—',   st:'none', res:null, why:'no resume by id · cn --fork {id} copies it into a new session', d:['#d8eea8','#383f1b'], l:['#5a6a1e','#eef4d6']},
 };
-const H_ORDER = ['cla','cdx','gem','agy','cpc','cpv','grk','vib','cur','wsf','kir','zed','opc','aid','cln','roo','amp','fdr','qwn','kil','gse','cnt'];
+const H_ORDER = ['cla','cdx','agy','cpc','cpv','grk','vib','cur','dvn','kir','zed','opc','aid','cln','fdr','qwn','kil','gse','cnt'];
+// resume is decided per session: a session from a store that can't resume (S.ide) gets the harness's reason instead
+const resOf = S => { const h = H[S.h]; return h.res && !S.ide ? {cmd:h.res, np:!!h.np} : {cmd:null, why:h.why}; };
+const fillCmd = (t,S,id) => t.replace('{id}', id==null ? S.id : id).replace('{project}', S.p).replace('{source_path}', S.p+'/.aider.chat.history.md');
+const PANE_WHY = 'needs tmux, zellij, Windows Terminal or WezTerm';
+const SHELLS = ['zsh','bash','fish','pwsh'];
+const rcOf = sh => sh==='fish' ? '~/.config/fish/config.fish' : sh==='pwsh' ? '~/Documents/PowerShell/profile.ps1' : '~/.'+sh+'rc';
+const hookLine = sh => sh==='fish' ? 'aig init fish | source' : sh==='pwsh' ? 'Invoke-Expression (& aig init pwsh | Out-String)' : 'eval "$(aig init '+sh+')"';
 // mock totals for "rate limit" — 1,284 hits · 212 sessions · 14 harnesses
-const HSTAT = { cla:[412,61], cdx:[288,44], cur:[171,29], opc:[96,18], cpc:[84,14], gem:[61,11], aid:[48,9], grk:[37,6], cln:[29,5], vib:[22,4], wsf:[14,4], roo:[9,3], kir:[8,3], cpv:[5,1] };
+const HSTAT = { cla:[412,61], cdx:[288,44], cur:[171,29], opc:[96,18], cpc:[84,14], agy:[61,11], aid:[48,9], grk:[37,6], cln:[29,5], vib:[22,4], dvn:[14,4], kil:[9,3], kir:[8,3], cpv:[5,1] };
 const ROLE_SHARE = { user:.34, agent:.41, tool:.12, shell:.05, diff:.05, code:.03 };
 const ROLES = ['user','agent','tool','shell','diff','code'];
 const GLYPH = { user:'▸', agent:'◇', tool:'⚙', shell:'$', diff:'±', code:'‹›' };
@@ -154,7 +160,7 @@ const DEF = [
     m:[ {r:'user', t:'13:12', x:'gh api returns 403 secondary [[rate limit]] — slow down the fan-out', rel:.86},
         {r:'shell',t:'13:15', x:'gh api rate_limit --jq .resources.core', out:['{"limit":5000,"remaining":12,"reset":1764594000}']},
         {r:'agent',t:'13:20', x:'Fan-out is sequential now with a 250 ms gap per repo, which keeps us under the secondary [[rate limit]].', rel:.81} ]},
-  { id:'b0c2e4a6-8d1f-4e3a-b5c7-d9e1f3a5b7c9', h:'gem', p:'~/code/data-pipeline', br:'main', d:'2026-11-24', t:'15:40', dur:29, model:'gemini-2.5-pro', files:['pipeline/bq_sink.py'],
+  { id:'b0c2e4a6-8d1f-4e3a-b5c7-d9e1f3a5b7c9', h:'agy', p:'~/code/data-pipeline', br:'main', d:'2026-11-24', t:'15:40', dur:29, model:'gemini-3-pro', files:['pipeline/bq_sink.py'],
     m:[ {r:'agent',t:'15:44', x:'Streaming inserts have their own [[rate limit]]; I switched the sink to batches of 500 rows.', rel:.79} ], ask:'BigQuery sink drops rows at peak, why?'},
   { id:'c3e5a7b9-0d2f-4a4c-86e8-0a2c4e6a8c0e', h:'aid', p:'~/code/edge-proxy', br:'main', d:'2026-11-14', t:'09:58', dur:17, model:'sonnet', files:['conf/nginx.conf','src/limit.rs'],
     m:[ {r:'user', t:'09:58', x:'/ask how does nginx limit_req compare to our [[rate limit]] middleware?', rel:.75},
@@ -165,11 +171,11 @@ const DEF = [
     m:[ {r:'user', t:'16:20', x:'clients poll flags every second — add a [[rate limit]] or move to SSE?', rel:.7} ]},
   { id:'f6b8d0f2-3a5c-4d7f-b91b-3d5f7b9d1f3b', h:'vib', p:'~/code/docs-site', br:'main', d:'2026-11-03', t:'12:00', dur:9, model:'devstral', files:['content/api/limits.mdx'],
     m:[ {r:'agent',t:'12:04', x:'Documented the public API [[rate limit]]: 60/min anonymous, 600/min with a token.', rel:.68} ], ask:'write the API limits page'},
-  { id:'07c9e1a3-4b6d-4e80-8c2c-4e6a8c0e2a4c', h:'wsf', p:'~/code/analytics-sdk', br:'main', d:'2026-11-26', t:'14:30', dur:21, model:'swe-1', files:['src/batcher.ts'],
+  { id:'07c9e1a3-4b6d-4e80-8c2c-4e6a8c0e2a4c', h:'dvn', p:'~/code/analytics-sdk', br:'main', d:'2026-11-26', t:'14:30', dur:21, model:'swe-1', files:['src/batcher.ts'],
     m:[ {r:'user', t:'14:30', x:'batch the events so the SDK never trips the ingest [[rate limit]]', rel:.67} ]},
-  { id:'18d0f2b4-5c7e-4f91-9d3d-5f7b9d1f3b5d', h:'roo', p:'~/code/k8s-charts', br:'main', d:'2026-11-18', t:'11:11', dur:16, model:'claude-sonnet-4.5', files:['charts/api/templates/ingress.yaml'],
+  { id:'18d0f2b4-5c7e-4f91-9d3d-5f7b9d1f3b5d', h:'kil', p:'~/code/k8s-charts', br:'main', d:'2026-11-18', t:'11:11', dur:16, model:'claude-sonnet-4.5', files:['charts/api/templates/ingress.yaml'],
     m:[ {r:'agent',t:'11:15', x:'Added an ingress annotation for the [[rate limit]]: limit-rps "50" on the public host.', rel:.64} ], ask:'throttle the public ingress'},
-  { id:'29e1a3c5-6d8f-4a02-ae4e-6a8c0e2a4c6e', h:'kir', p:'~/code/ios-widget', br:'main', d:'2026-11-21', t:'19:40', dur:25, model:'claude-sonnet-4', files:['Widget/WeatherProvider.swift'],
+  { id:'29e1a3c5-6d8f-4a02-ae4e-6a8c0e2a4c6e', h:'kir', ide:true, p:'~/code/ios-widget', br:'main', d:'2026-11-21', t:'19:40', dur:25, model:'claude-sonnet-4', files:['Widget/WeatherProvider.swift'],
     m:[ {r:'user', t:'19:40', x:'widget refresh hits the weather API [[rate limit]] — cache for 15 minutes', rel:.66} ]},
   { id:'3af2b4d6-7e9a-4b13-bf5f-7b9d1f3b5d7f', h:'cpv', p:'~/code/design-system', br:'main', d:'2026-11-27', t:'10:20', dur:8, model:'gpt-5', files:['.github/workflows/chromatic.yml'],
     m:[ {r:'agent',t:'10:22', x:'Chromatic\'s upload hit a [[rate limit]]; the job now retries after the window resets.', rel:.55} ], ask:'why does the visual test job fail on Mondays?'},
@@ -182,7 +188,7 @@ const SYN_AGENT = ['The [[rate limit]] was enforced in two places; I folded it i
   'The client now reads X-RateLimit-Remaining and backs off before the [[rate limit]] trips.','Wrote a test that fires 25 requests in one second and expects 5 rejections from the [[rate limit]].',
   'Moved the [[rate limit]] values into config so staging can run looser.','The cron job now sleeps between pages so it stays under the [[rate limit]].'];
 const SYN_FILES = ['src/lib/http.ts','internal/limiter/limiter.go','app/middleware.py','src/api/client.rs','lib/retry.rb','pkg/throttle/bucket.go'];
-const SYN_H = ['cla','cla','cla','cla','cdx','cdx','cdx','cur','cur','opc','cpc','gem','aid','grk','cln','vib','wsf','roo','kir'];
+const SYN_H = ['cla','cla','cla','cla','cdx','cdx','cdx','cur','cur','opc','cpc','agy','aid','grk','cln','vib','dvn','kil','kir'];
 
 (function synth(){
   let s = 20261210;
@@ -207,6 +213,7 @@ const SYN_H = ['cla','cla','cla','cla','cdx','cdx','cdx','cur','cur','opc','cpc'
 
 // build full transcripts for sessions given as hit specs
 DEF.forEach(S => {
+  if(S.syn && H[S.h].res && H[S.h].why) S.ide = parseInt(S.id[0],16) < 10; // mixed harness: most mock sessions from its IDE store
   if(S.msgs) return;
   const out = []; const m = S.m; let fi = 0;
   if(m[0].r!=='user') out.push({r:'user', t:m[0].t, x:S.ask||'take a look at this'});
@@ -236,7 +243,7 @@ class Component extends DCLogic {
       sel:-1, sug:-1, splitSel:0, splitFocus:'hits', facetSel:1, treeSel:3, tOpen:{}, tlDay:1, tlBlk:0, srcSel:0,
       rid:null, rHit:0, rScroll:null,
       modal: props.startModal && props.startModal!=='none' ? {kind:props.startModal} : null,
-      toast:null, revealed:false, hook:false, pendingCd:null, exported:{tools:true, out:true, redact:true, hits:false, fm:false}, exSel:0, shell:'zsh',
+      toast:null, revealed:false, hook:['rc','active'].includes(props.hook)?props.hook:'none', hookAdded:null, pane:props.pane==='none'?null:'tmux', pendingCd:null, exported:{tools:true, out:true, redact:true, hits:false, fm:false}, exSel:0, shell:'zsh',
       scanPct: this.still ? 64 : 0, exited:false,
     };
     this.rScrollTop = 0; this.listScroll = 0; this.treeScroll = 0; this.tlScroll = 0;
@@ -623,7 +630,7 @@ class Component extends DCLogic {
     this.reg(3,0,11,1,()=>this.goHome());
     this.text(15,0,'›',C('faint'),hb);
     this.text(17,0,'npx aigrep@1.0',C('dim'),hb);
-    this.text(34,0,'indexed 22 harnesses · 4,812 sessions · 0.04s',C('faint'),hb);
+    this.text(34,0,'indexed 19 harnesses · 4,812 sessions · 0.04s',C('faint'),hb);
     this.text(84,0,'`',C('accent'),hb,true); this.text(86,0,'screens',C('dim'),hb); this.reg(84,0,9,1,()=>this.openJump());
     const names = {1:'Results',2:'Split',3:'Tree',4:'Timeline'};
     const pos = typeof st.view==='number' ? st.view+'/4  '+names[st.view] : st.view==='sources' ? '◫ Sources' : st.view==='home' ? '⌕ Search' : '≣ Transcript';
@@ -682,16 +689,17 @@ class Component extends DCLogic {
   }
   drawHints(){
     const C = k=>this.C(k), st = this.state, y = 37, c = this.cur();
-    const rs = c && H[c.S.h].res, orph = c && this.orphan(c.S);
-    const resume = ['r','resume', !rs, c ? H[c.S.h].why : ''];
+    const ro = c ? resOf(c.S) : {}, orph = c && this.orphan(c.S);
+    const resume = ['r','resume', !ro.cmd, ro.why||''];
+    const inHome = ro.cmd && !ro.np, homeWhy = ro.cmd ? (c ? H[c.S.h].n : '')+' resumes only from the project folder' : ro.why||'';
     let hints;
     const m = st.modal && st.modal.kind;
     if(m==='jump') hints = [['↑↓','pick'],['enter','open'],['esc','close']];
-    else if(m==='resume') hints = [['enter','resume'],['o','in new pane'],['c','copy command'],['esc','cancel']];
-    else if(m==='orphan') hints = [['a','copy aikill command'],['r','resume in ~'],['y','copy path'],['esc','close']];
+    else if(m==='resume') hints = [['enter','resume'],['o','in new pane',!st.pane,PANE_WHY],['c','copy command'],['esc','cancel']];
+    else if(m==='orphan') hints = [['a','copy aikill command'],['r','resume in ~',!inHome,homeWhy],['y','copy path'],['esc','close']];
     else if(m==='export') hints = [['↑↓','option'],['space','toggle'],['enter','export'],['esc','cancel']];
     else if(m==='reveal') hints = [['enter','reveal'],['esc','keep hidden']];
-    else if(m==='init') hints = [['enter','append to ~/.'+st.shell+'rc'],['c','copy'],['tab','shell'],['esc','not now']];
+    else if(m==='init') hints = [['enter','append to '+rcOf(st.shell)],['c','copy'],['tab','shell'],['esc','not now']];
     else if(m==='quit') hints = [['q','quit'],['esc','stay']];
     else if(m) hints = [['esc','close']];
     else if(st.view==='home') hints = [['type','query'],['enter','search'],['↑↓','pick a suggestion'],['tab','mode: '+st.mode],['ctrl-u','clear'],['1–4','browse without a query']];
@@ -699,7 +707,7 @@ class Component extends DCLogic {
     else if(st.view==='reader') hints = [['n/N','next/prev hit'],['j/k','scroll'],['c','copy code'],['p','copy prompt'],['x','export'],['R', st.revealed?'hide secret':'reveal'],resume,['esc','back']];
     else if(st.view==='sources') hints = [['↑↓','move'],['enter','reindex'],['esc','back']];
     else if(st.view===2) hints = st.splitFocus==='facets' ? [['↑↓','facet'],['space','toggle'],['f','back to hits'],['/','search'],['tab','mode']] : [['/','search'],['↑↓','hit'],['f','facets'],['enter','cd'],resume,['v','read'],['y','copy path'],['s','sort']];
-    else if(st.view===3) hints = [['/','search'],['↑↓','move'],['h/l','collapse/expand'],['enter','cd'],resume,['e','editor'],['o','pane'],['v','read']];
+    else if(st.view===3) hints = [['/','search'],['↑↓','move'],['h/l','collapse/expand'],['enter','cd'],resume,['e','editor'],['o','pane',!st.pane,PANE_WHY],['v','read']];
     else if(st.view===4) hints = [['/','search'],['↑↓','day'],['←→ h/l','session'],['enter','cd'],resume,['v','read'],['y','copy path']];
     else hints = [['/','search'],['↑↓','move'],['h/l','fold'],['g','group'],['s','sort'],['enter','cd'],resume,['e','editor'],['v','read']];
     if(orph && !m && !st.qFocus) hints = hints.map(h => h[0]==='enter' ? ['enter','cd',true,'folder deleted'] : h);
@@ -721,7 +729,7 @@ class Component extends DCLogic {
     const C = k=>this.C(k), y = 39, st = this.state, P = C('panel');
     this.fill(0,y,COLS,1,P);
     const R = this.results(); const t = R.tot;
-    const stats = st.view==='home' ? [['≣','4,812','sessions',4],['◉','17/22','harnesses','sources'],['◫','148','projects',3]] : [['⌕',this.fmtN(t.hits),'hits',1],['≣',this.fmtN(t.sess),'sessions',4],['◫',String(t.proj),'projects',3],['◉',t.harn+'/22','harnesses','sources']];
+    const stats = st.view==='home' ? [['≣','4,812','sessions',4],['◉','15/19','harnesses','sources'],['◫','148','projects',3]] : [['⌕',this.fmtN(t.hits),'hits',1],['≣',this.fmtN(t.sess),'sessions',4],['◫',String(t.proj),'projects',3],['◉',t.harn+'/'+H_ORDER.length,'harnesses','sources']];
     let x = 3;
     stats.forEach(([ic,n,l,go]) => { const x0 = x;
       this.text(x,y,ic,C('accent'),P); x += 2; x += this.text(x,y,n,C('fg'),P,true)+1; x += this.text(x,y,l,C('dim'),P)+3;
@@ -785,7 +793,7 @@ class Component extends DCLogic {
     // the big search box
     const bw = 108, bx = cx-54, by = 13, bh = 7;
     this.fill(bx,by,bw,bh,P);
-    this.box(bx,by,bw,bh,'search 4,812 sessions · 17 harnesses',C('accent'),{titleFg:C('accent'),bold:true});
+    this.box(bx,by,bw,bh,'search 4,812 sessions · 15 harnesses',C('accent'),{titleFg:C('accent'),bold:true});
     this.reg(bx,by,bw,bh,()=>{});
     const qy = by+3;
     this.text(bx+4,qy,'⌕',C('accent'),P,true);
@@ -878,7 +886,7 @@ class Component extends DCLogic {
     if(sel < this.listScroll) this.listScroll = sel;
     if(sel >= this.listScroll+listH) this.listScroll = sel-listH+1;
     this.listScroll = Math.max(0, Math.min(this.listScroll, Math.max(0, rows.length-listH)));
-    if(R.empty) this.text(ix+2,listTop+1,'type a query — every session from 22 harnesses is searchable, 4,812 sessions indexed',C('dim'));
+    if(R.empty) this.text(ix+2,listTop+1,'type a query — every session from 19 harnesses is searchable, 4,812 sessions indexed',C('dim'));
     if(R.err) { this.text(ix+2,listTop+1,'✗ '+R.err,C('bad'),null,true); this.text(ix+2,listTop+2,'fix the pattern or press tab for fuzzy mode',C('dim')); }
     if(!R.empty && !R.err && !rows.length) this.text(ix+2,listTop+1,'no hits · try fewer facets or fuzzy mode (tab)',C('dim'));
     for(let k=0;k<listH;k++){
@@ -961,7 +969,7 @@ class Component extends DCLogic {
     const x2 = bx+w1+2;
     this.box(x2,y0,w2,bh,'Index',C('border'),{titleFg:C('fg')});
     const sp = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(this.tick/2)%10];
-    [['sessions','4,812 in 22 stores'],['on disk','1.9 GB · index 84 MB'],['updated','2m ago · incremental'],['watching',sp+' 17 stores live'],['semantic','off']].forEach(([k,v],i) => {
+    [['sessions','4,812 in 15 stores'],['on disk','1.9 GB · index 84 MB'],['updated','2m ago · incremental'],['watching',sp+' 15 stores live'],['semantic','off']].forEach(([k,v],i) => {
       this.text(x2+3,y0+2+i,k,C('dim')); this.text(x2+13,y0+2+i,v,k==='semantic'?C('faint'):k==='watching'?C('good'):C('fg')); });
     const x3 = x2+w2+2;
     this.box(x3,y0,w3,bh,'Same thing, headless',C('border'),{titleFg:C('fg')});
@@ -1122,11 +1130,12 @@ class Component extends DCLogic {
       this.chip(px+pw-8,r.y+6,last.h);
       const acts = [['enter','cd'],['r','resume'],['e','editor'],['o','pane']];
       let ax = px+3; const ay = r.y+10;
-      const rs = H[S.h].res;
-      acts.forEach(([k,l]) => { const dis = orph || (k==='r' && !rs); this.text(ax,ay,'['+k+']',dis?C('faint'):C('accent'),null,!dis); ax += k.length+3; this.text(ax,ay,l,dis?C('faint'):C('fg')); this.reg(ax-k.length-3,ay,k.length+3+l.length,1,()=>this.press(k==='enter'?'Enter':k)); ax += l.length+2; });
+      const ro = resOf(S), rs = ro.cmd;
+      acts.forEach(([k,l]) => { const dis = orph || (k==='r' && !rs) || (k==='o' && !st.pane); this.text(ax,ay,'['+k+']',dis?C('faint'):C('accent'),null,!dis); ax += k.length+3; this.text(ax,ay,l,dis?C('faint'):C('fg')); this.reg(ax-k.length-3,ay,k.length+3+l.length,1,()=>this.press(k==='enter'?'Enter':k)); ax += l.length+2; });
       if(orph){ this.text(px+3,r.y+12,'[a]',C('accent'),null,true); this.text(px+7,r.y+12,'clean up leftovers with aikill',C('fg')); this.reg(px+3,r.y+12,34,1,()=>this.setState({modal:{kind:'orphan'}})); }
-      else if(!rs){ this.text(px+3,r.y+12,'resume: '+H[S.h].why,C('faint')); }
-      else this.text(px+3,r.y+12,this.clip('$ '+rs.replace('{id}',this.short(S.id)+'…'),pw-6),C('faint'));
+      else if(!rs){ this.text(px+3,r.y+12,this.clip('resume: '+ro.why,pw-6),C('faint')); }
+      else this.text(px+3,r.y+12,this.clip('$ '+fillCmd(rs,S,this.short(S.id)+'…'),pw-6),C('faint'));
+      if(!orph && !st.pane) this.text(px+3,r.y+13,'pane: '+PANE_WHY,C('faint'));
     }
     const sy = r.y+ph, sh = r.h-ph;
     this.box(px,sy,pw,sh,'Saved & recent searches',C('border'),{titleFg:C('fg')});
@@ -1202,7 +1211,7 @@ class Component extends DCLogic {
   // ---------- sources ----------
   drawSources(r){
     const C = k=>this.C(k), st = this.state;
-    this.box(r.x,r.y,r.w,r.h,'Sources · 22 harness adapters · 17 found',C('accent'),{titleFg:C('accent'),bold:true});
+    this.box(r.x,r.y,r.w,r.h,'Sources · 19 harness adapters · 15 found',C('accent'),{titleFg:C('accent'),bold:true});
     const PA = C('panelAlt'), hy = r.y+1;
     this.fill(r.x+1,hy,r.w-2,1,PA);
     const cols = {chip:r.x+3, name:r.x+9, sup:r.x+30, store:r.x+45, sess:r.x+89, size:r.x+98, last:r.x+102, stat:r.x+112};
@@ -1221,7 +1230,7 @@ class Component extends DCLogic {
       this.text(cols.stat,y,stt[0],stt[1],bg,s.st==='warn');
       this.reg(r.x+1,y,r.w-2,1,()=>this.setState({srcSel:i}));
     });
-    const sy = r.y+2+22; this.hline(r.x+1,sy,r.w-2,C('border'));
+    const sy = r.y+2+H_ORDER.length; this.hline(r.x+1,sy,r.w-2,C('border'));
     const h = H_ORDER[st.srcSel], s = H[h];
     let x = r.x+3; const y = sy+1;
     this.put(x,y,'▍',C('accent')); x += 2; x += this.chip(x,y,h)+1; x += this.text(x,y,s.n,C('fg'),null,true)+2;
@@ -1229,9 +1238,10 @@ class Component extends DCLogic {
     const rows = [
       ['store', s.store],
       ['reads', s.s==='full' ? 'messages, tool calls, diffs, shell commands, model, cwd, git branch' : s.s==='partial' ? 'messages and diffs · tool calls are summarised, no model name' : 'messages only · format may change between releases'],
-      ['resume', s.res ? '$ '+s.res.replace('{id}','<session-id>') : 'not available — '+s.why],
+      ['resume', s.res ? '$ '+s.res.replace('{id}','<session-id>').replace('{project}','<project>').replace('{source_path}','<history file>')+(s.np?' · from the project folder only':'')+(s.why?' · '+s.why:'') : 'not available — '+s.why],
     ];
-    if(s.st==='warn') rows.push(['warning','amp thread schema v3 not recognised · 12 of 61 threads skipped · update with  npm i -g aigrep@latest']);
+    if(s.note) rows.push(['note', s.note]);
+    if(s.st==='warn') rows.push(['warning', s.warn]);
     else if(s.st==='none') rows.push(['status','store not found on this machine · aig checks again on every launch']);
     else if(s.st==='idx') rows.push(['status','indexing 23 new conversations · search already includes the rest']);
     else rows.push(['status','up to date · watched for new sessions']);
@@ -1256,7 +1266,7 @@ class Component extends DCLogic {
     const nx = this.rtext(r.x+r.w-3,y+1,'prev',C('dim')); this.rtext(nx-2,y+1,'N',C('accent'),null,true);
     const nx2 = this.rtext(nx-6,y+1,'next',C('dim')); this.rtext(nx2-2,y+1,'n',C('accent'),null,true);
     this.reg(nx2-2,y+1,6,1,()=>this.press('n')); this.reg(nx-2,y+1,6,1,()=>this.press('N'));
-    this.text(r.x+3,y+1,this.short(S.id)+'…  ·  '+S.msgs.length+' messages  ·  resume: '+(H[S.h].res ? H[S.h].res.replace('{id}',this.short(S.id)+'…') : 'n/a — '+H[S.h].why),C('faint'));
+    this.text(r.x+3,y+1,this.short(S.id)+'…  ·  '+S.msgs.length+' messages  ·  resume: '+(resOf(S).cmd ? fillCmd(resOf(S).cmd,S,this.short(S.id)+'…') : 'n/a — '+resOf(S).why),C('faint'));
     this.hline(r.x+1,r.y+3,r.w-2,C('border'));
     const box = {x:r.x+2, y:r.y+4, w:Math.min(r.w-6, 112), h:r.h-5};
     const out = this.drawTranscript(S,mi,box,st.rScroll,false);
@@ -1303,7 +1313,7 @@ class Component extends DCLogic {
     const total = found.reduce((a,h)=>a+H[h].sess,0);
     const n = Math.min(found.length-1, Math.floor(st.scanPct/100*found.length));
     const done = found.slice(0,n).reduce((a,h)=>a+H[h].sess,0);
-    this.text(cx-32,y+13,'indexing '+this.fmtN(done)+' of '+this.fmtN(total)+' sessions · '+(n)+' of 22 harnesses',C('faint'));
+    this.text(cx-32,y+13,'indexing '+this.fmtN(done)+' of '+this.fmtN(total)+' sessions · '+(n)+' of '+H_ORDER.length+' harnesses',C('faint'));
     const vis = 14; const start = Math.max(0, n-vis+1);
     for(let i=start;i<=n;i++){
       const h = found[i]; const ry = y+15+(i-start); const cur = i===n && st.scanPct<100;
@@ -1322,8 +1332,7 @@ class Component extends DCLogic {
     const dir = st.pendingCd || '~/code';
     let y = 2;
     this.text(2,y,'~/code',C('info')); this.text(9,y,'❯',C('accent'),null,true); this.text(11,y,'aig "rate limit"',C('fg')); y++;
-    this.text(2,y,'aigrep · 1,284 hits in 212 sessions · read-only, nothing changed',C('faint')); y++;
-    if(st.pendingCd) { this.text(2,y,'→ cd '+dir,C('good')); y++; }
+    this.text(2,y,'aigrep · 1,284 hits in 212 sessions · '+(st.hookAdded ? 'added hook to '+st.hookAdded : 'read-only, nothing changed')+(st.pendingCd ? ' · cd '+dir : ''),C('faint')); y++;
     this.text(2,y,dir,C('info')); this.text(3+dir.length,y,'❯',C('accent'),null,true); this.put(5+dir.length,y,' ',C('bg'),C('fg'));
     const ft = 'prototype · aig has exited · press any key to relaunch';
     this.text(Math.floor((COLS-ft.length)/2),ROWS-3,ft,C('faint'));
@@ -1349,14 +1358,15 @@ class Component extends DCLogic {
     if(kind==='resume'){
       const b = this.centeredBox(84,14,'Resume session');
       let x = b.x+3; x += this.chip(x,b.y+2,S.h)+1; x += this.text(x,b.y+2,H[S.h].n,C('fg'),P,true)+2; this.text(x,b.y+2,'· '+S.d+' '+S.t+' · '+S.msgs.length+' messages',C('dim'),P);
-      const cmd = H[S.h].res.replace('{id}',S.id);
+      const cmd = fillCmd(resOf(S).cmd||'',S);
       this.text(b.x+3,b.y+4,'command',C('dim'),P); this.fill(b.x+14,b.y+4,b.w-17,1,C('panelAlt'));
       this.text(b.x+15,b.y+4,'$',C('good'),C('panelAlt')); this.text(b.x+17,b.y+4,this.clip(cmd,b.w-21),C('fg'),C('panelAlt'),true);
       this.text(b.x+3,b.y+5,'in',C('dim'),P); this.text(b.x+15,b.y+5,S.p,C('info'),P,true); this.text(b.x+17+S.p.length,b.y+5,'● exists',C('good'),P);
       this.text(b.x+3,b.y+6,'branch',C('dim'),P); this.text(b.x+15,b.y+6,'⎇ '+S.br+' · checked out, nothing to switch',C('fg'),P);
       this.text(b.x+3,b.y+7,'runs in',C('dim'),P); this.text(b.x+15,b.y+7,'this terminal · aig exits first',C('fg'),P);
       this.text(b.x+3,b.y+9,'aig only reads the store; the harness picks up where it stopped.',C('dim'),P);
-      this.keys(b.x+3,b.y+11,[['enter','resume','','Enter'],['o','in a new pane'],['c','copy command'],['esc','cancel','','Escape']]);
+      if(!st.pane) this.text(b.x+3,b.y+10,'o: '+PANE_WHY,C('faint'),P);
+      this.keys(b.x+3,b.y+11,[['enter','resume','','Enter'],['o','in a new pane',!st.pane],['c','copy command'],['esc','cancel','','Escape']]);
     }
     else if(kind==='orphan'){
       const b = this.centeredBox(84,17,'Project folder is gone',C('accent'));
@@ -1367,8 +1377,9 @@ class Component extends DCLogic {
       this.text(b.x+3,b.y+9,'▍ clean up with aikill',C('accent'),P,true);
       this.fill(b.x+5,b.y+10,b.w-8,1,C('panelAlt')); this.text(b.x+6,b.y+10,'$',C('good'),C('panelAlt')); this.text(b.x+8,b.y+10,'npx aikill',C('fg'),C('panelAlt'),true);
       this.text(b.x+5,b.y+11,'scans every AI agent\'s leftovers; this project shows up among the orphans',C('dim'),P);
-      const rs = !!H[S.h].res;
-      this.keys(b.x+3,b.y+14,[['a','copy aikill command'],['r','resume in ~',!rs],['y','copy path'],['esc','close','','Escape']]);
+      const ro = resOf(S), inHome = !!ro.cmd && !ro.np;
+      if(!inHome) this.text(b.x+3,b.y+13,ro.cmd ? H[S.h].n+' resumes only from the project folder' : 'resume: '+ro.why,C('faint'),P);
+      this.keys(b.x+3,b.y+14,[['a','copy aikill command'],['r','resume in ~',!inHome],['y','copy path'],['esc','close','','Escape']]);
     }
     else if(kind==='export'){
       const b = this.centeredBox(84,17,'Export session to Markdown');
@@ -1400,9 +1411,8 @@ class Component extends DCLogic {
     else if(kind==='init'){
       const b = this.centeredBox(86,17,'One-time setup · shell hook');
       this.text(b.x+3,b.y+2,'To let enter cd into a project when aig exits, add this hook to your shell:',C('fg'),P);
-      let x = b.x+3; ['zsh','bash','fish'].forEach((s,i) => { const on = st.shell===s; this.text(x,b.y+4,' '+s+' ',on?C('accent'):C('dim'),on?C('sel'):P,on); this.reg(x,b.y+4,s.length+2,1,()=>this.setState({shell:s})); x += s.length+2; if(i<2){ this.text(x+1,b.y+4,'·',C('faint'),P); x += 3; } });
-      const rc = st.shell==='fish' ? '~/.config/fish/config.fish' : '~/.'+st.shell+'rc';
-      const line = st.shell==='fish' ? 'aig init fish | source' : 'eval "$(aig init '+st.shell+')"';
+      let x = b.x+3; SHELLS.forEach((s,i) => { const on = st.shell===s; this.text(x,b.y+4,' '+s+' ',on?C('accent'):C('dim'),on?C('sel'):P,on); this.reg(x,b.y+4,s.length+2,1,()=>this.setState({shell:s})); x += s.length+2; if(i<SHELLS.length-1){ this.text(x+1,b.y+4,'·',C('faint'),P); x += 3; } });
+      const rc = rcOf(st.shell), line = hookLine(st.shell);
       this.fill(b.x+3,b.y+5,b.w-6,3,C('panelAlt'));
       this.text(b.x+5,b.y+5,'# '+rc,C('faint'),C('panelAlt')); this.text(b.x+5,b.y+6,line,C('fg'),C('panelAlt'),true);
       this.text(b.x+3,b.y+9,'what it does',C('dim'),P); this.text(b.x+17,b.y+9,'defines a small aig() wrapper: aig writes the folder you picked',C('fg'),P);
@@ -1436,7 +1446,7 @@ class Component extends DCLogic {
     }
     else if(kind==='quit'){
       const b = this.centeredBox(56,8,'Quit aigrep?');
-      this.text(b.x+3,b.y+2,'Nothing was changed — aig is read-only.',C('dim'),P);
+      this.text(b.x+3,b.y+2,st.hookAdded ? 'aig only added the shell hook to '+st.hookAdded+'.' : 'Nothing was changed — aig is read-only.',C('dim'),P);
       if(st.pendingCd){ this.text(b.x+3,b.y+3,'on exit',C('dim'),P); this.text(b.x+11,b.y+3,'cd '+st.pendingCd,C('good'),P,true); }
       this.keys(b.x+3,b.y+5,[['q','quit'],['esc','stay','','Escape']]);
     }
@@ -1464,10 +1474,10 @@ class Component extends DCLogic {
   applyFacet(row){ if(row.t==='radio') this.setFacet('after', cur => cur[0]===row.v ? [] : [row.v]); else this.toggleFacet(row.key,row.v); }
   act(k){
     const c = this.cur(); if(!c) return; const S = c.S, orph = this.orphan(S);
-    if(k==='Enter'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!this.state.hook) return this.setState({modal:{kind:'init'}, pendingCd:S.p}); this.setState({pendingCd:S.p}); return this.toast('on exit your shell will cd '+S.p+' · q to leave'); }
-    if(k==='r'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!H[S.h].res) return this.toast(H[S.h].n+' can\'t resume from aig · '+H[S.h].why,'warn'); return this.setState({modal:{kind:'resume'}}); }
+    if(k==='Enter'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(this.state.hook==='none') return this.setState({modal:{kind:'init'}, pickedCd:S.p}); if(this.state.hook==='rc') return this.toast('this aig didn\'t start through the hook · path copied · run "aig"','warn'); this.setState({pendingCd:S.p}); return this.toast('on exit your shell will cd '+S.p+' · q to leave'); }
+    if(k==='r'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!resOf(S).cmd) return this.toast(H[S.h].n+' can\'t resume this session · '+resOf(S).why,'warn'); return this.setState({modal:{kind:'resume'}}); }
     if(k==='e'){ if(orph) return this.setState({modal:{kind:'orphan'}}); return this.toast('opening '+S.p+' in $EDITOR (code)','info'); }
-    if(k==='o'){ if(orph) return this.setState({modal:{kind:'orphan'}}); return this.toast('opened a new tmux pane in '+S.p,'info'); }
+    if(k==='o'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!this.state.pane) return this.toast('no pane · '+PANE_WHY,'warn'); return this.toast('opened a new tmux pane in '+S.p,'info'); }
     if(k==='y') return this.toast('copied '+S.p+(orph?' (folder deleted)':''));
     if(k==='c'){ for(let i=c.mi;i<Math.min(S.msgs.length,c.mi+4);i++){ const m = S.msgs[i]; if(m.code||m.lines) return this.toast('copied '+(m.code||m.lines).length+' lines · '+(m.lang||'diff')+' from '+m.x.split(' ')[0]); } return this.toast('no code block near this hit','warn'); }
     if(k==='p'){ for(let i=c.mi;i>=0;i--){ const m = S.msgs[i]; if(m.r==='user') return this.toast('copied prompt · “'+this.clip(this.plain(m.x),52)+'”'); } return this.toast('no prompt before this hit','warn'); }
@@ -1497,8 +1507,8 @@ class Component extends DCLogic {
         return; }
       if(kind==='quit'){ if(k==='q'||k==='Enter'){ clearInterval(this._t); this.setState({modal:null, exited:true}); } return; }
       const c = this.cur(); const S = c && c.S;
-      if(kind==='resume'){ if(k==='Enter'){ this.closeModal(); this.toast('handing the terminal to '+H[S.h].ag+' · prototype, nothing runs','info'); } if(k==='o'){ this.closeModal(); this.toast('resuming in a new pane · '+S.p,'info'); } if(k==='c') this.toast('copied '+H[S.h].res.replace('{id}',S.id)); return; }
-      if(kind==='orphan'){ if(k==='a'){ this.closeModal(); this.toast('copied npx aikill'); } if(k==='y'){ this.closeModal(); this.toast('copied '+ORPHAN+' (folder deleted)'); } if(k==='r' && S && H[S.h].res){ this.closeModal(); this.toast('resuming in ~ · '+H[S.h].res.replace('{id}',this.short(S.id)+'…'),'info'); } return; }
+      if(kind==='resume'){ if(k==='Enter'){ this.closeModal(); this.toast('handing the terminal to '+H[S.h].ag+' · prototype, nothing runs','info'); } if(k==='o' && st.pane){ this.closeModal(); this.toast('resuming in a new pane · '+S.p,'info'); } if(k==='c') this.toast('copied '+fillCmd(resOf(S).cmd,S)); return; }
+      if(kind==='orphan'){ if(k==='a'){ this.closeModal(); this.toast('copied npx aikill'); } if(k==='y'){ this.closeModal(); this.toast('copied '+ORPHAN+' (folder deleted)'); } if(k==='r' && S && resOf(S).cmd && !resOf(S).np){ this.closeModal(); this.toast('resuming in ~ · '+fillCmd(resOf(S).cmd,S,this.short(S.id)+'…'),'info'); } return; }
       if(kind==='export'){ const keys = ['tools','out','redact','hits','fm'];
         if(k==='ArrowDown'||k==='j') return this.setState({exSel:Math.min(4,st.exSel+1)});
         if(k==='ArrowUp'||k==='k') return this.setState({exSel:Math.max(0,st.exSel-1)});
@@ -1507,10 +1517,10 @@ class Component extends DCLogic {
         return; }
       if(kind==='reveal'){ if(k==='Enter'){ this.setState({modal:null, revealed:true}); this.toast('secret visible · R hides it again','warn'); } return; }
       if(kind==='init'){
-        const rc = st.shell==='fish' ? '~/.config/fish/config.fish' : '~/.'+st.shell+'rc';
-        if(k==='Tab'){ const s = ['zsh','bash','fish']; return this.setState({shell:s[(s.indexOf(st.shell)+1)%3]}); }
+        const rc = rcOf(st.shell);
+        if(k==='Tab') return this.setState({shell:SHELLS[(SHELLS.indexOf(st.shell)+1)%SHELLS.length]});
         if(k==='c') return this.toast('copied the hook line');
-        if(k==='Enter'){ this.setState({modal:null, hook:true}); this.toast('added to '+rc+' · on exit: cd '+(st.pendingCd||'~')); }
+        if(k==='Enter'){ this.setState({modal:null, hook:'rc', hookAdded:rc}); this.toast('added to '+rc+' · path copied · start aig with "aig" in a new shell'); }
         return; }
       return;
     }

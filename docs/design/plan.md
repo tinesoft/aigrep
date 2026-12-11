@@ -62,7 +62,7 @@ splash can be skipped with `esc`.
 
 ## Data model
 ```rust
-enum HarnessId { Cla, Cdx, Gem, Agy, Cpc, Cpv, Grk, Vib, Cur, Wsf, Kir, Zed, Opc, Aid, Cln, Roo, Amp, Fdr, Qwn, Kil, Gse, Cnt }
+enum HarnessId { Cla, Cdx, Agy, Cpc, Cpv, Grk, Vib, Cur, Dvn, Kir, Zed, Opc, Aid, Cln, Fdr, Qwn, Kil, Gse, Cnt }
 enum Support { Full, Partial, Experimental }        // ● good / ◐ warn / ○ dim
 enum Role { User, Agent, Tool, Shell, Diff, Code }  // ▸ accent-bold / ◇ info / ⚙ dim / $ good / ± warn / ‹› dim
 struct Session {
@@ -82,39 +82,58 @@ struct AdapterInfo {
     no_resume_why: Option<&'static str>,
 }
 ```
+This model is too thin and is being replaced by
+[Adapter trait and session model](../../.scratch/aigrep/issues/30-adapter-trait-and-session-model.md). Above
+all, resume is decided **per session**, not per harness: several harnesses resume only the sessions from
+their CLI store, and some resume only from the project folder.
 `Family`: Anthropic, OpenAI, Google, GitHub, xAI, Mistral, Editors, Open-source/other.
 Orphan = `!project_exists`.
 
-## Adapters (22, all in the MVP)
+## Adapters (19, all in the MVP)
 For each adapter: verify the real store path(s) and format on macOS, Linux and Windows/WSL; parse
 defensively; mark unknown schema versions with an adapter warning (shown in Sources) instead of failing.
-Add fixture-based unit tests per adapter.
+Add fixture-based unit tests per adapter. The per-harness research tickets
+(`.scratch/aigrep/issues/07-…28-harness-store-*.md`) hold the verified paths, formats and commands; the
+table below only summarises them.
 
-| code | harness | family | support | resume (verify!) |
-|---|---|---|---|---|
-| cla | Claude Code | anthropic | full | `claude --resume {id}` |
-| cdx | Codex CLI | openai | full | `codex resume {id}` |
-| gem | Gemini CLI (legacy) | google | full | verify |
-| agy | Antigravity | google | experimental | none: "reopens in the app only". Its store is protobuf `.pb`, believed to be under `~/.gemini/antigravity/` (the mock path is wrong) |
-| cpc | Copilot CLI | github | full | verify |
-| cpv | Copilot VS Code | github | partial | none: "no resume command in VS Code" (VS Code `workspaceStorage`) |
-| grk | Grok Build | xai | full | verify (`~/.grok`) |
-| vib | Mistral Vibe | mistral | full | verify (`~/.vibe`, or `VIBE_HOME`) |
-| cur | Cursor | editors | partial | none: "reopens in the editor only" (SQLite `state.vscdb`) |
-| wsf | Windsurf | editors | partial | none: "Cascade has no CLI resume" |
-| kir | Kiro | editors | partial | none: "reopens in the IDE only" |
-| zed | Zed | editors | experimental | none |
-| opc | opencode | oss | full | verify |
-| aid | Aider | oss | partial | `aider --restore-chat-history` (from `**/.aider.chat.history.md` under roots) |
-| cln | Cline | oss | partial | none: "reopen from the task history panel" |
-| roo | Roo | oss | partial | none, same reason |
-| amp | Amp | oss | experimental | verify |
-| fdr | Factory Droid | oss | experimental | verify |
-| qwn | Qwen Code | oss | experimental | none: "no resume flag yet" |
-| kil | Kilo Code | oss | experimental | none: "reopen from the task history panel" |
-| gse | goose | oss | experimental | verify |
-| cnt | Continue | oss | experimental | none |
+**Support level** measures reading only, not resume: **full** = a documented or open-source, stable format
+that gives roles, project and timestamps; **partial** = readable, but key fields are missing, some of its
+stores can't be read, or the schema is private and changes often; **experimental** = a reverse-engineered
+or unofficial schema.
 
+Resume is per session. "From project" means the command works only when run in the session's project
+folder, so an orphan can't resume it in `~`. Placeholders are `{id}`, `{project}` and `{source_path}`.
+
+| code | harness | family | support | main store | resume | from project | no-resume reason |
+|---|---|---|---|---|---|---|---|
+| cla | Claude Code | anthropic | full | `$CLAUDE_CONFIG_DIR\|~/.claude/projects/` | `claude --resume {id}` | yes | — |
+| cdx | Codex CLI | openai | full | `$CODEX_HOME\|~/.codex/{sessions,archived_sessions}/` | `codex resume {id}` | no | — |
+| agy | Antigravity | google | partial | `~/.gemini/antigravity{,-cli,-ide}/` | CLI: `agy --conversation {id}` | yes | desktop sessions reopen in the app only |
+| cpc | Copilot CLI | github | full | `$COPILOT_HOME\|~/.copilot/session-state/` | `copilot --resume {id}` | no | — |
+| cpv | Copilot VS Code | github | partial | `<VS Code user dir>/User/workspaceStorage/*/chatSessions/` | none | — | no resume by id · open the project in VS Code, then its chat history |
+| grk | Grok Build | xai | full (provisional) | `$GROK_HOME\|~/.grok/sessions/` | `grok --resume {id}` | no | — |
+| vib | Vibe | mistral | partial | `$VIBE_HOME\|~/.vibe/logs/session/unified/` | `vibe --resume {id}` | no | — |
+| cur | Cursor | editors | partial | `~/.cursor/projects/*/agent-transcripts/` + `state.vscdb` + CLI `~/.cursor/chats/` | CLI: `agent --resume {id} --workspace {project}` | no | editor sessions reopen in the editor only |
+| dvn | Devin | editors | experimental | Devin CLI `sessions.db` (`~/.local/share/devin/cli/`, `%APPDATA%\devin\cli\`) | `devin -r {id}` | no | — |
+| kir | Kiro | editors | partial | `$KIRO_HOME\|~/.kiro/sessions/` (+ older CLI and IDE stores) | CLI: `kiro-cli chat --resume-id {id}` | yes | IDE sessions reopen in the IDE only |
+| zed | Zed | editors | partial | `<data dir>/threads/threads.db` | none | — | no resume by id · Zed reopens the project only |
+| opc | opencode | oss | full | `~/.local/share/opencode/opencode.db` (+ legacy `storage/`) | `opencode --session {id}` | no | — |
+| aid | Aider | oss | partial | `<project>/.aider.chat.history.md` under the roots | `aider --restore-chat-history --chat-history-file {source_path}` (restores the whole file) | yes | — |
+| cln | Cline | oss | partial | `~/.cline/data/{sessions,tasks}/` + editor `globalStorage/saoudrizwan.claude-dev/` | SDK store: `cline --id {id}` | yes | editor tasks reopen from the task history panel |
+| fdr | Factory Droid | oss | experimental | `~/.factory/sessions/<dashed-cwd>/` | `droid --resume {id}` | yes | — |
+| qwn | Qwen Code | oss | full | `~/.qwen/projects/*/chats/` | `qwen --resume {id}` | yes | — |
+| kil | Kilo Code | oss | full | `~/.local/share/kilo/kilo.db` (+ legacy extension tasks) | `kilo -s {id}` | yes | legacy extension tasks reopen from the task history panel |
+| gse | goose | oss | partial | `~/.local/share/goose/sessions/sessions.db` (`%APPDATA%\Block\goose\…` on Windows) | `goose session --resume --session-id {id}` | yes | — |
+| cnt | Continue | oss | partial | `$CONTINUE_GLOBAL_DIR\|~/.continue/sessions/` | none | — | no resume by id · `cn --fork {id}` copies it into a new session |
+
+- **Not supported** (sunset, decided in
+  [Reconcile the adapter table](../../.scratch/aigrep/issues/29-reconcile-adapter-table.md)): Gemini CLI
+  (moved to Antigravity CLI), Roo Code (archived upstream), Windsurf Cascade (retired, replaced by Devin)
+  and Amp (no local transcripts since 2026-04).
+- **Encrypted stores are never decrypted.** Antigravity's legacy `.pb` conversations are counted and shown
+  as a Sources warning, not indexed.
+- **Sources notes:** Cursor is now the "Grok Build" desktop app (its stores did not move); `dvn` covers Devin
+  Desktop (formerly Windsurf) and Devin CLI.
 - Session discovery covers standard home locations, OS editor storage, project-local folders under
   configurable roots, and WSL on Windows.
 - **Read SQLite stores from a snapshot copy** (`db` + `-wal` + `-shm` copied into a temp dir under the data
@@ -161,7 +180,7 @@ Side margins are 3 columns.
   - Disabled actions are drawn faint with the reason, e.g. `r resume (reopens in the editor only)`.
   - On an orphaned result, `enter` shows `(folder deleted)`.
   - `? help` is right-aligned.
-- **Status bar** (`drawStatus`): `⌕ hits · ≣ sessions · ◫ projects · ◉ n/22 harnesses`, then
+- **Status bar** (`drawStatus`): `⌕ hits · ≣ sessions · ◫ projects · ◉ n/19 harnesses`, then
   `index ████ 97% · 2m ago`, and right-aligned `read-only · redaction on` (redaction state in warn when
   revealed).
   - Each stat is clickable: hits → Results, sessions → Timeline, projects → Tree, harnesses → Sources.
@@ -228,11 +247,12 @@ Side margins are 3 columns.
 - Keys: `↑↓` day, `←→/h l` session.
 
 **Sources** (`i`, `drawSources`)
-- A 22-row table: chip, name, support (dot + word), store (info), sessions, size, indexed, status
+- A 19-row table: chip, name, support (dot + word), store (info), sessions, size, indexed, status
   (`✓ ok`, `⠹ indexing`, `⚠ adapter`, `not found` faint). Not-found rows are entirely faint, with dimmed
   chips.
 - Detail block for the selected row: family + support, store, `reads` (what this support level extracts),
-  resume command or reason, and status or warning text.
+  resume command (with "from the project folder only") or reason, a note where the table has one, and
+  status or warning text.
 - `enter` reindexes that harness.
 
 **Transcript reader** (`v`/`space`, `drawReader` + `drawTranscript`)
@@ -252,7 +272,7 @@ Side margins are 3 columns.
 **Splash** (`drawSplash`; first run, and `ctrl-r`)
 - Lens art, wordmark, tagline.
 - 64-cell `[█░]` progress bar with a percentage.
-- `indexing X of Y sessions · n of 22 harnesses`.
+- `indexing X of Y sessions · n of 19 harnesses`.
 - A streaming log of the last 14 lines: `✓`/spinner + chip + store path + `N sessions` / `scanning…`.
 - Footer: `esc start searching now`.
 - Moves on automatically when complete.
@@ -267,26 +287,31 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 | Modal | Size | Contents | Keys |
 |---|---|---|---|
 | **Resume** | 84×14 | chip/name/date/messages; `command` on panelAlt (`$` good); `in` path `● exists`; branch; "runs in: this terminal · aig exits first"; read-only note | `[enter] resume [o] in a new pane [c] copy command [esc]` |
-| **Orphan** | 84×17 | gone path in bad; last seen; sessions stay searchable; cd/editor/pane are off; `▍ clean up with aikill` + `$ npx aikill` (aikill has no path filter) | `[a] copy aikill command [r] resume in ~ [y] copy path [esc]` |
+| **Orphan** | 84×17 | gone path in bad; last seen; sessions stay searchable; cd/editor/pane are off; `▍ clean up with aikill` + `$ npx aikill` (aikill has no path filter); when the session resumes only from its project folder, `[r] resume in ~` is faint with `<harness> resumes only from the project folder` | `[a] copy aikill command [r] resume in ~ [y] copy path [esc]` |
 | **Export to Markdown** | 84×17 | session, target file `~/Downloads/<date> <project> <harness> <id>.md`; options: include tool calls, include shell output, keep secrets redacted (when off: warn + "⚠ secrets will be written in clear text"), bold every hit, YAML front matter; preview | `↑↓ space enter esc` |
 | **Reveal secret** | 84×14, warn border | which message holds it; `VAR=sk-…████████`; scrollback warning; redaction returns when you leave the session | `enter esc` |
-| **Shell hook setup** | 86×17 | shell tabs zsh/bash/fish (+ pwsh in the real app); rc file comment; the line (`eval "$(aig init zsh)"` / `aig init fish \| source`); what it does; "without it: y still copies the path" | `[enter] append to <rc> [c] copy [tab] shell [esc] not now` |
+| **Shell hook setup** | 86×17 | shell tabs zsh/bash/fish/pwsh (first tab: the shell in `$SHELL`, always pwsh on Windows); rc file comment; the line (`eval "$(aig init zsh)"` / `aig init fish \| source` / `Invoke-Expression (& aig init pwsh \| Out-String)`); what it does; "without it: y still copies the path" | `[enter] append to <rc> [c] copy [tab] shell [esc] not now` |
 | **Help** | 104×26 | two columns of groups: Search, Move, Read / Act on a hit, Look; copy them from the prototype | `esc` |
-| **Quit** | 56×8 | "Nothing was changed — aig is read-only." plus `on exit cd <path>` when a cd is pending | `[q] quit [esc] stay` |
+| **Quit** | 56×8 | "Nothing was changed — aig is read-only." (or "aig only added the shell hook to <rc>." after an append) plus `on exit cd <path>` when a cd is pending | `[q] quit [esc] stay` |
 
 ## Actions and behaviour
 - **`enter` (cd).**
   - If the project is orphaned, open the orphan modal.
-  - If the hook isn't installed, open the shell-hook modal first.
+  - If the hook isn't in the rc, open the shell-hook modal. After `enter` appends it, copy the path and toast
+    `added to <rc> · path copied · start aig with "aig" in a new shell`.
+  - If the hook is in the rc but this aig didn't start through it (`AIGREP_CD_FILE` unset), copy the path
+    and toast `this aig didn't start through the hook · path copied · run "aig"`.
   - Otherwise store a pending cd and toast `on exit your shell will cd <path> · q to quit now`.
   - On exit, aig writes the path to the temp file the `aig()` wrapper reads, and the wrapper runs `cd`.
     `aig init <shell>` prints that wrapper.
   - After quitting, print a one-line summary to stdout: `aigrep · N hits in M sessions · read-only, nothing
-    changed`.
-- **`r` (resume).** Orphaned → orphan modal. No resume support → warn toast with the reason. Otherwise the
+    changed`, ending `· added hook to <rc>` instead when this run appended the hook, plus `· cd <path>` when a
+    cd is pending. Details in [Exit actions](../../.scratch/aigrep/issues/05-exit-actions.md).
+- **`r` (resume).** Orphaned → orphan modal. The session can't resume → warn toast with the reason. Otherwise the
   resume modal. On confirm: restore the terminal, `chdir` to the project, and `exec` the harness command
   (`o` runs it in a new tmux/zellij pane instead).
-- **`e`** opens `$EDITOR`/`$VISUAL` on the folder. **`o`** opens a new tmux/zellij pane in it.
+- **`e`** opens `$EDITOR`/`$VISUAL` on the folder. **`o`** opens a new pane in it (tmux, zellij, Windows
+  Terminal or WezTerm); without one, `o` is faint with `needs tmux, zellij, Windows Terminal or WezTerm`.
 - **Copy actions** go through the clipboard (arboard, falling back to OSC 52):
   - `y` copies the path
   - `c` copies the nearest code block or diff after the hit
@@ -324,7 +349,7 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
   `#e6b552`/`#b07414`.
 - Use 24-bit colour with an ANSI-16 fallback. Remember theme and accent in `~/.aigrep/config.toml`.
 - **Chips:** ` xxx ` bold, with fg/bg from the `H` table in `Main.dc.html` (keys `d` = dark, `l` = light).
-  Copy all 22 pairs exactly. Chips for not-found harnesses are blended 55% toward the background.
+  Copy all 19 pairs exactly. Chips for not-found harnesses are blended 55% toward the background.
 - **Glyphs:**
   - borders `╭╮╰╯─│`, titles `┤ title ├`
   - selection `▌`, sections `▍`, fold `▾/▸`
@@ -361,5 +386,5 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 - Startup to interactive in under 150 ms with a warm index, and search under 50 ms on 5k sessions.
 
 Start by reading the prototype and summarising its screens back to me. Then list your verified store
-path, format and resume command for each of the 22 harnesses before writing adapter code, and flag any that
+path, format and resume command for each of the 19 harnesses before writing adapter code, and flag any that
 differ from the table above.

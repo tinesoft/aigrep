@@ -49,7 +49,7 @@ It is local-only, read-only, and redacts secrets in previews by default.
   (letter-spaced), and a horizontal lockup.
 - **Tagline.** "search everything you ever asked your AI agents".
 
-## Harness chips (22 harnesses; colour families by vendor + fixed 3-letter code)
+## Harness chips (19 harnesses; colour families by vendor + fixed 3-letter code)
 Choose fg/bg pairs per family (shades within a family), readable in both themes. Every harness also shows a
 support dot: `●` full, `◐` partial, `○` experimental.
 
@@ -57,17 +57,18 @@ support dot: `●` full, `◐` partial, `○` experimental.
 |---|---|
 | Anthropic | Claude Code `cla` ● |
 | OpenAI | Codex CLI `cdx` ● |
-| Google | Gemini CLI (legacy) `gem` ● · Antigravity `agy` ○ |
+| Google | Antigravity `agy` ◐ |
 | GitHub | Copilot CLI `cpc` ● · Copilot VS Code `cpv` ◐ |
 | xAI | Grok Build `grk` ● |
-| Mistral | Vibe `vib` ● |
-| Editors | Cursor `cur` ◐ · Windsurf `wsf` ◐ · Kiro `kir` ◐ · Zed `zed` ○ |
-| Open-source / other | opencode `opc` ● · Aider `aid` ◐ · Cline `cln` ◐ · Roo `roo` ◐ · Amp `amp` ○ · Factory Droid `fdr` ○ · Qwen Code `qwn` ○ · Kilo Code `kil` ○ · goose `gse` ○ · Continue `cnt` ○ |
+| Mistral | Vibe `vib` ◐ |
+| Editors | Cursor `cur` ◐ · Devin `dvn` ○ · Kiro `kir` ◐ · Zed `zed` ◐ |
+| Open-source / other | opencode `opc` ● · Aider `aid` ◐ · Cline `cln` ◐ · Factory Droid `fdr` ○ · Qwen Code `qwn` ● · Kilo Code `kil` ● · goose `gse` ◐ · Continue `cnt` ◐ |
 
-"Resume" is greyed out, with a reason, for sessions whose harness can't resume.
+"Resume" is greyed out, with a reason, for sessions that can't resume (decided per session: some harnesses resume
+only the sessions from their CLI store).
 
 ## Shared chrome content
-- **Header.** `(mark) aigrep › npx aigrep@1.0   indexed 22 harnesses · 4,812 sessions · 0.04s`, right-aligned
+- **Header.** `(mark) aigrep › npx aigrep@1.0   indexed 19 harnesses · 4,812 sessions · 0.04s`, right-aligned
   `1/4  Results   ◖ dark  ◆ teal`.
 - **Query bar** (on every main view, under the header):
   - mode switch `literal · regex · fuzzy · semantic`, with semantic greyed out and the hint
@@ -75,7 +76,7 @@ support dot: `●` full, `◐` partial, `○` experimental.
   - live hit count
   - syntax highlighting: facets in accent, values in fg, invalid tokens in bad
   - example query: `rate limit harness:cla,cdx role:user after:30d`
-- **Status bar.** `⌕ 1,284 hits  ≣ 212 sessions  ◫ 37 projects  ◉ 14/22 harnesses`, an index freshness bar,
+- **Status bar.** `⌕ 1,284 hits  ≣ 212 sessions  ◫ 37 projects  ◉ 14/19 harnesses`, an index freshness bar,
   and right-aligned `read-only · redaction on`.
 - **Role glyphs** (single-width): user `▸`, agent `◇`, tool `⚙`, shell command `$`, diff `±`, code `‹›`.
 
