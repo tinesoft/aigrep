@@ -3,6 +3,7 @@
 //! The binary uses the core only through [`Aigrep`], opened on an injected [`Env`].
 
 pub mod adapters;
+mod browse;
 pub mod config;
 mod env;
 mod error;
@@ -16,6 +17,7 @@ use std::path::Path;
 
 use chrono::{DateTime, Utc};
 
+pub use browse::IndexStats;
 pub use env::Env;
 pub use error::{Error, Result};
 pub use index::{IndexProgress, RescanSummary};
@@ -79,6 +81,16 @@ impl Aigrep {
     /// matches any recorded path ending with its components.
     pub fn sessions_touching(&self, path: &Path) -> Result<Vec<SessionSummary>> {
         query::sessions_touching(&self.index.conn, path)
+    }
+
+    /// Totals over the visible sessions: sessions, projects, harnesses, stores and sizes.
+    pub fn stats(&self) -> Result<IndexStats> {
+        browse::stats(&self.index.conn, self.index.path())
+    }
+
+    /// A session's messages in order, redacted as indexed; empty when it isn't indexed.
+    pub fn session_messages(&self, key: &SessionKey) -> Result<Vec<Message>> {
+        browse::session_messages(&self.index.conn, key)
     }
 
     /// The index database file.
