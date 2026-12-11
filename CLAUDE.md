@@ -10,6 +10,10 @@ Issues live as local markdown files under `.scratch/<feature>/`. See `docs/agent
 
 Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
 
+### Design
+
+`docs/design/*.dc.html` is a copy of a claude.ai design artifact. Change the design in the artifact first, and sync it locally only after the user confirms. See `docs/agents/design.md`.
+
 ### Domain docs
 
 Single-context: one root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.

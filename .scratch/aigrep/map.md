@@ -30,7 +30,10 @@ ticket and been resolved, or been judged settled enough for the spec.
   [`docs/design/plan.md`](../../docs/design/plan.md) and
   [`docs/design/design.md`](../../docs/design/design.md) are canonical for every screen, glyph,
   colour, key and piece of copy. Never redesign UX in a ticket. If implementation exposes a UX gap,
-  fix it in those files instead of starting a separate spec.
+  fix it in those files instead of starting a separate spec. The `.dc.html` files are a copy of the
+  [design artifact](https://claude.ai/artifact/5wr7Lfg5tWtgYBmcumiodt): change the design **in the
+  artifact first**, and sync it into `docs/design/` only once the user confirms it there
+  (see [`docs/agents/design.md`](../../docs/agents/design.md)).
 - **Mock data is not product data.** Store paths, counts and resume commands in the prototype are
   illustrative. The per-harness research tickets are the authority for real paths and commands.
 - **Reference template: [tinesoft/aikill](https://github.com/tinesoft/aikill) (`develop`).** aigrep
