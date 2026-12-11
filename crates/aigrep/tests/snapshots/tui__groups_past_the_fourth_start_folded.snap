@@ -1,9 +1,9 @@
 ---
 source: crates/aigrep/tests/tui.rs
-assertion_line: 413
+assertion_line: 423
 expression: h.screen()
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 1 harness · 9 sessions · 0.00s                            1/4  Results   ◖ dark  ◆ teal   
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 19 sessions · 0.00s                         1/4  Results   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   
@@ -15,9 +15,9 @@ expression: h.screen()
    │  project  ›  session  ›  hit                                                                              time  relevance  │   
    │  ▾ /tmp/demo                                                                                          4 hits · 2 sessions  │   
    │    ▾  cla  2026-11-02 14:03  Claude Code                   ⎇ main                                        11111111  3 hits  │   
-   │▌       ▸  Why does the API client keep failing with a Rate Limit error?                                   14:03  ▰▰▰▰▰▰▰▱  │   
-   │        ◇  The client retries without backoff, so the rate limit trips.                                    14:05  ▰▰▰▰▰▰▰▱  │   
-   │        ▸  /compact keep rate limit notes                                                                  14:09  ▰▰▰▰▰▰▰▱  │   
+   │▌       ▸  Why does the API client keep failing with a Rate Limit error?                                   14:03  ▰▰▰▰▰▰▰▰  │   
+   │        ◇  The client retries without backoff, so the rate limit trips.                                    14:05  ▰▰▰▰▰▰▰▰  │   
+   │        ▸  /compact keep rate limit notes                                                                  14:09  ▰▰▰▰▰▰▰▰  │   
    │    ▾  cla  2026-11-02 14:05  Claude Code                   ⎇ worktree-agent-a1b2c3                        agent-a1  1 hit  │   
    │        ▸  Find every place that handles the rate limit header                                             14:05  ▰▰▰▰▰▰▱▱  │   
    │  ▾ /tmp/extra-0                                                                                         1 hit · 1 session  │   
@@ -33,8 +33,8 @@ expression: h.screen()
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
    ╭─┤ By harness ├─────────────────────╮  ╭─┤ Index ├──────────────────────────╮  ╭─┤ Same thing, headless ├───────────────────╮   
    │                                    │  │                                    │  │                                            │   
-   │   cla  ███████████████████      11 │  │  sessions  9 in 1 store            │  │  $ aig "rate limit" --harness cla --json   │   
-   │                                    │  │  on disk   11 KB · index ▒▒ KB     │  │    same hits as JSON                       │   
+   │   cla  ███████████████████      11 │  │  sessions  19 in 5 stores          │  │  $ aig "rate limit" --harness cla --json   │   
+   │                                    │  │  on disk   23 KB · index ▒▒ KB     │  │    same hits as JSON                       │   
    │                                    │  │  updated   just now · incremental  │  │  $ aig --file src/auth.rs                  │   
    │                                    │  │  watching  off · rescans on start  │  │    every session that touched it           │   
    │                                    │  │  semantic  off                     │  │  $ aig mcp   serve the index to agents     │   

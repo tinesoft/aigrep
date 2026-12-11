@@ -1,6 +1,7 @@
 //! `~/.aigrep/config.toml` (or `$AIGREP_HOME/config.toml`): theme, accent, saved and recent
 //! searches. Ported from aikill's `config.rs`. A missing or unreadable file means defaults; the
-//! app only rewrites the file when the user changes something it stores.
+//! app only rewrites the file when the user changes something it stores, and keeps the keys it
+//! doesn't own (`project_roots`, read by the core).
 
 use std::fs;
 use std::io;
@@ -53,9 +54,21 @@ impl Config {
             .unwrap_or_default()
     }
 
+    /// Writes the keys this struct owns, keeping every other key already in the file (the core
+    /// reads `project_roots` from it).
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        let text = toml::to_string_pretty(self)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let invalid =
+            |e: &dyn std::fmt::Display| io::Error::new(io::ErrorKind::InvalidData, e.to_string());
+        let mut table: toml::Table = fs::read_to_string(path)
+            .ok()
+            .and_then(|s| toml::from_str(&s).ok())
+            .unwrap_or_default();
+        for key in ["ui", "saved", "recent"] {
+            table.remove(key);
+        }
+        let own = toml::Table::try_from(self).map_err(|e| invalid(&e))?;
+        table.extend(own);
+        let text = toml::to_string_pretty(&table).map_err(|e| invalid(&e))?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -95,6 +108,23 @@ mod tests {
         assert!(text.contains("theme = \"light\""), "{text}");
         assert!(text.contains("accent = \"amber\""), "{text}");
         assert_eq!(Config::load(&path), cfg);
+    }
+
+    #[test]
+    fn saving_keeps_the_keys_it_does_not_own() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = path_in(dir.path());
+        fs::write(
+            &path,
+            "project_roots = [\"~/code\"]\n\n[ui]\ntheme = \"dark\"\n",
+        )
+        .unwrap();
+        let mut cfg = Config::load(&path);
+        cfg.ui.theme = ThemeMode::Light;
+        cfg.save(&path).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("project_roots = [\"~/code\"]"), "{text}");
+        assert_eq!(Config::load(&path).ui.theme, ThemeMode::Light);
     }
 
     #[test]
