@@ -6,12 +6,12 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Header with harness, project, branch, model, date, duration, id, message count and resume command or reason
-- [ ] Body at most 112 columns, rendering each role as the prototype's `drawTranscript`; current message on `sel` with `▌`/`▏`
-- [ ] Hit map on the right edge, clickable; `n`/`N`, `j`/`k`, `PageDown`/`space`
-- [ ] Subagent sessions show `↳ subagent of <parent id>`
-- [ ] Truncated messages show "… truncated · R reveals full"
-- [ ] `esc` returns to the previous layout
-- [ ] Snapshot tests
+- [x] Header with harness, project, branch, model, date, duration, id, message count and resume command or reason
+- [x] Body at most 112 columns, rendering each role as the prototype's `drawTranscript`; current message on `sel` with `▌`/`▏`
+- [x] Hit map on the right edge, clickable; `n`/`N`, `j`/`k`, `PageDown`/`space`
+- [x] Subagent sessions show `↳ subagent of <parent id>`
+- [x] Truncated messages show "… truncated · R reveals full"
+- [x] `esc` returns to the previous layout
+- [x] Snapshot tests

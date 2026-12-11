@@ -90,6 +90,11 @@ impl Harness {
         })
     }
 
+    /// The fixtures plus whatever `extra` writes into the home before indexing.
+    pub fn with_home(extra: &dyn Fn(&Path)) -> Self {
+        Self::build(Config::default(), W, H, extra)
+    }
+
     pub fn sized(config: Config, w: u16, h: u16) -> Self {
         Self::build(config, w, h, &|_| {})
     }

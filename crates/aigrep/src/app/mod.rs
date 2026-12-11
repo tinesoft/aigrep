@@ -6,6 +6,7 @@
 //! dispatched from `ui::draw`, and its hints in `ui::chrome::hints`. Adding a modal: a [`Modal`]
 //! variant, its keys in [`App::modal_key`], and its body in `ui::modals`.
 
+mod reader;
 mod results;
 
 use std::path::{Path, PathBuf};
@@ -20,6 +21,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::Frame;
 
+pub use reader::Reader;
 pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
 
 use crate::config::{Config, StoredSearch};
@@ -55,6 +57,8 @@ pub enum Screen {
     Start,
     /// Layout 1.
     Results,
+    /// The transcript reader (`v`/`space` on a hit).
+    Reader,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +101,8 @@ pub enum Click {
     /// A status-bar stat: the layout (`1`–`4`) or `i` it opens.
     Stat(char),
     ToggleHarness(HarnessId),
+    /// A hit in the reader's hit map, by index into [`Reader::hits`].
+    ReaderHit(usize),
     CloseModal,
     /// Swallows the click (a modal's body).
     Nothing,
@@ -169,6 +175,7 @@ pub struct App {
     pub(crate) stats: IndexStats,
     pub(crate) indexed_at: DateTime<Utc>,
     pub(crate) hits: HitRegistry,
+    pub(crate) reader: Option<Reader>,
     context: Option<(SessionKey, Vec<Message>)>,
 }
 
@@ -199,6 +206,7 @@ impl App {
             stats,
             indexed_at,
             hits: HitRegistry::default(),
+            reader: None,
             context: None,
         }
     }
@@ -335,6 +343,11 @@ impl App {
             Click::Browse(k) => self.browse(k),
             Click::Stat(k) => self.open_layout(k),
             Click::ToggleHarness(h) => self.toggle_facet("harness", h.code()),
+            Click::ReaderHit(i) => {
+                if let Some(r) = &mut self.reader {
+                    r.go_to_hit(i);
+                }
+            }
             Click::CloseModal => {
                 self.modals.pop();
             }
@@ -356,6 +369,7 @@ impl App {
         }
         match self.screen {
             Screen::Start => self.start_key(ev.code, ctrl),
+            Screen::Reader => self.reader_key(ev.code),
             _ if self.focus => self.query_key(ev.code, ctrl),
             Screen::Results => self.results_key(ev.code),
         }
@@ -485,8 +499,56 @@ impl App {
             KeyCode::Char('N') => self.jump_hit(-1),
             KeyCode::Left | KeyCode::Char('h') => self.fold_left(),
             KeyCode::Right | KeyCode::Char('l') => self.unfold_right(),
+            KeyCode::Char('v' | ' ') => self.open_reader(),
             _ => {}
         }
+    }
+
+    fn reader_key(&mut self, code: KeyCode) {
+        let Some(r) = &mut self.reader else {
+            self.screen = Screen::Results;
+            return;
+        };
+        let page = reader::PAGE as isize;
+        match code {
+            KeyCode::Char('n') => r.step_hit(1),
+            KeyCode::Char('N') => r.step_hit(-1),
+            KeyCode::Down | KeyCode::Char('j') => r.scroll_by(1),
+            KeyCode::Up | KeyCode::Char('k') => r.scroll_by(-1),
+            KeyCode::PageDown | KeyCode::Char(' ') => r.scroll_by(page),
+            KeyCode::PageUp => r.scroll_by(-page),
+            KeyCode::Home => r.scroll_by(isize::MIN / 2),
+            KeyCode::End => r.scroll_by(isize::MAX / 2),
+            KeyCode::Esc => self.close_reader(),
+            KeyCode::Char('t') => self.toggle_theme(),
+            KeyCode::Char('T') => self.cycle_accent(),
+            KeyCode::Char('?') => self.modals.push(Modal::Help),
+            KeyCode::Char('q') => self.modals.push(Modal::Quit),
+            _ => {}
+        }
+    }
+
+    /// Opens the reader on the selected hit's session, at that hit (the prototype's
+    /// `openReader`).
+    fn open_reader(&mut self) {
+        let Some((g, s, h)) = self.current() else {
+            return;
+        };
+        let sr = &self.outcome.groups()[g].sessions[s];
+        let transcript = self.core.transcript(&sr.session.key).unwrap_or_default();
+        self.reader = Some(Reader::new(sr, h, transcript, self.screen));
+        self.screen = Screen::Reader;
+    }
+
+    /// `esc`: back to the layout the reader was opened from.
+    fn close_reader(&mut self) {
+        if let Some(r) = self.reader.take() {
+            self.screen = r.prev;
+        }
+    }
+
+    pub fn reader(&self) -> Option<&Reader> {
+        self.reader.as_ref()
     }
 
     // ---------- actions ----------
