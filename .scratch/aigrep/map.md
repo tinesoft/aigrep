@@ -20,8 +20,7 @@ release on macOS, Linux and Windows.
 [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md),
 [Index design](issues/04-index-design.md) and [Exit actions](issues/05-exit-actions.md) are closed,
 and every "Not yet specified" patch under "may still hold a decision" has either graduated into a
-ticket and been resolved, or been judged settled enough for the spec. [Provision
-publishing](issues/03-provision-publishing.md) is off the spec path and runs in parallel.
+ticket and been resolved, or been judged settled enough for the spec.
 
 ## Notes
 
@@ -105,6 +104,7 @@ publishing](issues/03-provision-publishing.md) is off the spec path and runs in 
 - [Harness store: Amp](issues/23-harness-store-amp.md): **current Amp keeps no transcripts on disk** (server-side since the 2026-04 build); only leftover `<data>/amp/threads/T-*.json` from older installs remain; `amp threads continue {id}` (needs network); experimental, leftovers only.
 - [Scaffold workspace](issues/01-scaffold-workspace.md): aikill tooling ported (pnpm + Nx 24.1.1 + `@monodon/rust` patch, husky/commitlint); crates `aigrep-core` + `aigrep`; `aig` is a second `[[bin]]` over a shared `aigrep::run()`, so every artifact must ship two executables; `plan.md` and the orphan modal now match the map.
 - [CI and release pipeline](issues/02-ci-release-pipeline.md): aikill's `ci.yml`/`release.yml`, scripts, npm shim, MSI and `install.sh` ported. Every artifact ships `aigrep` + `aig`. CI gains a `cross-build` job (aarch64 cross + MSVC) so C deps fail before a tag. Nx Cloud token dropped; secrets are `NPM_TOKEN` + `CARGO_REGISTRY_TOKEN`. Fixed an npm-publish `mkdtemp` crash that aikill also has. No app icon yet.
+- [Provision publishing](issues/03-provision-publishing.md): npm org `aigrep`; `NPM_TOKEN` (first publish only, expires ~2027-01-09) and `CARGO_REGISTRY_TOKEN` (expires 2037-12-10) are repo secrets; branches pushed. The first push to `main` accidentally tagged an empty 1.0.0 (undone, nothing published), so the **first release is now manual-only** (`workflow_dispatch` + `first_release`), and macOS builds moved off the retired `macos-14`. Cut 1.0.0 before the npm token expires, then switch npm to trusted publishing.
 
 ## Not yet specified
 

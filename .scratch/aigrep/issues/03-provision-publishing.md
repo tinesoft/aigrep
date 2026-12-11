@@ -1,5 +1,5 @@
 Type: task
-Status: claimed
+Status: closed
 Blocked by: 02
 
 ## Question
@@ -88,3 +88,21 @@ that the force-push started was cancelled before its version job.
 Fixed on `develop`: the macOS builds use `macos-latest`, and CI's `cross-build` job builds both macOS targets, so
 a retired runner fails in CI. The first release now only runs from a manual `workflow_dispatch` of `release.yml`
 with `first_release` ticked. Before a `v*` tag exists, a push to `main` tests and stops.
+
+## Answer
+
+**2026-12-11: resolved.** Every secret the pipeline reads exists, and both branches are on `origin`.
+
+| What | Where | Expires |
+| --- | --- | --- |
+| npm Organization `aigrep` (scope `@aigrep`) | npmjs.com, owner `tinesoft` | n/a |
+| `NPM_TOKEN` (granular `aigrep-first-publish`, first publish only) | GitHub Actions repo secret, `tinesoft/aigrep` | ~2027-01-09 |
+| `CARGO_REGISTRY_TOKEN` (`aigrep-ci-publish`, publish-new + publish-update, `aigrep*`) | GitHub Actions repo secret, `tinesoft/aigrep` | 2037-12-10 |
+| `develop`, `main` | `origin`, both at `3608981` | n/a |
+
+The guard was checked on `main`: Release run 48698908412 tested, printed "Skipping", and created no tag or release.
+
+**First release:** Actions → Release → Run workflow on `main` with `first_release` ticked, before `NPM_TOKEN`
+expires (~2027-01-09; npm also ends token publishing in January 2027). **After it:** add a trusted publisher to
+each of the 6 npm packages (`tinesoft` / `aigrep` / `release.yml`, no environment), then delete `NPM_TOKEN` and
+revoke it. The same guard and runner fix went to aikill as PR tinesoft/aikill#2.
