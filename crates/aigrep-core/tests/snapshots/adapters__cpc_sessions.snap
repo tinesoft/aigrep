@@ -1,0 +1,166 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: cpc
+    id: c0a1b2c3-0000-4000-8000-00000000000a
+  synthetic_id: false
+  store: session-state
+  source_path: ".copilot/session-state/c0a1b2c3-0000-4000-8000-00000000000a/events.jsonl"
+  project: /tmp/shop
+  title: Webhook retries
+  branch: main
+  models:
+    - claude-sonnet-4.6
+  started: "2026-12-01T10:00:00Z"
+  updated: "2026-12-01T10:03:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-01T10:01:00Z"
+      model: ~
+      text: Why do the flaky webhook retries pile up?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-01T10:02:00Z"
+      model: claude-sonnet-4.6
+      text: "Retries run without jitter:"
+      lang: ~
+      files: []
+    - idx: 2
+      role: code
+      ts: "2026-12-01T10:02:00Z"
+      model: claude-sonnet-4.6
+      text: await sleep(backoff(attempt));
+      lang: ts
+      files: []
+    - idx: 3
+      role: agent
+      ts: "2026-12-01T10:02:00Z"
+      model: claude-sonnet-4.6
+      text: Add jitter.
+      lang: ~
+      files: []
+- key:
+    harness: cpc
+    id: c0a1b2c3-0000-4000-8000-00000000000b
+  synthetic_id: false
+  store: session-state
+  source_path: ".copilot/session-state/c0a1b2c3-0000-4000-8000-00000000000b/events.jsonl"
+  project: /tmp/shop/api
+  title: Tax rounding
+  branch: feat/tax-2
+  models:
+    - gpt-5.5
+    - claude-sonnet-4.6
+  started: "2026-12-02T10:00:00Z"
+  updated: "2026-12-02T10:09:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-02T10:01:00Z"
+      model: ~
+      text: Run the tax tests and fix the rounding
+      lang: ~
+      files: []
+    - idx: 1
+      role: shell
+      ts: "2026-12-02T10:02:00Z"
+      model: claude-sonnet-4.6
+      text: "npm test -- tax\nFAIL tax.test.ts\n1 failing: rounds 0.005 down\n[exit 1]"
+      lang: ~
+      files: []
+    - idx: 2
+      role: diff
+      ts: "2026-12-02T10:05:00Z"
+      model: gpt-5.5
+      text: "--- a/src/tax.ts\n+++ b/src/tax.ts\n@@ -3 +3 @@\n-  return Math.floor(x)\n+  return Math.round(x)"
+      lang: ~
+      files:
+        - /tmp/shop/src/tax.ts
+    - idx: 3
+      role: tool
+      ts: "2026-12-02T10:06:00Z"
+      model: gpt-5.5
+      text: "view /tmp/shop/README.md\nno such file README.md"
+      lang: ~
+      files:
+        - /tmp/shop/README.md
+    - idx: 4
+      role: agent
+      ts: "2026-12-02T10:07:00Z"
+      model: gpt-5.5
+      text: "Rounding now uses half-up, tests pass."
+      lang: ~
+      files: []
+- key:
+    harness: cpc
+    id: c0a1b2c3-0000-4000-8000-00000000000c
+  synthetic_id: false
+  store: session-state
+  source_path: ".copilot/session-state/c0a1b2c3-0000-4000-8000-00000000000c/events.jsonl"
+  project: /nonexistent/old
+  title: ~
+  branch: ~
+  models:
+    - claude-sonnet-4.6
+  started: "2026-12-03T10:00:00Z"
+  updated: "2026-12-03T10:02:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-03T10:01:00Z"
+      model: ~
+      text: Summarise the legacy importer
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-03T10:02:00Z"
+      model: claude-sonnet-4.6
+      text: The importer reads CSV in batches.
+      lang: ~
+      files: []
+- key:
+    harness: cpc
+    id: c0a1b2c3-0000-4000-8000-00000000000d
+  synthetic_id: false
+  store: xdg
+  source_path: ".local/state/.copilot/session-state/c0a1b2c3-0000-4000-8000-00000000000d/events.jsonl"
+  project: /tmp/old-repo
+  title: ~
+  branch: main
+  models: []
+  started: "2026-12-04T10:00:00Z"
+  updated: "2026-12-04T10:01:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-04T10:01:00Z"
+      model: ~
+      text: Migrate the cron jobs to systemd timers
+      lang: ~
+      files: []

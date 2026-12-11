@@ -1,0 +1,11 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- ParseErrors:
+    count: 1
+    first: "line 14: key must be a string at line 1 column 2"
+- UnknownSchema:
+    version: event format 9
+- UnknownSchema:
+    version: legacy flat session transcript

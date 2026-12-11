@@ -1,0 +1,11 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- UnknownSchema:
+    version: "unknown session files: mystery_v3.bin"
+- UnknownSchema:
+    version: session without updates.jsonl
+- ParseErrors:
+    count: 1
+    first: "line 2: key must be a string at line 1 column 2"

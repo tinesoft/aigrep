@@ -1,0 +1,1 @@
+{"uuid":"u0016","parentUuid":"u0015","sessionId":"a0a0a0a0-0000-4000-8000-000000000003","timestamp":"2026-12-07T08:00:00.000Z","type":"user","cwd":"C:\\work\\demo","version":"0.29.8","gitBranch":"main","message":{"role":"user","parts":[{"text":"Port the build script to PowerShell"}]}}

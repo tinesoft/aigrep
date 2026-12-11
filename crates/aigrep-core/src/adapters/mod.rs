@@ -13,10 +13,13 @@ mod cline;
 mod codex;
 mod common;
 mod continue_dev;
+mod copilot_cli;
 mod factory_droid;
 mod formats;
+mod grok_build;
 mod kilo_code;
 mod opencode;
+mod qwen_code;
 pub(crate) mod snapshot;
 mod vibe;
 
@@ -96,10 +99,13 @@ pub trait Adapter: Sync {
 static REGISTRY: &[&dyn Adapter] = &[
     &claude_code::ClaudeCode,
     &codex::Codex,
+    &copilot_cli::CopilotCli,
+    &grok_build::GrokBuild,
     &vibe::Vibe,
     &opencode::OpenCode,
     &aider::Aider,
     &cline::Cline,
+    &qwen_code::QwenCode,
     &factory_droid::FactoryDroid,
     &kilo_code::KiloCode,
     &continue_dev::Continue,

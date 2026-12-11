@@ -1,0 +1,6 @@
+{"uuid":"u0013","parentUuid":"u0012","sessionId":"a0a0a0a0-0000-4000-8000-000000000002","timestamp":"2026-12-06T08:00:00.000Z","type":"user","cwd":"/nonexistent/old","version":"0.29.8","message":{"role":"user","parts":[{"text":"Where is the legacy CSV importer wired in?"}]}}
+{"uuid":"u0014","parentUuid":"u0013","sessionId":"a0a0a0a0-0000-4000-8000-000000000002","timestamp":"2026-12-06T08:01:00.000Z","type":"system","cwd":"/nonexistent/old","version":"0.29.8","subtype":"chat_compression","systemPayload":{"info":{}}}
+{"uuid":"u0015","parentUuid":"u0014","sessionId":"a0a0a0a0-0000-4000-8000-000000000002","timestamp":"2026-12-06T08:01:00.000Z","type":"system","cwd":"/nonexistent/old","version":"0.29.8","subtype":"brand_new_subtype"}
+{"uuid":"u0011","parentUuid":"u0010","sessionId":"a0a0a0a0-0000-4000-8000-000000000002","timestamp":"2026-12-06T08:02:00.000Z","type":"user","cwd":"/nonexistent/old","version":"0.29.8","message":{"role":"user","parts":[{"text":"Then drop the legacy CSV importer"}]}}{"uuid":"u0012","parentUuid":"u0011","sessionId":"a0a0a0a0-0000-4000-8000-000000000002","timestamp":"2026-12-06T08:03:00.000Z","type":"assistant","cwd":"/nonexistent/old","version":"0.29.8","model":"qwen3-coder-plus","message":{"role":"model","parts":[{"text":"Removed the importer module."}]}}
+{broken
+{"uuid":"u9999","type":"assis
