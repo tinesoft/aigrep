@@ -10,7 +10,7 @@ fn start_screen() {
     let screen = h.screen();
     assert!(screen.contains("a i g r e p"));
     assert!(screen.contains("search everything you ever asked your AI agents"));
-    assert!(screen.contains("search 3 sessions · 1 harness"));
+    assert!(screen.contains("search 13 sessions · 4 harnesses"));
     insta::assert_snapshot!(screen);
 }
 
@@ -364,7 +364,7 @@ fn degrades_at_80_by_24() {
     let mut h = Harness::new();
     h.resize(80, 24);
     let start = h.screen();
-    assert!(start.contains("search 3 sessions"));
+    assert!(start.contains("search 13 sessions"));
     h.search("rate limit");
     let screen = h.screen();
     assert!(screen.contains("Results · grouped by harness"));
@@ -423,4 +423,11 @@ fn groups_past_the_fourth_start_folded() {
     insta::assert_snapshot!(h.screen());
     select_row_with(&mut h, "▾ /tmp/extra-2");
     select_row_with(&mut h, "▸ /tmp/extra-3");
+}
+
+#[test]
+fn results_across_harnesses() {
+    let mut h = Harness::new();
+    h.search("retry");
+    insta::assert_snapshot!(h.screen());
 }

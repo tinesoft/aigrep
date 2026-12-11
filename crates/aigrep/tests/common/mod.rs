@@ -98,7 +98,7 @@ impl Harness {
         // Day grouping and every time shown use the local zone.
         std::env::set_var("TZ", "UTC");
         let home = TempDir::new().unwrap();
-        for code in ["cla", "cdx", "opc"] {
+        for code in ["cla", "cdx", "opc", "aid"] {
             let src = fixture_home(code);
             if src.is_dir() {
                 copy_tree(&src, home.path());

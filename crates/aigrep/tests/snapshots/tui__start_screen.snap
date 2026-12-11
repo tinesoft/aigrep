@@ -3,7 +3,7 @@ source: crates/aigrep/tests/tui.rs
 assertion_line: 14
 expression: screen
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 1 harness · 3 sessions · 0.00s                                ⌕ Search   ◖ dark  ◆ teal   
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                             ⌕ Search   ◖ dark  ◆ teal   
                                                                                                                                     
                                                                                                                                     
                                                           ╭─────────────╮                                                           
@@ -16,7 +16,7 @@ expression: screen
                                            search everything you ever asked your AI agents                                          
                                                                                                                                     
                                                                                                                                     
-            ╭─┤ search 3 sessions · 1 harness ├────────────────────────────────────────────────────────────────────────╮            
+            ╭─┤ search 13 sessions · 4 harnesses ├─────────────────────────────────────────────────────────────────────╮            
             │                                                                                                          │            
             │                                                                                                          │            
             │   ⌕   try  rate limit after:90d   or pick a suggestion below                                   enter ↵   │            
@@ -42,4 +42,4 @@ expression: screen
                                                                                                                                     
    type query  ·  enter search  ·  ↑↓ pick a suggestion  ·  tab mode: literal  ·  ctrl-u clear                             ? help   
                                                                                                                                     
-   ≣ 3 sessions   ◉ 1/19 harnesses   ◫ 2 projects    index ████████████ 100% · just now                  read-only · redaction on
+   ≣ 13 sessions   ◉ 4/19 harnesses   ◫ 7 projects    index ████████████ 100% · just now                 read-only · redaction on

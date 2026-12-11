@@ -3,7 +3,7 @@ source: crates/aigrep/tests/tui.rs
 assertion_line: 109
 expression: screen
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 1 harness · 3 sessions · 0.00s                            1/4  Results   ◖ dark  ◆ teal   
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         1/4  Results   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   
@@ -33,8 +33,8 @@ expression: screen
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
    ╭─┤ By harness ├─────────────────────╮  ╭─┤ Index ├──────────────────────────╮  ╭─┤ Same thing, headless ├───────────────────╮   
    │                                    │  │                                    │  │                                            │   
-   │                                    │  │  sessions  3 in 1 store            │  │  $ aig "rate limit" --harness cla --json   │   
-   │                                    │  │  on disk   10 KB · index ▒▒ KB     │  │    same hits as JSON                       │   
+   │                                    │  │  sessions  13 in 5 stores          │  │  $ aig "rate limit" --harness cla --json   │   
+   │                                    │  │  on disk   22 KB · index ▒▒ KB     │  │    same hits as JSON                       │   
    │                                    │  │  updated   just now · incremental  │  │  $ aig --file src/auth.rs                  │   
    │                                    │  │  watching  off · rescans on start  │  │    every session that touched it           │   
    │                                    │  │  semantic  off                     │  │  $ aig mcp   serve the index to agents     │   

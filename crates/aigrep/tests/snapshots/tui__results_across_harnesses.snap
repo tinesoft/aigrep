@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/tui.rs
+assertion_line: 432
+expression: h.screen()
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         1/4  Results   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  retry                                                            literal  ·  regex  ·  fuzzy  ·  semantic  │ 6 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+                                                                                                                                    
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · s sort ├─╮   
+   │  harness  ›  session  ›  hit                                                                              time  relevance  │   
+   │  ▾  cla  Claude Code ● Anthropic                                                                      3 hits · 2 sessions  │   
+   │    ▾ 2026-11-02 14:03  /tmp/demo                     ⎇ main                                              11111111  2 hits  │   
+   │▌       ⚙  Grep /tmp/demo/src retry                                                                        14:04  ▰▰▰▰▰▰▰▰  │   
+   │        ±  -    retry();                                                                                   14:06  ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-02 14:05  /tmp/demo                     ⎇ worktree-agent-a1b2c3                              agent-a1  1 hit  │   
+   │        ◇  Found Retry-After parsing in src/http.rs.                                                       14:05  ▰▰▰▰▰▰▱▱  │   
+   │  ▾  opc  opencode ● Open-source / other                                                                3 hits · 1 session  │   
+   │    ▾ 2025-11-30 00:53  /home/user/proj/shop                                                                 ses_F  3 hits  │   
+   │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
+   │  ▍ context ±3 ·  cla  /tmp/demo · 11111111 · msg 3/10                                                   v open transcript  │   
+   │    14:03 ▸  Why does the API client keep failing with a Rate Limit error?                                                  │   
+   │    14:04 ◇  Let me look at the client.                                                                                     │   
+   │▌   14:04 ⚙  Grep /tmp/demo/src retry  ▸                                                                                    │   
+   │    14:05 ◇  The client retries without backoff, so the rate limit trips.                                                   │   
+   │    14:05 ‹› let delay = backoff(attempt);                                                                                  │   
+   │    14:05 ◇  That spaces out the requests.                                                                                  │   
+   │    14:06 ±  -    retry();                                                                                                  │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+   ╭─┤ By harness ├─────────────────────╮  ╭─┤ Index ├──────────────────────────╮  ╭─┤ Same thing, headless ├───────────────────╮   
+   │                                    │  │                                    │  │                                            │   
+   │   cla  ███████████████████       3 │  │  sessions  13 in 5 stores          │  │  $ aig "rate limit" --harness cla --json   │   
+   │   opc  ███████████████████       3 │  │  on disk   22 KB · index ▒▒ KB     │  │    same hits as JSON                       │   
+   │                                    │  │  updated   just now · incremental  │  │  $ aig --file src/auth.rs                  │   
+   │                                    │  │  watching  off · rescans on start  │  │    every session that touched it           │   
+   │                                    │  │  semantic  off                     │  │  $ aig mcp   serve the index to agents     │   
+   ╰────────────────────────────────────╯  ╰────────────────────────────────────╯  ╰────────────────────────────────────────────╯   
+                                                                                                                                    
+   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  s sort  ·  enter cd  ·  r resume  ·  e editor  ·  v read              ? help   
+                                                                                                                                    
+   ⌕ 6 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 2/19 harnesses    index ████████████ 100% · just now       read-only · redaction on
