@@ -9,6 +9,7 @@ mod index;
 pub mod model;
 mod parse;
 mod query;
+mod redact;
 
 use std::path::Path;
 
@@ -22,6 +23,7 @@ pub use parse::{tokenize, MatchMode, Token, TokenKind};
 pub use query::{
     Grouping, HitResult, Query, ResultGroup, SearchResults, SessionResult, SessionSummary, Sort,
 };
+pub use redact::{redact, MARK as REDACTION_MARK};
 
 /// The core facade: an index opened on an `Env`.
 pub struct Aigrep {
