@@ -4,13 +4,24 @@ Label: wayfinder:map
 
 ## Destination
 
-A working `aigrep` / `aig` (Rust + ratatui TUI plus a headless CLI, built with Nx, run with
+The effort builds a working `aigrep` / `aig` (Rust + ratatui TUI plus a headless CLI, built with Nx, run with
 `npx aigrep`, no install) that indexes the sessions of all 22 harnesses in
 [`docs/design/plan.md`](../../docs/design/plan.md). Users can search them, read them, cd into the
 project, and resume sessions. It's read-only, local-only, and redacts secrets.
 
-This map **carries execution** (see Notes): tickets build things, not just decide them. "Done" means
-`npx aigrep` works end to end from a real release on macOS, Linux and Windows.
+This map's destination is **a buildable spec** (`.scratch/aigrep/spec.md`), not the build itself. The
+map is done when nothing is left to decide before building. Then it **hands off** to the main flow:
+`/to-spec` collapses the linked decisions into the spec, `/to-tickets` splits it into tracer-bullet
+tickets under `.scratch/aigrep/issues/`, and `/implement` (one ticket per cleared session) or
+`/implement-spec` builds them. The effort is done when `npx aigrep` works end to end from a real
+release on macOS, Linux and Windows.
+
+**Handoff gate:** [Reconcile the adapter table](issues/29-reconcile-adapter-table.md),
+[Adapter trait and session model](issues/30-adapter-trait-and-session-model.md),
+[Index design](issues/04-index-design.md) and [Exit actions](issues/05-exit-actions.md) are closed,
+and every "Not yet specified" patch under "may still hold a decision" has either graduated into a
+ticket and been resolved, or been judged settled enough for the spec. [Provision
+publishing](issues/03-provision-publishing.md) is off the spec path and runs in parallel.
 
 ## Notes
 
@@ -49,11 +60,18 @@ This map **carries execution** (see Notes): tickets build things, not just decid
   flag. A project filter for aikill is a separate request on the aikill repo.
 - **Vocabulary.** [`GLOSSARY.md`](../../GLOSSARY.md). "Harness" is the tool. "Agent" is only the
   message role.
-- **Commits.** Each execution ticket ends with one conventional commit on `develop`. Never push
-  without the user asking. Research findings are committed under `.scratch/aigrep/research/`.
+- **Plan, don't build.** Map tickets resolve decisions. The exceptions are the two execution
+  tickets already closed ([Scaffold workspace](issues/01-scaffold-workspace.md),
+  [CI and release pipeline](issues/02-ci-release-pipeline.md)) and the HITL task
+  [Provision publishing](issues/03-provision-publishing.md). No new build tickets go on the map: the
+  urge to build something means that piece has reached the edge of the map and belongs in the spec.
+- **Commits.** Each resolved ticket ends with one conventional commit on `develop` (the ticket, the
+  map and any docs it changed). Never push without the user asking. Research findings are committed
+  under `.scratch/aigrep/research/`.
 - **Skills to use.** `/grilling` + `/domain-modeling` for grilling tickets. `/research` for research
   tickets, run as subagents (each in its own worktree, findings copied into `.scratch/aigrep/research/`). `/prototype` when a UI question needs a throwaway check against the
-  prototype. `/tdd` for execution tickets with logic (parser, ranking, redaction, adapters).
+  prototype. After handoff: `/to-spec`, `/to-tickets`, then `/implement` or `/implement-spec`, which
+  drive `/tdd` and `/code-review`.
 
 ## Decisions so far
 
@@ -90,20 +108,33 @@ This map **carries execution** (see Notes): tickets build things, not just decid
 
 ## Not yet specified
 
-- **Adapters, batched by store shape** once [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md) is resolved (JSONL/JSON files, VS Code
-  `state.vscdb`, other SQLite, Markdown, protobuf). Order full → partial → experimental, as in
-  `plan.md` milestone 5.
+### May still hold a decision
+
+Graduate a patch into a grilling ticket only if the spec can't be written without the user's call.
+Otherwise mark it settled here, and `/to-spec` takes the defaults from `plan.md`, the prototype and aikill.
+
 - **Query parser and ranking.** Grammar edge cases (quoting, negation, invalid tokens), BM25 plus a
-  recency boost, and how regex and fuzzy modes sit on top of FTS5 candidates.
+  recency boost, and how regex and fuzzy modes sit on top of FTS5 candidates. Waits on
+  [Index design](issues/04-index-design.md).
 - **TUI model layer.** AppState, event loop, streaming results while indexing, and the modal stack
-  (ported from aikill's `app.rs`).
-- **Screens.** Chrome and Start, then Results and Reader, then Split, Tree, Timeline, Sources and
-  Splash. Port each from its `draw*()` in the prototype.
-- **Watcher** (`notify`) and live index updates while the TUI runs.
+  (ported from aikill's `app.rs`). Waits on [Index design](issues/04-index-design.md) (streaming).
+- **Watcher** (`notify`) and live index updates while the TUI runs. Likely folds into
+  [Index design](issues/04-index-design.md).
 - **Headless CLI surface.** Exact output formats for plain text and `--json`, `--file`, `sources`,
   `index`.
 - **Testing strategy.** `insta` snapshots at 132×40 (as in aikill), the read-only fixture guard
-  test, and performance budgets (startup under 150 ms, search under 50 ms on 5k sessions).
+  test (shape set by [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md)),
+  and performance budgets (startup under 150 ms, search under 50 ms on 5k sessions).
+
+### Build only: goes straight into the spec
+
+Nothing to decide here. These are listed so `/to-spec` doesn't drop them; they never become map tickets.
+
+- **Adapters, batched by store shape** (JSONL/JSON files, VS Code `state.vscdb`, other SQLite,
+  Markdown, protobuf). Order full → partial → experimental, as in `plan.md` milestone 5. Shape set by
+  [Adapter trait and session model](issues/30-adapter-trait-and-session-model.md).
+- **Screens.** Chrome and Start, then Results and Reader, then Split, Tree, Timeline, Sources and
+  Splash. Port each from its `draw*()` in the prototype.
 - **Docs.** README with screenshots and a demo GIF, CONTRIBUTING (`install.sh` already exists). Root `README.md`
   is also what release archives pick up (none exists yet).
 - **App icons.** Export the logo sheet to `assets/icons/` (`.ico`, `.icns`, PNGs), then restore aikill's
