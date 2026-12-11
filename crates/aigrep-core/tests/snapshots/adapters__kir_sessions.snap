@@ -1,0 +1,308 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: kir
+    id: k3000000-0000-4000-8000-000000000001
+  synthetic_id: false
+  store: v3
+  source_path: ".kiro/sessions/5d41402abc4b2a76/sess_k3000000-0000-4000-8000-000000000001/messages.jsonl"
+  project: /home/user/proj/auth
+  title: Flaky login test
+  branch: ~
+  models:
+    - claude-sonnet-4.5
+  started: "2025-11-30T10:53:20Z"
+  updated: "2025-11-30T11:02:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:53:20Z"
+      model: ~
+      text: Why is the login test flaky?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T10:54:20Z"
+      model: claude-sonnet-4.5
+      text: "It races the session cookie. Await it:"
+      lang: ~
+      files: []
+    - idx: 2
+      role: code
+      ts: "2025-11-30T10:54:20Z"
+      model: claude-sonnet-4.5
+      text: "await page.waitForResponse('/session');"
+      lang: ts
+      files: []
+    - idx: 3
+      role: shell
+      ts: "2025-11-30T10:55:20Z"
+      model: ~
+      text: "npm test -- login\n1 passing"
+      lang: ~
+      files: []
+    - idx: 4
+      role: diff
+      ts: "2025-11-30T10:57:20Z"
+      model: ~
+      text: "/home/user/proj/auth/test/login.spec.ts\nawait page.waitForResponse('/session');"
+      lang: ~
+      files:
+        - /home/user/proj/auth/test/login.spec.ts
+    - idx: 5
+      role: tool
+      ts: "2025-11-30T10:57:20Z"
+      model: ~
+      text: readFile /home/user/proj/auth/README.md
+      lang: ~
+      files: []
+- key:
+    harness: kir
+    id: exec-sub-1
+  synthetic_id: false
+  store: v3
+  source_path: ".kiro/sessions/5d41402abc4b2a76/sess_k3000000-0000-4000-8000-000000000001/sub-executions/exec-sub-1.jsonl"
+  project: /home/user/proj/auth
+  title: Find every place the session cookie is read
+  branch: ~
+  models:
+    - claude-sonnet-4.5
+  started: "2025-11-30T10:55:20Z"
+  updated: "2025-11-30T10:56:20Z"
+  kind: Subagent
+  parent:
+    harness: kir
+    id: k3000000-0000-4000-8000-000000000001
+  forked_from: ~
+  imported_from: ~
+  resume_off: subagent · resume the parent session
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:55:20Z"
+      model: ~
+      text: Find every place the session cookie is read
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T10:56:20Z"
+      model: claude-sonnet-4.5
+      text: "Two places: middleware.ts and login.ts."
+      lang: ~
+      files: []
+- key:
+    harness: kir
+    id: c2000000-0000-4000-8000-000000000002
+  synthetic_id: false
+  store: cli2
+  source_path: ".kiro/sessions/cli/c2000000-0000-4000-8000-000000000002.jsonl"
+  project: /home/user/proj/web
+  title: Bump the node version
+  branch: ~
+  models:
+    - claude-haiku-4.5
+  started: "2025-11-30T11:13:20Z"
+  updated: "2025-11-30T11:17:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:13:20Z"
+      model: ~
+      text: Bump node to 24 in CI
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: ~
+      model: claude-haiku-4.5
+      text: Updating the workflow.
+      lang: ~
+      files: []
+    - idx: 2
+      role: diff
+      ts: ~
+      model: ~
+      text: "/home/user/proj/web/.github/workflows/ci.yml\nnode-version: 24"
+      lang: ~
+      files:
+        - /home/user/proj/web/.github/workflows/ci.yml
+    - idx: 3
+      role: shell
+      ts: ~
+      model: ~
+      text: "npm ci\nadded 812 packages"
+      lang: ~
+      files: []
+- key:
+    harness: kir
+    id: e1000000-0000-4000-8000-000000000004
+  synthetic_id: false
+  store: cli1
+  source_path: ".local/share/kiro-cli/data.sqlite3"
+  project: /home/user/proj/ops
+  title: Explain the backup script
+  branch: ~
+  models: []
+  started: "2025-11-30T11:33:20Z"
+  updated: "2025-11-30T11:33:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:33:20Z"
+      model: ~
+      text: Explain the backup script
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:33:20Z"
+      model: ~
+      text: It tars /var/data nightly.
+      lang: ~
+      files: []
+- key:
+    harness: kir
+    id: d2000000-0000-4000-8000-000000000003
+  synthetic_id: false
+  store: cli-db
+  source_path: ".local/share/kiro-cli/data.sqlite3"
+  project: /home/user/proj/ops
+  title: Why does the cron job run twice?
+  branch: ~
+  models:
+    - claude-sonnet-4.5
+  started: "2025-11-30T11:23:20Z"
+  updated: "2025-11-30T11:26:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:23:20Z"
+      model: ~
+      text: Why does the cron job run twice?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:23:20Z"
+      model: claude-sonnet-4.5
+      text: Checking the crontab.
+      lang: ~
+      files: []
+    - idx: 2
+      role: shell
+      ts: "2025-11-30T11:23:20Z"
+      model: ~
+      text: "crontab -l\n0 * * * * run.sh"
+      lang: ~
+      files: []
+    - idx: 3
+      role: agent
+      ts: ~
+      model: claude-sonnet-4.5
+      text: It is scheduled in both crontab and systemd.
+      lang: ~
+      files: []
+- key:
+    harness: kir
+    id: f00dfeed0001
+  synthetic_id: false
+  store: ide
+  source_path: ".config/Kiro/User/globalStorage/kiro.kiroagent/0cc175b9c0f1b6a831c399e269772661/f00dfeed0001.chat"
+  project: /home/user/proj/ide app
+  title: Add dark mode to the settings page
+  branch: ~
+  models:
+    - claude-sonnet-4
+  started: "2025-11-30T11:43:20Z"
+  updated: "2025-11-30T11:45:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:43:20Z"
+      model: ~
+      text: Add dark mode to the settings page
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:43:20Z"
+      model: claude-sonnet-4
+      text: "I'll read the theme file first."
+      lang: ~
+      files: []
+    - idx: 2
+      role: tool
+      ts: "2025-11-30T11:43:20Z"
+      model: ~
+      text: "readFile src/theme.ts\nexport const light = {...}"
+      lang: ~
+      files: []
+    - idx: 3
+      role: agent
+      ts: "2025-11-30T11:43:20Z"
+      model: claude-sonnet-4
+      text: Dark mode added to settings.
+      lang: ~
+      files: []
+- key:
+    harness: kir
+    id: a0000000-0000-4000-8000-000000000005
+  synthetic_id: false
+  store: ide
+  source_path: ".config/Kiro/User/globalStorage/kiro.kiroagent/workspace-sessions/L2hvbWUvdXNlci9wcm9qL3NwZWM/a0000000-0000-4000-8000-000000000005.json"
+  project: /home/user/proj/spec
+  title: Write the spec
+  branch: ~
+  models:
+    - claude-sonnet-4
+  started: "1970-01-01T00:00:00Z"
+  updated: "1970-01-01T00:00:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: ~
+      model: ~
+      text: Draft a spec for CSV export
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: ~
+      model: claude-sonnet-4
+      text: Spec drafted in requirements.md.
+      lang: ~
+      files: []

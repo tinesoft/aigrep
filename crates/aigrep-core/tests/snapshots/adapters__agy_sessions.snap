@@ -1,0 +1,171 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: agy
+    id: 0a9e1c2d-0000-4000-8000-00000000000a
+  synthetic_id: false
+  store: cli
+  source_path: ".gemini/antigravity-cli/brain/0a9e1c2d-0000-4000-8000-00000000000a/.system_generated/logs/transcript_full.jsonl"
+  project: /home/user/proj/maps
+  title: Why does the tile cache miss on zoom?
+  branch: ~
+  models: []
+  started: "2025-11-30T10:53:20Z"
+  updated: "2025-11-30T10:56:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:53:20Z"
+      model: ~
+      text: Why does the tile cache miss on zoom?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T10:54:20Z"
+      model: ~
+      text: "The key ignores the zoom level. Include it:"
+      lang: ~
+      files: []
+    - idx: 2
+      role: code
+      ts: "2025-11-30T10:54:20Z"
+      model: ~
+      text: "let key = (x, y, zoom);"
+      lang: rust
+      files: []
+    - idx: 3
+      role: agent
+      ts: "2025-11-30T10:54:20Z"
+      model: ~
+      text: Then rerun the tests.
+      lang: ~
+      files: []
+    - idx: 4
+      role: shell
+      ts: "2025-11-30T10:54:20Z"
+      model: ~
+      text: cargo test tile_cache
+      lang: ~
+      files: []
+    - idx: 5
+      role: diff
+      ts: "2025-11-30T10:54:20Z"
+      model: ~
+      text: "/home/user/proj/maps/src/cache.rs\nlet key = (x, y, zoom);"
+      lang: ~
+      files:
+        - /home/user/proj/maps/src/cache.rs
+    - idx: 6
+      role: tool
+      ts: "2025-11-30T10:54:20Z"
+      model: ~
+      text: view_file /home/user/proj/maps/src/lib.rs
+      lang: ~
+      files: []
+    - idx: 7
+      role: tool
+      ts: "2025-11-30T10:55:20Z"
+      model: ~
+      text: test tile_cache ... ok
+      lang: ~
+      files: []
+    - idx: 8
+      role: agent
+      ts: "2025-11-30T10:56:20Z"
+      model: ~
+      text: "Fixed: zoom is part of the cache key."
+      lang: ~
+      files: []
+- key:
+    harness: agy
+    id: 0a9e1c2d-0000-4000-8000-00000000000b
+  synthetic_id: false
+  store: cli
+  source_path: ".gemini/antigravity-cli/conversations/0a9e1c2d-0000-4000-8000-00000000000b.db"
+  project: /home/user/proj/geo
+  title: Add a retry to the geocoder client
+  branch: ~
+  models: []
+  started: "2025-11-30T11:03:20.000000500Z"
+  updated: "2025-11-30T11:06:20.000000500Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:03:20.000000500Z"
+      model: ~
+      text: Add a retry to the geocoder client
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:04:20.000000500Z"
+      model: ~
+      text: "Wrapping the call in a backoff loop:"
+      lang: ~
+      files: []
+    - idx: 2
+      role: code
+      ts: "2025-11-30T11:04:20.000000500Z"
+      model: ~
+      text: "retry(3, || geocode(q))"
+      lang: rust
+      files: []
+    - idx: 3
+      role: tool
+      ts: "2025-11-30T11:05:20.000000500Z"
+      model: ~
+      text: run_command cargo test geocoder
+      lang: ~
+      files: []
+    - idx: 4
+      role: agent
+      ts: "2025-11-30T11:06:20.000000500Z"
+      model: ~
+      text: "Done: the geocoder retries three times."
+      lang: ~
+      files: []
+- key:
+    harness: agy
+    id: 0a9e1c2d-0000-4000-8000-00000000000d
+  synthetic_id: false
+  store: app
+  source_path: ".gemini/antigravity/brain/0a9e1c2d-0000-4000-8000-00000000000d/.system_generated/logs/transcript.jsonl"
+  project: ~
+  title: Summarise the routing ADR
+  branch: ~
+  models: []
+  started: "2025-11-30T11:13:20Z"
+  updated: "2025-11-30T11:14:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:13:20Z"
+      model: ~
+      text: Summarise the routing ADR
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:14:20Z"
+      model: ~
+      text: Routing uses contraction hierarchies.
+      lang: ~
+      files: []

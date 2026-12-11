@@ -41,6 +41,8 @@ fn headless_search_prints_redacted_secrets() {
         .env_remove("GROK_HOME")
         .env_remove("QWEN_HOME")
         .env_remove("QWEN_RUNTIME_DIR")
+        .env_remove("KIRO_HOME")
+        .env_remove("LOCALAPPDATA")
         .output()
         .expect("binary runs");
     assert!(out.status.success());

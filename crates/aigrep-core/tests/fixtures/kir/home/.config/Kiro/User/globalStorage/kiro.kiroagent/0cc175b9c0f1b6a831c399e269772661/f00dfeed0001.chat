@@ -1,0 +1,34 @@
+{
+  "executionId": "f00dfeed0001",
+  "actionId": "act-1",
+  "chat": [
+    {
+      "role": "human",
+      "content": "<identity>system prompt, not indexed</identity>"
+    },
+    {
+      "role": "human",
+      "content": "Add dark mode to the settings page"
+    },
+    {
+      "role": "bot",
+      "content": "I'll read the theme file first.\n<tool_use><name>readFile</name><path>src/theme.ts</path></tool_use>"
+    },
+    {
+      "role": "tool",
+      "content": "export const light = {...}"
+    },
+    {
+      "role": "bot",
+      "content": "Dark mode added to settings."
+    }
+  ],
+  "metadata": {
+    "modelId": "claude-sonnet-4",
+    "modelProvider": "qdev",
+    "workflow": "act",
+    "workflowId": "wf-1",
+    "startTime": 1764503000000,
+    "endTime": 1764503120000
+  }
+}
