@@ -3,6 +3,7 @@
 //! The binary uses the core only through [`Aigrep`], opened on an injected [`Env`].
 
 pub mod adapters;
+pub mod config;
 mod env;
 mod error;
 mod index;
