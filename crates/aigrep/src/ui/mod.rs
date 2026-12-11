@@ -10,6 +10,7 @@ pub mod canvas;
 pub mod chrome;
 pub mod hit;
 pub mod modals;
+pub mod reader;
 pub mod results;
 pub mod start;
 pub mod text;
@@ -40,6 +41,7 @@ pub fn draw(app: &mut App, frame: &mut Frame) {
             chrome::query(&mut c, app);
             results::draw(&mut c, app, content(cols, rows));
         }
+        Screen::Reader => reader::draw(&mut c, app, reader::area(cols, rows)),
     }
     chrome::hints(&mut c, app);
     chrome::status(&mut c, app);

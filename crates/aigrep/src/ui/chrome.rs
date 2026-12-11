@@ -34,6 +34,7 @@ pub fn header(c: &mut Canvas, app: &mut App) {
     let pos = match app.screen() {
         Screen::Start => "⌕ Search".to_string(),
         Screen::Results => "1/4  Results".to_string(),
+        Screen::Reader => "≣ Transcript".to_string(),
     };
     let theme = match app.theme_mode() {
         ThemeMode::Dark => "◖ dark",
@@ -195,6 +196,38 @@ pub fn resume_off(s: &SessionSummary) -> Option<String> {
     }
 }
 
+/// The resume command for the header, `{id}` shortened to 8 characters and `…` (the
+/// prototype's `fillCmd`), or `None` when resume is off.
+pub fn resume_command(s: &SessionSummary, app: &App) -> Option<String> {
+    if resume_off(s).is_some() {
+        return None;
+    }
+    let info = adapters::registry()
+        .iter()
+        .map(|a| a.info())
+        .find(|i| i.id == s.key.harness)?;
+    let store = info
+        .stores
+        .iter()
+        .find(|st| st.id == s.store)
+        .or(info.stores.first())?;
+    let ResumeSpec::Command { template, .. } = &store.resume else {
+        return None;
+    };
+    let id: String = s.key.id.chars().take(8).collect();
+    let project = s
+        .project
+        .as_deref()
+        .map(|p| app.display_path(p))
+        .unwrap_or_default();
+    Some(
+        template
+            .replace("{id}", &format!("{id}…"))
+            .replace("{project}", &project)
+            .replace("{source_path}", &app.display_path(&s.source_path)),
+    )
+}
+
 /// `(key, label, disabled reason)`; a reason of `Some("")` is disabled with no reason shown.
 type Hint = (&'static str, String, Option<String>);
 
@@ -228,6 +261,18 @@ fn hints_for(app: &App) -> Vec<Hint> {
             hint("enter", "run"),
             hint("ctrl-u", "clear"),
             hint("esc", "leave"),
+        ];
+    }
+    if let (Screen::Reader, Some(r)) = (app.screen(), app.reader()) {
+        return vec![
+            hint("n/N", "next/prev hit"),
+            hint("j/k", "scroll"),
+            hint("c", "copy code"),
+            hint("p", "copy prompt"),
+            hint("x", "export"),
+            hint("R", "reveal"),
+            ("r", "resume".to_string(), resume_off(&r.session)),
+            hint("esc", "back"),
         ];
     }
     let cur = app
@@ -319,7 +364,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
     c.fill(0, y, cols, 1, p.panel);
     let total = HarnessId::ALL.len();
     let stats: Vec<(&str, String, &str, char)> = match (app.screen(), app.outcome().results()) {
-        (Screen::Results, Some(r)) => {
+        (Screen::Results | Screen::Reader, Some(r)) => {
             let sessions = r.groups.iter().flat_map(|g| &g.sessions);
             let projects: HashSet<_> = sessions
                 .clone()
@@ -338,7 +383,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
                 ),
             ]
         }
-        (Screen::Results, None) => vec![
+        (Screen::Results | Screen::Reader, None) => vec![
             ("⌕", "0".into(), "hits", '1'),
             ("≣", "0".into(), "sessions", '4'),
             ("◫", "0".into(), "projects", '3'),
