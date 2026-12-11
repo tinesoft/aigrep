@@ -1,0 +1,12 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- ParseErrors:
+    count: 1
+    first: "notes/.aider.chat.history.md: line 1: text before the first session header"
+- UnknownSchema:
+    version: no session header
+- ParseErrors:
+    count: 1
+    first: "shop/.aider.chat.history.md: line 57: invalid session time 2026-13-40 25:00:00"

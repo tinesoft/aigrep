@@ -1,0 +1,285 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: aid
+    id: "########-20261020T080509"
+  synthetic_id: true
+  store: project
+  source_path: code/clients/acme/notes/.aider.chat.history.md
+  project: "[source_path's folder]"
+  title: ~
+  branch: ~
+  models:
+    - deepseek/deepseek-chat
+  started: "[local time]"
+  updated: "[local time]"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: tool
+      ts: ~
+      model: ~
+      text: "/home/dev/.local/bin/aider --model deepseek/deepseek-chat\nAider v0.86.2\nMain model: deepseek/deepseek-chat with diff edit format, infinite output\nWeak model: gpt-4o-mini\nGit repo: .git with 42 files\nRepo-map: using 4096 tokens, auto refresh"
+      lang: ~
+      files: []
+    - idx: 1
+      role: user
+      ts: ~
+      model: ~
+      text: summarise the meeting notes in notes.md
+      lang: ~
+      files: []
+    - idx: 2
+      role: agent
+      ts: ~
+      model: deepseek/deepseek-chat
+      text: "Three decisions: ship Friday, freeze the API, hire a tester."
+      lang: ~
+      files: []
+- key:
+    harness: aid
+    id: "########-20261102T091500-2"
+  synthetic_id: true
+  store: project
+  source_path: code/shop/.aider.chat.history.md
+  project: "[source_path's folder]"
+  title: ~
+  branch: ~
+  models:
+    - claude-sonnet-4-5
+  started: "[local time]"
+  updated: "[local time]"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: tool
+      ts: ~
+      model: ~
+      text: "/home/dev/.local/bin/aider --model claude-sonnet-4-5\nAider v0.86.2\nMain model: claude-sonnet-4-5 with diff edit format, infinite output\nWeak model: gpt-4o-mini\nGit repo: .git with 42 files\nRepo-map: using 4096 tokens, auto refresh\nAdded src/app.py to the chat."
+      lang: ~
+      files: []
+    - idx: 1
+      role: user
+      ts: ~
+      model: ~
+      text: "The checkout total is off by a cent when a coupon applies.\nCan you fix the rounding?"
+      lang: ~
+      files: []
+    - idx: 2
+      role: agent
+      ts: ~
+      model: claude-sonnet-4-5
+      text: "I'll round once, after the coupon is applied. Here is the change:\n\nsrc/app.py"
+      lang: ~
+      files: []
+    - idx: 3
+      role: diff
+      ts: ~
+      model: claude-sonnet-4-5
+      text: "<<<<<<< SEARCH\n    total = round(price, 2) - coupon\n=======\n    total = round(price - coupon, 2)\n>>>>>>> REPLACE"
+      lang: python
+      files: []
+    - idx: 4
+      role: agent
+      ts: ~
+      model: claude-sonnet-4-5
+      text: "A quick check of the helper:"
+      lang: ~
+      files: []
+    - idx: 5
+      role: code
+      ts: ~
+      model: claude-sonnet-4-5
+      text: "def cents(x):\n    return int(round(x * 100))"
+      lang: python
+      files: []
+    - idx: 6
+      role: tool
+      ts: ~
+      model: ~
+      text: "Tokens: 2.1k sent, 180 received. Cost: $0.01 message, $0.01 session.\nApplied edit to src/app.py\nCommit abc1234 fix: round the checkout total after the coupon"
+      lang: ~
+      files:
+        - "[project]/…"
+    - idx: 7
+      role: shell
+      ts: ~
+      model: ~
+      text: cargo test
+      lang: ~
+      files: []
+    - idx: 8
+      role: tool
+      ts: ~
+      model: ~
+      text: "Add 12 lines of output to the chat? (Y)es/(N)o [Yes]: y\nAdded 12 lines of output to the chat."
+      lang: ~
+      files: []
+    - idx: 9
+      role: agent
+      ts: ~
+      model: claude-sonnet-4-5
+      text: "The tests pass now. Run the linter too:"
+      lang: ~
+      files: []
+    - idx: 10
+      role: code
+      ts: ~
+      model: claude-sonnet-4-5
+      text: make lint
+      lang: bash
+      files: []
+    - idx: 11
+      role: tool
+      ts: ~
+      model: ~
+      text: "Run shell command? (Y)es/(N)o [Yes]: y"
+      lang: ~
+      files: []
+    - idx: 12
+      role: shell
+      ts: ~
+      model: ~
+      text: make lint
+      lang: ~
+      files: []
+    - idx: 13
+      role: shell
+      ts: ~
+      model: ~
+      text: git status
+      lang: ~
+      files: []
+- key:
+    harness: aid
+    id: "########-20261105T143012"
+  synthetic_id: true
+  store: project
+  source_path: code/shop/.aider.chat.history.md
+  project: "[source_path's folder]"
+  title: ~
+  branch: ~
+  models:
+    - o3
+    - gpt-4.1
+  started: "[local time]"
+  updated: "[local time]"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: tool
+      ts: ~
+      model: ~
+      text: "/home/dev/.local/bin/aider --model gpt-4.1\nAider v0.86.2\nMain model: gpt-4.1 with diff edit format, infinite output\nWeak model: gpt-4o-mini\nGit repo: .git with 42 files\nRepo-map: using 4096 tokens, auto refresh"
+      lang: ~
+      files: []
+    - idx: 1
+      role: user
+      ts: ~
+      model: ~
+      text: /chat-mode ask
+      lang: ~
+      files: []
+    - idx: 2
+      role: tool
+      ts: ~
+      model: ~
+      text: "Aider v0.86.2\nMain model: o3 with ask edit format\nWeak model: gpt-4o-mini"
+      lang: ~
+      files: []
+    - idx: 3
+      role: user
+      ts: ~
+      model: ~
+      text: why is the checkout page slow?
+      lang: ~
+      files: []
+    - idx: 4
+      role: agent
+      ts: ~
+      model: o3
+      text: "The page loads every product one query at a time. A comment in the loop says why:"
+      lang: ~
+      files: []
+    - idx: 5
+      role: code
+      ts: ~
+      model: o3
+      text: "# Not a header: fetch each product\nfor id in ids:\n    load(id)"
+      lang: python
+      files: []
+    - idx: 6
+      role: user
+      ts: ~
+      model: ~
+      text: "Not a user line either? Aider's own reader treats it as one, so do we."
+      lang: ~
+      files: []
+    - idx: 7
+      role: agent
+      ts: ~
+      model: o3
+      text: "Batch the queries instead:"
+      lang: ~
+      files: []
+    - idx: 8
+      role: diff
+      ts: ~
+      model: o3
+      text: "-for id in ids:\n-    load(id)\n+load_many(ids)"
+      lang: diff
+      files: []
+- key:
+    harness: aid
+    id: "########-20261107T180000"
+  synthetic_id: true
+  store: project
+  source_path: code/shop/.aider.chat.history.md
+  project: "[source_path's folder]"
+  title: ~
+  branch: ~
+  models:
+    - claude-sonnet-4-5
+  started: "[local time]"
+  updated: "[local time]"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: tool
+      ts: ~
+      model: ~
+      text: "/home/dev/.local/bin/aider --model claude-sonnet-4-5\nAider v0.86.2\nMain model: claude-sonnet-4-5 with diff edit format, infinite output\nWeak model: gpt-4o-mini\nGit repo: .git with 42 files\nRepo-map: using 4096 tokens, auto refresh"
+      lang: ~
+      files: []
+    - idx: 1
+      role: user
+      ts: ~
+      model: ~
+      text: add a test for the coupon rounding
+      lang: ~
+      files: []
+    - idx: 2
+      role: agent
+      ts: ~
+      model: claude-sonnet-4-5
+      text: "Added `test_coupon_rounding` to tests/test_app.py."
+      lang: ~
+      files: []
