@@ -1,0 +1,9 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- ParseErrors:
+    count: 1
+    first: "c0000000-0000-4000-8000-000000000001.jsonl:6: key must be a string at line 1 column 2"
+- UnknownSchema:
+    version: legacy .txt agent transcript

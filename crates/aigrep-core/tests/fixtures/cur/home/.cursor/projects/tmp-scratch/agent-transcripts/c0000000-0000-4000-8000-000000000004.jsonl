@@ -1,0 +1,2 @@
+{"role":"user","message":{"content":"<timestamp>Monday, Dec 1, 2025, 10:00 AM (UTC)</timestamp>\nA bare prompt with no query wrapper"}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Sure."}]}}

@@ -1,0 +1,303 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: cur
+    id: c0000000-0000-4000-8000-000000000003
+  synthetic_id: false
+  store: ide
+  source_path: ".cursor/projects/home-dev-code-api/agent-transcripts/c0000000-0000-4000-8000-000000000003.jsonl"
+  project: /home/dev/code/api
+  title: Orders pagination
+  branch: ~
+  models: []
+  started: "2025-12-01T03:33:20Z"
+  updated: "2025-12-01T15:45:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-12-01T15:45:00Z"
+      model: ~
+      text: Paginate the orders endpoint
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-12-01T15:45:00Z"
+      model: ~
+      text: Added cursor pagination.
+      lang: ~
+      files: []
+- key:
+    harness: cur
+    id: c1100000-0000-4000-8000-000000000001
+  synthetic_id: false
+  store: ide
+  source_path: ".cursor/projects/home-dev-code-cli-tool/agent-transcripts/c1100000-0000-4000-8000-000000000001.jsonl"
+  project: ~
+  title: ~
+  branch: ~
+  models: []
+  started: "2025-11-30T10:54:00Z"
+  updated: "2025-11-30T10:54:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:54:00Z"
+      model: ~
+      text: TRANSCRIPT copy of the verbose flag request
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T10:54:00Z"
+      model: ~
+      text: Adding it.
+      lang: ~
+      files: []
+- key:
+    harness: cur
+    id: c0000000-0000-4000-8000-000000000001
+  synthetic_id: false
+  store: ide
+  source_path: ".cursor/projects/home-dev-code-mobile-app/agent-transcripts/c0000000-0000-4000-8000-000000000001.jsonl"
+  project: /home/dev/code/mobile-app
+  title: Offline queue drops
+  branch: ~
+  models:
+    - claude-4.5-sonnet-thinking
+  started: "2025-11-30T10:53:20Z"
+  updated: "2025-11-30T11:02:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:54:00Z"
+      model: ~
+      text: Why does the offline queue drop writes?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T10:54:00Z"
+      model: claude-4.5-sonnet-thinking
+      text: Let me read the queue.
+      lang: ~
+      files: []
+    - idx: 2
+      role: tool
+      ts: "2025-11-30T10:54:00Z"
+      model: claude-4.5-sonnet-thinking
+      text: read_file src/queue.ts
+      lang: ~
+      files: []
+    - idx: 3
+      role: agent
+      ts: "2025-11-30T10:54:00Z"
+      model: claude-4.5-sonnet-thinking
+      text: "It never persists before flush:"
+      lang: ~
+      files: []
+    - idx: 4
+      role: code
+      ts: "2025-11-30T10:54:00Z"
+      model: claude-4.5-sonnet-thinking
+      text: await store.persist(queue);
+      lang: ts
+      files: []
+    - idx: 5
+      role: diff
+      ts: "2025-11-30T10:54:00Z"
+      model: claude-4.5-sonnet-thinking
+      text: "src/queue.ts\nawait store.persist(queue);"
+      lang: ~
+      files:
+        - src/queue.ts
+    - idx: 6
+      role: shell
+      ts: "2025-11-30T10:54:00Z"
+      model: claude-4.5-sonnet-thinking
+      text: npm test -- queue
+      lang: ~
+      files: []
+    - idx: 7
+      role: user
+      ts: "2025-11-30T11:01:00Z"
+      model: ~
+      text: Thanks
+      lang: ~
+      files: []
+    - idx: 8
+      role: agent
+      ts: "2025-11-30T11:01:00Z"
+      model: claude-4.5-sonnet-thinking
+      text: Glad it works.
+      lang: ~
+      files: []
+- key:
+    harness: cur
+    id: c0000000-0000-4000-8000-000000000002
+  synthetic_id: false
+  store: ide
+  source_path: ".cursor/projects/home-dev-code-mobile-app/agent-transcripts/c0000000-0000-4000-8000-000000000002/c0000000-0000-4000-8000-000000000002.jsonl"
+  project: /home/dev/code/mobile-app
+  title: ~
+  branch: ~
+  models: []
+  started: "2025-11-30T10:54:00Z"
+  updated: "2025-11-30T10:54:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:54:00Z"
+      model: ~
+      text: Plan the sync retry backoff
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T10:54:00Z"
+      model: ~
+      text: Spawning an explorer.
+      lang: ~
+      files: []
+- key:
+    harness: cur
+    id: 50000000-0000-4000-8000-000000000001
+  synthetic_id: false
+  store: ide
+  source_path: ".cursor/projects/home-dev-code-mobile-app/agent-transcripts/c0000000-0000-4000-8000-000000000002/subagents/50000000-0000-4000-8000-000000000001.jsonl"
+  project: /home/dev/code/mobile-app
+  title: ~
+  branch: ~
+  models: []
+  started: "2025-11-30T10:54:00Z"
+  updated: "2025-11-30T10:54:00Z"
+  kind: Subagent
+  parent:
+    harness: cur
+    id: c0000000-0000-4000-8000-000000000002
+  forked_from: ~
+  imported_from: ~
+  resume_off: subagent · resume the parent session
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:54:00Z"
+      model: ~
+      text: Find every retry call site
+      lang: ~
+      files: []
+    - idx: 1
+      role: tool
+      ts: "2025-11-30T10:54:00Z"
+      model: ~
+      text: grep_search retry(
+      lang: ~
+      files: []
+- key:
+    harness: cur
+    id: c0000000-0000-4000-8000-000000000004
+  synthetic_id: false
+  store: ide
+  source_path: ".cursor/projects/tmp-scratch/agent-transcripts/c0000000-0000-4000-8000-000000000004.jsonl"
+  project: ~
+  title: ~
+  branch: ~
+  models: []
+  started: "2025-12-01T10:00:00Z"
+  updated: "2025-12-01T10:00:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-12-01T10:00:00Z"
+      model: ~
+      text: A bare prompt with no query wrapper
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-12-01T10:00:00Z"
+      model: ~
+      text: Sure.
+      lang: ~
+      files: []
+- key:
+    harness: cur
+    id: c1100000-0000-4000-8000-000000000001
+  synthetic_id: false
+  store: cli
+  source_path: ".cursor/chats/0f0e0d0c/c1100000-0000-4000-8000-000000000001/store.db"
+  project: /home/dev/code/cli-tool
+  title: Verbose flag
+  branch: ~
+  models:
+    - gpt-5.5
+  started: "2025-12-01T20:13:20Z"
+  updated: "2025-12-01T20:16:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: ~
+      model: ~
+      text: Add a --verbose flag
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: ~
+      model: gpt-5.5
+      text: Flags live in cli.rs.
+      lang: ~
+      files: []
+    - idx: 2
+      role: agent
+      ts: ~
+      model: gpt-5.5
+      text: Adding it.
+      lang: ~
+      files: []
+    - idx: 3
+      role: shell
+      ts: ~
+      model: gpt-5.5
+      text: "cargo build\nFinished dev profile"
+      lang: ~
+      files: []
+    - idx: 4
+      role: agent
+      ts: ~
+      model: gpt-5.5
+      text: "Done: `--verbose` prints each step."
+      lang: ~
+      files: []

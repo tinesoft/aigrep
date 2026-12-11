@@ -1,0 +1,2 @@
+{"role":"user","message":{"content":[{"type":"text","text":"<timestamp>Sunday, Nov 30, 2025, 2:54 AM (UTC-8)</timestamp>\n<open_and_recently_viewed_files>\nsrc/queue.ts\n</open_and_recently_viewed_files>\n<user_query>\nPlan the sync retry backoff\n</user_query>"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Spawning an explorer."}]}}
