@@ -7,17 +7,21 @@ mod env;
 mod error;
 mod index;
 pub mod model;
+mod parse;
 mod query;
 
 use std::path::Path;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 
 pub use env::Env;
 pub use error::{Error, Result};
 pub use index::{IndexProgress, RescanSummary};
 pub use model::*;
-pub use query::{HitResult, Query, ResultGroup, SearchResults, SessionResult, SessionSummary};
+pub use parse::{tokenize, MatchMode, Token, TokenKind};
+pub use query::{
+    Grouping, HitResult, Query, ResultGroup, SearchResults, SessionResult, SessionSummary, Sort,
+};
 
 /// The core facade: an index opened on an `Env`.
 pub struct Aigrep {
@@ -58,8 +62,20 @@ impl Aigrep {
         self.rescan(on_progress)
     }
 
+    /// Runs a query. Invalid tokens are ignored; only an invalid regex is an error.
     pub fn search(&self, query: &Query) -> Result<SearchResults> {
-        query::search(&self.index.conn, query, Utc::now())
+        self.search_at(query, Utc::now())
+    }
+
+    /// [`Aigrep::search`] as if it were `now`: recency and `after:7d`-style facets use it.
+    pub fn search_at(&self, query: &Query, now: DateTime<Utc>) -> Result<SearchResults> {
+        query::search(&self.index.conn, query, now)
+    }
+
+    /// Visible sessions with a message that touched `path`, newest first. A relative path
+    /// matches any recorded path ending with its components.
+    pub fn sessions_touching(&self, path: &Path) -> Result<Vec<SessionSummary>> {
+        query::sessions_touching(&self.index.conn, path)
     }
 
     /// The index database file.

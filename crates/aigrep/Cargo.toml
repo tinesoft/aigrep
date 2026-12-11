@@ -24,6 +24,7 @@ path = 'src/bin/aig.rs'
 aigrep-core = { path = '../aigrep-core', version = '0.1.0' }
 chrono = { version = "0.4.46", default-features = false, features = ["std", "clock"] }
 clap = { version = '4', features = ['derive'] }
+serde_json = "1.0.157"
 
 [dev-dependencies]
 tempfile = "3.27.0"

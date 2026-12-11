@@ -5,6 +5,8 @@ use std::fmt;
 pub enum Error {
     Io(std::io::Error),
     Index(rusqlite::Error),
+    /// The free text of a regex-mode query is not a valid pattern.
+    InvalidRegex(String),
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -14,6 +16,7 @@ impl fmt::Display for Error {
         match self {
             Error::Io(e) => write!(f, "{e}"),
             Error::Index(e) => write!(f, "index: {e}"),
+            Error::InvalidRegex(e) => write!(f, "invalid regex: {e}"),
         }
     }
 }
