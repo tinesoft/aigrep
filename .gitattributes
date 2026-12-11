@@ -1,0 +1,2 @@
+# Fixture stores are byte-exact copies of harness files: no line-ending conversion.
+crates/aigrep-core/tests/fixtures/** -text
