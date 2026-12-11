@@ -1,0 +1,288 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: opc
+    id: ses_A
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/opencode/opencode.db"
+  project: /home/user/proj/shop
+  title: Slow checkout
+  branch: ~
+  models:
+    - claude-sonnet-5
+  started: "2025-11-30T10:53:20Z"
+  updated: "2025-11-30T11:02:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:54:20Z"
+      model: ~
+      text: Why is checkout slow?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T10:55:20Z"
+      model: claude-sonnet-5
+      text: Profiling the checkout query.
+      lang: ~
+      files: []
+    - idx: 2
+      role: shell
+      ts: "2025-11-30T10:55:20Z"
+      model: claude-sonnet-5
+      text: "cargo bench checkout\ncheckout  41 ms"
+      lang: ~
+      files: []
+    - idx: 3
+      role: tool
+      ts: "2025-11-30T10:55:20Z"
+      model: claude-sonnet-5
+      text: read /home/user/proj/shop/src/cart.rs
+      lang: ~
+      files:
+        - /home/user/proj/shop/src/cart.rs
+    - idx: 4
+      role: diff
+      ts: "2025-11-30T10:55:20Z"
+      model: claude-sonnet-5
+      text: "/home/user/proj/shop/src/cart.rs\n@@ -1 +1 @@\n-for item in items { query(item) }\n+query_all(items)"
+      lang: ~
+      files:
+        - /home/user/proj/shop/src/cart.rs
+    - idx: 5
+      role: agent
+      ts: "2025-11-30T10:55:20Z"
+      model: claude-sonnet-5
+      text: "Batch the queries:"
+      lang: ~
+      files: []
+    - idx: 6
+      role: code
+      ts: "2025-11-30T10:55:20Z"
+      model: claude-sonnet-5
+      text: query_all(items)
+      lang: rust
+      files: []
+    - idx: 7
+      role: shell
+      ts: "2025-11-30T10:59:20Z"
+      model: ~
+      text: "git diff --stat\n1 file changed"
+      lang: ~
+      files: []
+- key:
+    harness: opc
+    id: ses_B
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/opencode/opencode.db"
+  project: /home/user/proj/shop
+  title: Cart rounding
+  branch: ~
+  models:
+    - gpt-5.5
+  started: "2025-11-30T11:13:20Z"
+  updated: "2025-11-30T11:16:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:13:20Z"
+      model: ~
+      text: Round the cart total once
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:16:20Z"
+      model: gpt-5.5
+      text: "Done: the total rounds once."
+      lang: ~
+      files: []
+- key:
+    harness: opc
+    id: ses_C
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/opencode/opencode.db"
+  project: /home/user/proj/shop
+  title: Explore cart
+  branch: ~
+  models:
+    - claude-sonnet-5
+  started: "2025-11-30T11:14:20Z"
+  updated: "2025-11-30T11:15:20Z"
+  kind: Subagent
+  parent:
+    harness: opc
+    id: ses_B
+  forked_from: ~
+  imported_from: ~
+  resume_off: subagent · resume the parent session
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:14:20Z"
+      model: ~
+      text: Find where the cart total is computed
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:15:20Z"
+      model: claude-sonnet-5
+      text: In src/cart.rs.
+      lang: ~
+      files: []
+- key:
+    harness: opc
+    id: ses_D
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/opencode/opencode.db"
+  project: /home/user/proj/gone
+  title: Orphaned
+  branch: ~
+  models:
+    - claude-sonnet-5
+  started: "2025-11-30T11:23:20Z"
+  updated: "2025-11-30T11:24:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:23:20Z"
+      model: ~
+      text: Scaffold the gone service
+      lang: ~
+      files: []
+- key:
+    harness: opc
+    id: ses_E
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/opencode/opencode.db"
+  project: /home/user/proj/shop
+  title: Legacy tests
+  branch: ~
+  models:
+    - claude-opus-5
+  started: "2025-11-30T11:33:20Z"
+  updated: "2025-11-30T11:37:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:33:20Z"
+      model: ~
+      text: Make the flaky payment test pass
+      lang: ~
+      files: []
+    - idx: 1
+      role: shell
+      ts: "2025-11-30T11:34:20Z"
+      model: claude-opus-5
+      text: "npm test payment\n3 passing"
+      lang: ~
+      files: []
+    - idx: 2
+      role: diff
+      ts: "2025-11-30T11:34:20Z"
+      model: claude-opus-5
+      text: "/home/user/proj/shop/test/payment.test.ts\n@@ -3 +3 @@\n-await sleep(10)\n+await clock.tick(10)"
+      lang: ~
+      files:
+        - /home/user/proj/shop/test/payment.test.ts
+    - idx: 3
+      role: agent
+      ts: "2025-11-30T11:34:20Z"
+      model: claude-opus-5
+      text: The payment test no longer sleeps.
+      lang: ~
+      files: []
+- key:
+    harness: opc
+    id: ses_A
+  synthetic_id: false
+  store: legacy
+  source_path: ".local/share/opencode/storage/session/prj_shop/ses_A.json"
+  project: /home/user/proj/shop
+  title: Slow checkout
+  branch: ~
+  models: []
+  started: "2025-11-30T10:53:20Z"
+  updated: "2025-11-30T10:55:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:54:20Z"
+      model: ~
+      text: STALE json copy of the checkout question
+      lang: ~
+      files: []
+- key:
+    harness: opc
+    id: ses_F
+  synthetic_id: false
+  store: legacy
+  source_path: ".local/share/opencode/storage/session/prj_shop/ses_F.json"
+  project: /home/user/proj/shop
+  title: Old JSON era
+  branch: ~
+  models:
+    - claude-sonnet-4
+  started: "2025-11-30T00:53:20Z"
+  updated: "2025-11-30T01:03:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T00:53:20Z"
+      model: ~
+      text: Explain the webhook retry policy
+      lang: ~
+      files: []
+    - idx: 1
+      role: tool
+      ts: "2025-11-30T00:58:20Z"
+      model: claude-sonnet-4
+      text: "grep retry\nsrc/webhook.ts:4"
+      lang: ~
+      files: []
+    - idx: 2
+      role: agent
+      ts: "2025-11-30T00:58:20Z"
+      model: claude-sonnet-4
+      text: Webhooks retry with exponential backoff.
+      lang: ~
+      files: []

@@ -10,6 +10,9 @@ use crate::Env;
 mod claude_code;
 mod codex;
 mod common;
+mod formats;
+mod opencode;
+pub(crate) mod snapshot;
 
 /// A rescan unit: one file of a harness store.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,7 +87,26 @@ pub trait Adapter: Sync {
     fn read(&self, file: &StoreFile, env: &Env, out: &mut dyn Sink);
 }
 
-static REGISTRY: &[&dyn Adapter] = &[&claude_code::ClaudeCode, &codex::Codex];
+static REGISTRY: &[&dyn Adapter] = &[&claude_code::ClaudeCode, &codex::Codex, &opencode::OpenCode];
+
+/// Reads one store file the way the index does: a SQLite store is read from a snapshot copy
+/// made under the index dir and deleted afterwards, never from the live database.
+pub fn read_store(adapter: &dyn Adapter, file: &StoreFile, env: &Env, out: &mut dyn Sink) {
+    if !file.sqlite {
+        return adapter.read(file, env, out);
+    }
+    match snapshot::Snapshot::take(&file.path, &env.index_dir().join("snapshots")) {
+        Ok(snap) => {
+            let mut copy = file.clone();
+            copy.snapshot = Some(snap.db().to_path_buf());
+            adapter.read(&copy, env, out);
+        }
+        Err(e) => out.warning(AdapterWarning::StoreUnreadable {
+            path: file.path.clone(),
+            why: format!("snapshot copy failed: {e}"),
+        }),
+    }
+}
 
 /// Every adapter, in the adapter table's order.
 pub fn registry() -> &'static [&'static dyn Adapter] {

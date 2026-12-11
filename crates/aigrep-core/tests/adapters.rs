@@ -2,20 +2,27 @@
 
 mod common;
 
-use aigrep_core::adapters::{registry, Adapter, Collect};
-use aigrep_core::{Env, HarnessId, Role};
-use common::fixture_home;
+use aigrep_core::adapters::{read_store, registry, Adapter, AdapterWarning, Collect};
+use aigrep_core::{HarnessId, Role};
+use common::Fixture;
 
+/// Everything one adapter reads from a copy of its fixture home, the way the index reads it.
 fn read_all(code: HarnessId) -> Collect {
-    let home = fixture_home(code.code());
-    let env = Env::new(home.clone(), home.join(".local/share"), []);
+    let fx = Fixture::new(code.code());
+    let env = fx.env();
+    let home = fx.home.path();
     let adapter: &dyn Adapter = *registry().iter().find(|a| a.info().id == code).unwrap();
     let mut sink = Collect::default();
     for file in adapter.discover(&env) {
-        adapter.read(&file, &env, &mut sink);
+        read_store(adapter, &file, &env, &mut sink);
     }
     for s in &mut sink.sessions {
-        s.source_path = s.source_path.strip_prefix(&home).unwrap().to_path_buf();
+        s.source_path = s.source_path.strip_prefix(home).unwrap().to_path_buf();
+    }
+    for w in &mut sink.warnings {
+        if let AdapterWarning::StoreUnreadable { path, .. } = w {
+            *path = path.strip_prefix(home).unwrap().to_path_buf();
+        }
     }
     sink
 }
@@ -141,4 +148,72 @@ fn codex_drops_injected_context_and_gives_each_message_one_role() {
     assert_eq!(a.title.as_deref(), Some("invoice cent drift"));
     assert_eq!(a.branch.as_deref(), Some("main"));
     assert_eq!(a.models, ["gpt-5.5-codex"]);
+}
+
+#[test]
+fn opencode_sessions() {
+    let read = read_all(HarnessId::Opc);
+    insta::assert_yaml_snapshot!("opc_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("opc_warnings", read.warnings);
+}
+
+#[test]
+fn opencode_reads_both_database_generations_and_the_legacy_json() {
+    let read = read_all(HarnessId::Opc);
+    let ids: Vec<(&str, &str, &str)> = read
+        .sessions
+        .iter()
+        .map(|s| {
+            let text = s.messages.first().map_or("", |m| m.text.as_str());
+            (s.key.id.as_str(), s.store, text)
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("ses_A", "db", "Why is checkout slow?"),
+            ("ses_B", "db", "Round the cart total once"),
+            ("ses_C", "db", "Find where the cart total is computed"),
+            ("ses_D", "db", "Scaffold the gone service"),
+            ("ses_E", "db", "Make the flaky payment test pass"),
+            (
+                "ses_A",
+                "legacy",
+                "STALE json copy of the checkout question"
+            ),
+            ("ses_F", "legacy", "Explain the webhook retry policy"),
+        ]
+    );
+}
+
+#[test]
+fn opencode_splits_assistant_parts_into_one_role_each() {
+    let read = read_all(HarnessId::Opc);
+    let a = read.sessions.iter().find(|s| s.key.id == "ses_A").unwrap();
+    let roles: Vec<(Role, &str)> = a
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Why is checkout slow?"),
+            (Role::Agent, "Profiling the checkout query."),
+            (Role::Shell, "cargo bench checkout"),
+            (Role::Tool, "read /home/user/proj/shop/src/cart.rs"),
+            (Role::Diff, "/home/user/proj/shop/src/cart.rs"),
+            (Role::Agent, "Batch the queries:"),
+            (Role::Code, "query_all(items)"),
+            (Role::Shell, "git diff --stat"),
+        ]
+    );
+    let c = read.sessions.iter().find(|s| s.key.id == "ses_C").unwrap();
+    assert_eq!(c.kind, aigrep_core::SessionKind::Subagent);
+    assert_eq!(c.parent.as_ref().unwrap().id, "ses_B");
+    let b = read.sessions.iter().find(|s| s.key.id == "ses_B").unwrap();
+    assert_eq!(
+        b.project.as_deref(),
+        Some(std::path::Path::new("/home/user/proj/shop"))
+    );
 }
