@@ -1,0 +1,6 @@
+{
+  "agentType": "Explore",
+  "description": "Find rate limit header handling",
+  "worktreePath": "/tmp/demo/.claude/worktrees/agent-a1b2c3",
+  "model": "claude-haiku-5"
+}

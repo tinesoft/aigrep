@@ -1,0 +1,1 @@
+{"parentUuid": null, "isSidechain": false, "userType": "external", "cwd": "/tmp/gone", "sessionId": "33333333-3333-4333-8333-333333333333", "version": "2.1.341", "gitBranch": "feature/login", "entrypoint": "cli", "timestamp": "2026-10-21T09:00:00.000Z", "uuid": "u-1", "type": "user", "message": {"role": "user", "content": "rate limit superseded copy"}}
