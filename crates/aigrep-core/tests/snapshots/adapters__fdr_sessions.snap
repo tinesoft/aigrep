@@ -1,0 +1,167 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: fdr
+    id: f0000000-0000-4000-8000-00000000000a
+  synthetic_id: false
+  store: sessions
+  source_path: ".factory/sessions/-home-user-proj-api/f0000000-0000-4000-8000-00000000000a.jsonl"
+  project: /home/user/proj/api
+  title: webhook signature check
+  branch: ~
+  models:
+    - claude-opus-4-5
+  started: "2026-12-03T09:00:00Z"
+  updated: "2026-12-03T09:01:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-03T09:00:01Z"
+      model: ~
+      text: Why does the webhook signature check fail?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-03T09:00:05Z"
+      model: claude-opus-4-5
+      text: Checking the verifier.
+      lang: ~
+      files: []
+    - idx: 2
+      role: tool
+      ts: "2026-12-03T09:00:05Z"
+      model: claude-opus-4-5
+      text: "Read /home/user/proj/api/src/verify.rs\nfn verify(body: &str) {}"
+      lang: ~
+      files: []
+    - idx: 3
+      role: shell
+      ts: "2026-12-03T09:00:05Z"
+      model: claude-opus-4-5
+      text: "cargo test verify\ntest verify ... FAILED"
+      lang: ~
+      files: []
+    - idx: 4
+      role: agent
+      ts: "2026-12-03T09:00:20Z"
+      model: claude-opus-4-5
+      text: "The body is re-serialized before hashing. Hash the raw bytes:"
+      lang: ~
+      files: []
+    - idx: 5
+      role: code
+      ts: "2026-12-03T09:00:20Z"
+      model: claude-opus-4-5
+      text: let sig = hmac(raw_body);
+      lang: rust
+      files: []
+    - idx: 6
+      role: agent
+      ts: "2026-12-03T09:00:20Z"
+      model: claude-opus-4-5
+      text: That keeps the signature stable.
+      lang: ~
+      files: []
+    - idx: 7
+      role: diff
+      ts: "2026-12-03T09:00:20Z"
+      model: claude-opus-4-5
+      text: "/home/user/proj/api/src/verify.rs\n-hmac(body)\n+hmac(raw_body)"
+      lang: ~
+      files:
+        - /home/user/proj/api/src/verify.rs
+    - idx: 8
+      role: diff
+      ts: "2026-12-03T09:00:20Z"
+      model: claude-opus-4-5
+      text: "*** Begin Patch\n*** Add File: src/raw.rs\n+pub fn raw() {}\n*** End Patch"
+      lang: ~
+      files:
+        - /home/user/proj/api/src/raw.rs
+    - idx: 9
+      role: user
+      ts: "2026-12-03T09:01:00Z"
+      model: ~
+      text: "thanks, run clippy too"
+      lang: ~
+      files: []
+- key:
+    harness: fdr
+    id: f0000000-0000-4000-8000-00000000000b
+  synthetic_id: false
+  store: sessions
+  source_path: ".factory/sessions/-home-user-proj-gone/f0000000-0000-4000-8000-00000000000b.jsonl"
+  project: /home/user/proj/gone
+  title: scaffold gone
+  branch: ~
+  models: []
+  started: "2026-12-04T10:00:00Z"
+  updated: "2026-12-04T10:00:03Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-04T10:00:00Z"
+      model: ~
+      text: Scaffold the gone worker
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-04T10:00:03Z"
+      model: ~
+      text: Created the worker.
+      lang: ~
+      files: []
+    - idx: 2
+      role: diff
+      ts: "2026-12-04T10:00:03Z"
+      model: ~
+      text: "/home/user/proj/gone/worker.rs\n+fn main() {}"
+      lang: ~
+      files:
+        - /home/user/proj/gone/worker.rs
+- key:
+    harness: fdr
+    id: f0000000-0000-4000-8000-00000000000c
+  synthetic_id: false
+  store: sessions
+  source_path: ".factory/sessions/f0000000-0000-4000-8000-00000000000c.jsonl"
+  project: ~
+  title: ~
+  branch: ~
+  models: []
+  started: "2025-10-01T08:00:00Z"
+  updated: "2025-10-01T08:00:04Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-10-01T08:00:00Z"
+      model: ~
+      text: Explain the flat legacy layout
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-10-01T08:00:04Z"
+      model: ~
+      text: Old sessions sat directly in sessions/.
+      lang: ~
+      files: []

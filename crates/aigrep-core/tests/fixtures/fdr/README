@@ -1,0 +1,5 @@
+Hand-written fake home shaped like Factory Droid 1.31 (see .scratch/aigrep/research/harness-store-factory-droid.md;
+no official schema, no real store was available). sessions/<dashed-cwd>/: 00a (every role, hidden line, bad line,
+torn last line, .settings.json sidecar with the model), 00b (no cwd in the header: project decoded from the folder
+name; the folder does not exist, an orphan) and 00d (no header and no messages: unknown schema). 00c is a flat
+pre-0.26.7 file with no header.

@@ -10,6 +10,7 @@ use crate::Env;
 mod claude_code;
 mod codex;
 mod common;
+mod factory_droid;
 mod formats;
 mod opencode;
 pub(crate) mod snapshot;
@@ -87,7 +88,12 @@ pub trait Adapter: Sync {
     fn read(&self, file: &StoreFile, env: &Env, out: &mut dyn Sink);
 }
 
-static REGISTRY: &[&dyn Adapter] = &[&claude_code::ClaudeCode, &codex::Codex, &opencode::OpenCode];
+static REGISTRY: &[&dyn Adapter] = &[
+    &claude_code::ClaudeCode,
+    &codex::Codex,
+    &opencode::OpenCode,
+    &factory_droid::FactoryDroid,
+];
 
 /// Reads one store file the way the index does: a SQLite store is read from a snapshot copy
 /// made under the index dir and deleted afterwards, never from the live database.

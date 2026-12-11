@@ -1,0 +1,2 @@
+{"type":"message","timestamp":"2025-10-01T08:00:00Z","message":{"role":"user","content":[{"type":"text","text":"Explain the flat legacy layout"}]}}
+{"type":"message","timestamp":"2025-10-01T08:00:04Z","message":{"role":"assistant","content":[{"type":"text","text":"Old sessions sat directly in sessions/."}]}}
