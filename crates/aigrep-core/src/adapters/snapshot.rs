@@ -33,9 +33,9 @@ impl Snapshot {
             .prefix("snapshot-")
             .tempdir_in(parent)?;
         let copy = dir.path().join(db.file_name().unwrap_or_default());
-        fs::copy(db, &copy)?;
+        copy_writable(db, &copy)?;
         for suffix in SIDECARS {
-            match fs::copy(sidecar(db, suffix), sidecar(&copy, suffix)) {
+            match copy_writable(&sidecar(db, suffix), &sidecar(&copy, suffix)) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
                 _ => {}
             }
@@ -46,6 +46,20 @@ impl Snapshot {
     pub(crate) fn db(&self) -> &Path {
         &self.db
     }
+}
+
+/// `fs::copy` keeps the source's permissions; a copy of a read-only store must stay writable so
+/// SQLite can replay its WAL and the copy can be deleted (Windows refuses to delete read-only
+/// files).
+fn copy_writable(from: &Path, to: &Path) -> io::Result<()> {
+    fs::copy(from, to)?;
+    let mut perms = fs::metadata(to)?.permissions();
+    if perms.readonly() {
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        fs::set_permissions(to, perms)?;
+    }
+    Ok(())
 }
 
 impl Drop for Snapshot {
