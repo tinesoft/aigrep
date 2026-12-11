@@ -1,0 +1,14 @@
+{
+  "id": "prt_F2",
+  "messageID": "msg_F2",
+  "sessionID": "ses_F",
+  "type": "tool",
+  "tool": "grep",
+  "state": {
+    "status": "completed",
+    "input": {
+      "pattern": "retry"
+    },
+    "output": "src/webhook.ts:4"
+  }
+}

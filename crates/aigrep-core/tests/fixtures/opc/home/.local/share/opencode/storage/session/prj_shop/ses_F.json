@@ -1,0 +1,11 @@
+{
+  "id": "ses_F",
+  "projectID": "prj_shop",
+  "directory": "/home/user/proj/shop",
+  "title": "Old JSON era",
+  "version": "1.1.60",
+  "time": {
+    "created": 1764464000000,
+    "updated": 1764464600000
+  }
+}

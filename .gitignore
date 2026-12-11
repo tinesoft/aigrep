@@ -37,3 +37,6 @@ target/
 
 # pnpm store (created in-repo when node_modules is a separate volume)
 .pnpm-store/
+
+# Test fixtures copy real harness layouts, including ~/.local
+!/crates/*/tests/fixtures/**/.local

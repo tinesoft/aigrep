@@ -13,3 +13,6 @@
 # Lockfile has its own formatting; prettier's YAML style diverges and would
 # rewrite the whole file on every dependency change
 /pnpm-lock.yaml
+
+# Test fixtures copy real harness files byte for byte (some deliberately malformed)
+crates/*/tests/fixtures/
