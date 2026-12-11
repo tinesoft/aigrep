@@ -80,3 +80,56 @@ fn headless_search_with_no_hits_says_so() {
     assert!(out.status.success());
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "0 hits\n");
 }
+
+/// Runs `aig <args>` over the Claude Code fixture home with an existing `AIGREP_HOME`.
+fn aig_in(aigrep_home: &std::path::Path, args: &[&str]) -> (bool, String) {
+    let home = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../aigrep-core/tests/fixtures/cla/home");
+    let out = Command::new(env!("CARGO_BIN_EXE_aig"))
+        .args(args)
+        .env("HOME", &home)
+        .env("AIGREP_HOME", aigrep_home)
+        .env("TZ", "UTC")
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .output()
+        .expect("binary runs");
+    (out.status.success(), String::from_utf8(out.stdout).unwrap())
+}
+
+#[test]
+fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
+    let aigrep_home = tempfile::TempDir::new().unwrap();
+    let first = aig_in(aigrep_home.path(), &["index"]);
+    assert_eq!(
+        first,
+        (
+            true,
+            "indexed · 3 files read · 3 sessions written · 0 removed\n".into()
+        )
+    );
+    let second = aig_in(aigrep_home.path(), &["index"]);
+    assert_eq!(
+        second,
+        (
+            true,
+            "indexed · 0 files read · 0 sessions written · 0 removed\n".into()
+        )
+    );
+    let rebuilt = aig_in(aigrep_home.path(), &["index", "--rebuild"]);
+    assert_eq!(
+        rebuilt,
+        (
+            true,
+            "rebuilt · 3 files read · 3 sessions written · 0 removed\n".into()
+        )
+    );
+}
+
+#[test]
+fn index_semantic_prints_the_v1_1_notice() {
+    let aigrep_home = tempfile::TempDir::new().unwrap();
+    let (ok, stdout) = aig_in(aigrep_home.path(), &["index", "--semantic"]);
+    assert!(ok);
+    assert_eq!(stdout, "semantic search is coming in v1.1\n");
+    assert!(!aigrep_home.path().join("index.db").exists());
+}
