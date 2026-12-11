@@ -22,4 +22,8 @@ path = 'src/bin/aig.rs'
 
 [dependencies]
 aigrep-core = { path = '../aigrep-core', version = '0.1.0' }
+chrono = { version = "0.4.46", default-features = false, features = ["std", "clock"] }
 clap = { version = '4', features = ['derive'] }
+
+[dev-dependencies]
+tempfile = "3.27.0"

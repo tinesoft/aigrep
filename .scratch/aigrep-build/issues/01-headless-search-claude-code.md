@@ -6,12 +6,12 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The core facade opens an index on an `Env`, rescans it, and runs a literal query, returning grouped results with hit ranges
-- [ ] The Claude Code adapter reads a fixture tree under a fake home that copies the real layout (JSONL under the projects folder, project taken from each line's `cwd`, `api-request-blob` records skipped, subagent transcripts as subagent sessions in the parent's project)
-- [ ] Each message has exactly one role; mixed records are split in order
-- [ ] The index lives under `AIGREP_HOME` (or the platform data dir) and never inside a harness folder
-- [ ] An `insta` snapshot of the adapter's parsed sessions, and a core test of a literal search over the fixture
-- [ ] A binary test (extending the existing one) runs `aig "<text>"` against the fixture and checks the plain-text output
-- [ ] The model types match the plan's *Data model* (harness ids, store descriptors, session key, session, message, hit)
+- [x] The core facade opens an index on an `Env`, rescans it, and runs a literal query, returning grouped results with hit ranges
+- [x] The Claude Code adapter reads a fixture tree under a fake home that copies the real layout (JSONL under the projects folder, project taken from each line's `cwd`, `api-request-blob` records skipped, subagent transcripts as subagent sessions in the parent's project)
+- [x] Each message has exactly one role; mixed records are split in order
+- [x] The index lives under `AIGREP_HOME` (or the platform data dir) and never inside a harness folder
+- [x] An `insta` snapshot of the adapter's parsed sessions, and a core test of a literal search over the fixture
+- [x] A binary test (extending the existing one) runs `aig "<text>"` against the fixture and checks the plain-text output
+- [x] The model types match the plan's *Data model* (harness ids, store descriptors, session key, session, message, hit)
