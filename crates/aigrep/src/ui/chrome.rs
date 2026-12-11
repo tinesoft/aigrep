@@ -1,0 +1,401 @@
+//! Shared chrome: `drawHeader`, `drawQuery`, `drawHints`, `drawStatus` and `drawToast`.
+
+use std::collections::HashSet;
+
+use aigrep_core::{adapters, HarnessId, MatchMode, ResumeSpec, SessionKind, SessionSummary};
+use ratatui::crossterm::event::KeyCode;
+
+use super::canvas::{clip, width, Canvas, Rect32};
+use super::text;
+use crate::app::{plural, thousands, App, Click, Modal, Outcome, Screen, ToastKind};
+use crate::theme::ThemeMode;
+
+/// `(◉)╲`, the inline mark.
+fn inline_mark(c: &mut Canvas, x: i32, y: i32) {
+    let p = c.p;
+    let bg = Some(p.header_bg);
+    c.put(x, y, '(', p.faint, bg, false);
+    c.put(x + 1, y, '◉', p.accent, bg, true);
+    c.put(x + 2, y, ')', p.faint, bg, false);
+    c.put(x + 3, y, '╲', p.dim, bg, true);
+}
+
+pub fn header(c: &mut Canvas, app: &mut App) {
+    let p = c.p;
+    let cols = c.cols();
+    let hb = Some(p.header_bg);
+    c.fill(0, 0, cols, 1, p.header_bg);
+    inline_mark(c, 3, 0);
+    c.text(8, 0, "aigrep", p.accent, hb, true);
+    app.hits.reg(3, 0, 11, 1, Click::GoHome);
+    c.text(15, 0, "›", p.faint, hb, false);
+    c.text(17, 0, &npx_label(), p.dim, hb, false);
+
+    let pos = match app.screen() {
+        Screen::Start => "⌕ Search".to_string(),
+        Screen::Results => "1/4  Results".to_string(),
+    };
+    let theme = match app.theme_mode() {
+        ThemeMode::Dark => "◖ dark",
+        ThemeMode::Light => "◗ light",
+    };
+    let accent = app.config().ui.accent.name();
+    let ac_w = 2 + width(accent);
+    let mut x = cols - 3 - ac_w;
+    c.text(x, 0, "◆", p.accent, hb, false);
+    c.text(x + 2, 0, accent, p.dim, hb, false);
+    app.hits.reg(x, 0, ac_w, 1, Click::CycleAccent);
+    x -= 2 + width(theme);
+    c.text(x, 0, theme, p.dim, hb, false);
+    app.hits.reg(x, 0, width(theme), 1, Click::ToggleTheme);
+    x -= 3 + width(&pos);
+    c.text(x, 0, &pos, p.dim, hb, false);
+
+    let n = app.stats.harnesses.len();
+    let summary = format!(
+        "indexed {} {} · {} · {:.2}s",
+        n,
+        if n == 1 { "harness" } else { "harnesses" },
+        plural(app.stats.sessions, "session"),
+        app.search_secs
+    );
+    c.text(34, 0, &clip(&summary, x - 36), p.faint, hb, false);
+}
+
+/// `npx aigrep@<major>.<minor>`.
+fn npx_label() -> String {
+    let v = env!("CARGO_PKG_VERSION");
+    let mm: Vec<&str> = v.split('.').take(2).collect();
+    format!("npx aigrep@{}", mm.join("."))
+}
+
+pub const MODES: [(&str, Option<MatchMode>); 4] = [
+    ("literal", Some(MatchMode::Literal)),
+    ("regex", Some(MatchMode::Regex)),
+    ("fuzzy", Some(MatchMode::Fuzzy)),
+    ("semantic", None),
+];
+
+/// The 5-row query box under the header.
+pub fn query(c: &mut Canvas, app: &mut App) {
+    let p = c.p;
+    let (x, y, w, h) = (3, 2, c.cols() - 6, 5);
+    let foc = app.focus;
+    let panel = p.panel;
+    c.fill(x, y, w, h, panel);
+    let (title, border, title_fg) = if foc {
+        ("search · typing", p.accent, p.accent)
+    } else {
+        ("search", p.border, p.fg)
+    };
+    c.boxed(Rect32::new(x, y, w, h), Some(title), border, title_fg, true);
+    app.hits.reg(x, y, w, h, Click::FocusQuery);
+    let qy = y + 2;
+    c.text(x + 4, qy, "⌕", p.accent, Some(panel), true);
+
+    let err = matches!(app.outcome(), Outcome::Error(_));
+    let hc = match app.outcome() {
+        Outcome::Error(_) => "error".to_string(),
+        Outcome::Hits(r) => thousands(r.hit_count),
+        Outcome::Empty => "0".into(),
+    };
+    let hits_w = width(&hc) + 5;
+    let hx = x + w - 5 - hits_w + 1;
+    c.text(
+        hx,
+        qy,
+        &hc,
+        if err { p.bad } else { p.accent },
+        Some(panel),
+        true,
+    );
+    c.text(hx + width(&hc) + 1, qy, "hits", p.dim, Some(panel), false);
+    let mw: i32 = MODES.iter().map(|(m, _)| width(m) + 2).sum::<i32>() + 3 * 3;
+    let mut mx = hx - 3 - mw;
+    for (i, (name, mode)) in MODES.iter().enumerate() {
+        let on = *mode == Some(app.mode());
+        let fg = match mode {
+            None => p.faint,
+            Some(_) if on => p.accent,
+            Some(_) => p.dim,
+        };
+        let bg = if on { p.sel } else { panel };
+        c.text(mx, qy, &format!(" {name} "), fg, Some(bg), on);
+        let click = mode.map_or(Click::Semantic, Click::Mode);
+        app.hits.reg(mx, qy, width(name) + 2, 1, click);
+        mx += width(name) + 2;
+        if i < 3 {
+            c.text(mx + 1, qy, "·", p.faint, Some(panel), false);
+            mx += 3;
+        }
+    }
+    c.put(hx - 2, qy, '│', p.border, Some(panel), false);
+
+    let qx0 = x + 7;
+    let qmax = hx - 3 - mw - 2 - qx0;
+    if app.query().is_empty() && !foc {
+        let hint = "search every session · try  rate limit harness:cla,cdx role:user after:30d";
+        c.text(qx0, qy, &clip(hint, qmax), p.faint, Some(panel), false);
+    }
+    let q = app.query().to_string();
+    let end = text::query(c, qx0, qy, &q, app.mode(), err, qmax, panel);
+    if foc && app.tick % 8 < 5 {
+        c.put(end, qy, ' ', panel, Some(p.accent), false);
+    }
+
+    if let Outcome::Error(e) = app.outcome() {
+        let e = e.clone();
+        c.inset(x + 2, y + h - 1, &e, p.bad, false);
+    } else if foc {
+        c.inset(
+            x + 2,
+            y + h - 1,
+            "enter run · tab mode · ctrl-u clear · esc leave",
+            p.dim,
+            false,
+        );
+    } else {
+        c.inset(
+            x + 2,
+            y + h - 1,
+            "/ to type · facets: harness: role: after: project:",
+            p.faint,
+            false,
+        );
+    }
+    let sem = "semantic off · enable with aig index --semantic";
+    if w > 110 {
+        c.inset(x + w - 3 - width(sem) - 3, y + h - 1, sem, p.faint, false);
+    }
+}
+
+/// Why `r` is off for a session, or `None` when it can resume (the prototype's `resOf`).
+pub fn resume_off(s: &SessionSummary) -> Option<String> {
+    if s.kind == SessionKind::Subagent || s.parent.is_some() {
+        return Some("subagent · resume the parent session".into());
+    }
+    if let Some(why) = &s.resume_off {
+        return Some(why.clone());
+    }
+    let info = adapters::registry()
+        .iter()
+        .map(|a| a.info())
+        .find(|i| i.id == s.key.harness)?;
+    let store = info
+        .stores
+        .iter()
+        .find(|st| st.id == s.store)
+        .or(info.stores.first())?;
+    match &store.resume {
+        ResumeSpec::Unavailable { reason } => Some(reason.to_string()),
+        ResumeSpec::Command { from_project, .. } if *from_project && s.project.is_none() => {
+            Some("no project recorded".into())
+        }
+        ResumeSpec::Command { .. } => None,
+    }
+}
+
+/// `(key, label, disabled reason)`; a reason of `Some("")` is disabled with no reason shown.
+type Hint = (&'static str, String, Option<String>);
+
+fn hint(k: &'static str, label: &str) -> Hint {
+    (k, label.to_string(), None)
+}
+
+/// The context-sensitive hints (the prototype's `drawHints`).
+fn hints_for(app: &App) -> Vec<Hint> {
+    let mode = app.mode().name();
+    if let Some(m) = app.modal() {
+        return match m {
+            Modal::Quit => vec![hint("q", "quit"), hint("esc", "stay")],
+            Modal::Help => vec![hint("esc", "close")],
+        };
+    }
+    if app.screen() == Screen::Start {
+        return vec![
+            hint("type", "query"),
+            hint("enter", "search"),
+            hint("↑↓", "pick a suggestion"),
+            hint("tab", &format!("mode: {mode}")),
+            hint("ctrl-u", "clear"),
+            hint("1–4", "browse without a query"),
+        ];
+    }
+    if app.focus {
+        return vec![
+            hint("type", "query"),
+            hint("tab", &format!("mode: {mode}")),
+            hint("enter", "run"),
+            hint("ctrl-u", "clear"),
+            hint("esc", "leave"),
+        ];
+    }
+    let cur = app
+        .current()
+        .map(|(g, s, _)| &app.outcome().groups()[g].sessions[s].session);
+    let resume = ("r", "resume".to_string(), cur.and_then(resume_off));
+    let orphan = cur
+        .and_then(|s| s.project.as_deref())
+        .is_some_and(|p| !app.project_exists(p));
+    let mut hints = vec![
+        hint("/", "search"),
+        hint("↑↓", "move"),
+        hint("h/l", "fold"),
+        hint("g", "group"),
+        hint("s", "sort"),
+        hint("enter", "cd"),
+        resume,
+        hint("e", "editor"),
+        hint("v", "read"),
+    ];
+    if orphan {
+        for h in &mut hints {
+            if h.0 == "enter" {
+                h.2 = Some("folder deleted".into());
+            }
+        }
+    }
+    hints
+}
+
+fn hint_key(k: &str) -> Option<KeyCode> {
+    Some(match k {
+        "↑↓" | "j/k" | "type" | "←→ h/l" | "1–4" | "ctrl-u" => return None,
+        "enter" => KeyCode::Enter,
+        "esc" => KeyCode::Esc,
+        "space" => KeyCode::Char(' '),
+        "tab" => KeyCode::Tab,
+        "n/N" => KeyCode::Char('n'),
+        "h/l" => KeyCode::Char('l'),
+        _ => KeyCode::Char(k.chars().next()?),
+    })
+}
+
+pub fn hints(c: &mut Canvas, app: &mut App) {
+    let p = c.p;
+    let (cols, y) = (c.cols(), c.rows() - 3);
+    let mut x = 3;
+    let lim = cols - 13;
+    for (k, d, off) in hints_for(app) {
+        let dis = off.is_some();
+        let extra = match &off {
+            Some(why) if !why.is_empty() => format!(" ({why})"),
+            _ => String::new(),
+        };
+        let sep = if x > 3 { 5 } else { 0 };
+        let need = sep + width(k) + 1 + width(&d) + width(&extra);
+        if x + need > lim {
+            break;
+        }
+        if x > 3 {
+            c.text(x, y, "  ·  ", p.faint, None, false);
+            x += 5;
+        }
+        let x0 = x;
+        c.text(x, y, k, if dis { p.faint } else { p.accent }, None, !dis);
+        x += width(k) + 1;
+        c.text(x, y, &d, if dis { p.faint } else { p.dim }, None, false);
+        x += width(&d);
+        if !extra.is_empty() {
+            c.text(x, y, &extra, p.faint, None, false);
+            x += width(&extra);
+        }
+        if let Some(code) = hint_key(k) {
+            app.hits.reg(x0, y, x - x0, 1, Click::Press(code));
+        }
+    }
+    if app.modal().is_none() {
+        c.text(cols - 9, y, "?", p.accent, None, true);
+        c.text(cols - 7, y, "help", p.dim, None, false);
+        app.hits
+            .reg(cols - 9, y, 6, 1, Click::Press(KeyCode::Char('?')));
+    }
+}
+
+pub fn status(c: &mut Canvas, app: &mut App) {
+    let p = c.p;
+    let (cols, y) = (c.cols(), c.rows() - 1);
+    let panel = Some(p.panel);
+    c.fill(0, y, cols, 1, p.panel);
+    let total = HarnessId::ALL.len();
+    let stats: Vec<(&str, String, &str, char)> = match (app.screen(), app.outcome().results()) {
+        (Screen::Results, Some(r)) => {
+            let sessions = r.groups.iter().flat_map(|g| &g.sessions);
+            let projects: HashSet<_> = sessions
+                .clone()
+                .filter_map(|s| s.session.project.as_ref())
+                .collect();
+            let harnesses: HashSet<_> = sessions.map(|s| s.session.key.harness).collect();
+            vec![
+                ("⌕", thousands(r.hit_count), "hits", '1'),
+                ("≣", thousands(r.session_count), "sessions", '4'),
+                ("◫", thousands(projects.len()), "projects", '3'),
+                (
+                    "◉",
+                    format!("{}/{total}", harnesses.len()),
+                    "harnesses",
+                    'i',
+                ),
+            ]
+        }
+        (Screen::Results, None) => vec![
+            ("⌕", "0".into(), "hits", '1'),
+            ("≣", "0".into(), "sessions", '4'),
+            ("◫", "0".into(), "projects", '3'),
+            ("◉", format!("0/{total}"), "harnesses", 'i'),
+        ],
+        (Screen::Start, _) => vec![
+            ("≣", thousands(app.stats.sessions), "sessions", '4'),
+            (
+                "◉",
+                format!("{}/{total}", app.stats.harnesses.len()),
+                "harnesses",
+                'i',
+            ),
+            ("◫", thousands(app.stats.projects), "projects", '3'),
+        ],
+    };
+    // Right side first: the stats and the index meter give way on narrow terminals.
+    let rx = c.rtext(cols - 4, y, "redaction on", p.faint, panel, false);
+    let rx = c.rtext(rx - 1, y, "read-only · ", p.faint, panel, false);
+    let mut x = 3;
+    for (icon, n, label, go) in stats {
+        let w = 2 + width(&n) + 1 + width(label);
+        if x + w >= rx - 1 {
+            return;
+        }
+        let x0 = x;
+        c.text(x, y, icon, p.accent, panel, false);
+        x += 2;
+        x += c.text(x, y, &n, p.fg, panel, true) + 1;
+        x += c.text(x, y, label, p.dim, panel, false) + 3;
+        app.hits.reg(x0, y, x - x0 - 2, 1, Click::Stat(go));
+    }
+    x += 1;
+    let fresh = format!("100% · {}", crate::app::ago(app.now(), app.indexed_at));
+    if x + 19 + width(&fresh) >= rx - 1 {
+        return;
+    }
+    c.text(x, y, "index", p.dim, panel, false);
+    x += 6;
+    c.bar(x, y, 1.0, 12, p.accent, panel);
+    x += 13;
+    c.text(x, y, &fresh, p.dim, panel, false);
+}
+
+pub fn toast(c: &mut Canvas, app: &App) {
+    let Some(t) = app.toast() else { return };
+    let p = c.p;
+    let (icon, col) = match t.kind {
+        ToastKind::Warn => ('⚠', p.warn),
+        ToastKind::Info => ('›', p.info),
+        ToastKind::Good => ('✓', p.good),
+    };
+    let msg = clip(&t.text, 90.min(c.cols() - 14));
+    let w = width(&msg) + 8;
+    let (x, y) = (c.cols() - 3 - w, c.rows() - 8);
+    c.fill(x, y, w, 3, p.panel);
+    c.boxed(Rect32::new(x, y, w, 3), None, col, col, false);
+    c.put(x + 2, y + 1, icon, col, Some(p.panel), true);
+    c.text(x + 4, y + 1, &msg, p.fg, Some(p.panel), false);
+}

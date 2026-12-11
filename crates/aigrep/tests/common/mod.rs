@@ -1,0 +1,233 @@
+//! Seam 2 harness: an `App` over a core opened on the aigrep-core fixtures, drawn with
+//! ratatui's `TestBackend`.
+#![allow(dead_code)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use aigrep::app::{App, AppOptions, Control};
+use aigrep::config::Config;
+use aigrep_core::{Aigrep, Env};
+use chrono::{DateTime, TimeZone, Utc};
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
+use ratatui::Terminal;
+use tempfile::TempDir;
+
+pub const W: u16 = 132;
+pub const H: u16 = 40;
+
+/// The prototype's `TODAY` (2026-12-10), at noon UTC.
+pub fn now() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap()
+}
+
+fn fixture_home(code: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../aigrep-core/tests/fixtures")
+        .join(code)
+        .join("home")
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let dest = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &dest);
+        } else {
+            fs::copy(entry.path(), dest).unwrap();
+        }
+    }
+}
+
+/// An `App` on a private copy of the fixture homes, with a fixed clock, UTC times, truecolor,
+/// and every project folder existing but `/tmp/gone` (orphaned).
+pub struct Harness {
+    pub app: App,
+    pub home: TempDir,
+    pub aigrep_home: TempDir,
+    term: Terminal<TestBackend>,
+}
+
+impl Harness {
+    pub fn new() -> Self {
+        Self::with_config(Config::default())
+    }
+
+    pub fn with_config(config: Config) -> Self {
+        Self::sized(config, W, H)
+    }
+
+    /// The fixtures plus `n` extra Claude Code sessions mentioning "rate limit", one per
+    /// project `/tmp/extra-<i % projects>`.
+    pub fn with_sessions(n: usize, projects: usize) -> Self {
+        Self::build(Config::default(), W, H, &|home: &Path| {
+            for i in 0..n {
+                let project = format!("/tmp/extra-{}", i % projects);
+                let dir = home
+                    .join(".claude/projects")
+                    .join(project.replace('/', "-"));
+                fs::create_dir_all(&dir).unwrap();
+                let id = format!("{i:08}-0000-4000-8000-000000000000");
+                let line = format!(
+                    concat!(
+                        r#"{{"type":"user","cwd":"{p}","sessionId":"{id}","gitBranch":"main","#,
+                        r#""timestamp":"2026-11-{d:02}T10:00:00.000Z","uuid":"u-{i}","#,
+                        r#""message":{{"role":"user","content":"extra rate limit question {i}"}}}}"#
+                    ),
+                    p = project,
+                    id = id,
+                    d = 1 + i % 28,
+                    i = i
+                );
+                fs::write(dir.join(format!("{id}.jsonl")), line + "\n").unwrap();
+            }
+        })
+    }
+
+    pub fn sized(config: Config, w: u16, h: u16) -> Self {
+        Self::build(config, w, h, &|_| {})
+    }
+
+    fn build(config: Config, w: u16, h: u16, extra: &dyn Fn(&Path)) -> Self {
+        // Day grouping and every time shown use the local zone.
+        std::env::set_var("TZ", "UTC");
+        let home = TempDir::new().unwrap();
+        for code in ["cla", "cdx", "opc"] {
+            let src = fixture_home(code);
+            if src.is_dir() {
+                copy_tree(&src, home.path());
+            }
+        }
+        extra(home.path());
+        let aigrep_home = TempDir::new().unwrap();
+        let env = Env::new(
+            home.path().to_path_buf(),
+            home.path().join(".local/share"),
+            [(
+                "AIGREP_HOME".to_string(),
+                aigrep_home.path().display().to_string(),
+            )],
+        );
+        let config_path = aigrep::config::path_in(&env.config_dir());
+        if config != Config::default() {
+            config.save(&config_path).unwrap();
+        }
+        let mut core = Aigrep::open(env.clone()).unwrap();
+        core.rescan(&mut |_| {}).unwrap();
+        let options = AppOptions {
+            config_path,
+            home: env.home().clone(),
+            now: Some(now()),
+            truecolor: true,
+            project_exists: Box::new(|p: &Path| p != Path::new("/tmp/gone")),
+        };
+        let app = App::new(core, options);
+        Harness {
+            app,
+            home,
+            aigrep_home,
+            term: Terminal::new(TestBackend::new(w, h)).unwrap(),
+        }
+    }
+
+    pub fn resize(&mut self, w: u16, h: u16) {
+        self.term = Terminal::new(TestBackend::new(w, h)).unwrap();
+    }
+
+    pub fn key(&mut self, code: KeyCode) -> Control {
+        self.draw();
+        self.app.key(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    pub fn ctrl(&mut self, c: char) -> Control {
+        self.draw();
+        self.app
+            .key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL))
+    }
+
+    pub fn chars(&mut self, s: &str) {
+        for c in s.chars() {
+            self.key(KeyCode::Char(c));
+        }
+    }
+
+    /// Types a query on the Start screen and runs it.
+    pub fn search(&mut self, q: &str) {
+        self.chars(q);
+        self.key(KeyCode::Enter);
+    }
+
+    /// Left click on a cell of the frame drawn last.
+    pub fn click(&mut self, x: u16, y: u16) -> Control {
+        self.draw();
+        self.app.mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: x,
+            row: y,
+            modifiers: KeyModifiers::NONE,
+        })
+    }
+
+    /// Clicks the first cell of the first occurrence of `text` on screen.
+    pub fn click_text(&mut self, text: &str) -> Control {
+        let (x, y) = self
+            .find(text)
+            .unwrap_or_else(|| panic!("`{text}` is not on screen:\n{}", self.screen()));
+        self.click(x, y)
+    }
+
+    pub fn draw(&mut self) -> Buffer {
+        let app = &mut self.app;
+        self.term.draw(|f| app.draw(f)).unwrap();
+        self.term.backend().buffer().clone()
+    }
+
+    /// The frame as text, one line per row. The index file's size (it depends on when SQLite
+    /// checkpoints its WAL) reads `index ▒▒ KB`.
+    pub fn screen(&mut self) -> String {
+        let buf = self.draw();
+        let text = lines(&buf).join("\n");
+        let size = regex::Regex::new(r"index \d+(\.\d)? ([KMG]?B) *").unwrap();
+        size.replace_all(&text, |c: &regex::Captures| {
+            let mut out = format!("index ▒▒ {}", &c[2]);
+            while out.chars().count() < c[0].chars().count() {
+                out.push(' ');
+            }
+            out
+        })
+        .into_owned()
+    }
+
+    pub fn find(&mut self, text: &str) -> Option<(u16, u16)> {
+        let buf = self.draw();
+        for (y, line) in lines(&buf).iter().enumerate() {
+            if let Some(byte) = line.find(text) {
+                let x = line[..byte].chars().count();
+                return Some((x as u16, y as u16));
+            }
+        }
+        None
+    }
+
+    pub fn row(&mut self, y: u16) -> String {
+        let buf = self.draw();
+        lines(&buf)[y as usize].clone()
+    }
+}
+
+pub fn lines(buf: &Buffer) -> Vec<String> {
+    let area = buf.area;
+    (0..area.height)
+        .map(|y| {
+            (0..area.width)
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect::<String>()
+        })
+        .collect()
+}
