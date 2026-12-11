@@ -1,6 +1,11 @@
 //! The `aigrep` program, shared by the `aigrep` and `aig` binaries.
 
+pub mod app;
+pub mod config;
 mod headless;
+pub mod theme;
+mod tui;
+pub mod ui;
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -108,7 +113,7 @@ pub fn run() -> ExitCode {
     } else if let Some(text) = cli.query_text() {
         search(&cli, &text)
     } else {
-        return ExitCode::SUCCESS;
+        tui::run()
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

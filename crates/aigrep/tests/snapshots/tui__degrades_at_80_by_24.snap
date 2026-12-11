@@ -1,0 +1,29 @@
+---
+source: crates/aigrep/tests/tui.rs
+assertion_line: 366
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 1 h…  1/4  Results   ◖ dark  ◆ teal   
+                                                                                
+   ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
+   │                                                                        │   
+   │   ⌕  rate limit   literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                        │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────╯   
+                                                                                
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────┤ g group · s sort ├─╮   
+   │  harness  ›  session  ›  hit                          time  relevance  │   
+   │  ▾  cla  Claude Code ● Anthropic                  5 hits · 3 sessions  │   
+   │    ▾ 2026-11-02 14:03  /tmp/demo                     11111111  3 hits  │   
+   │▌       ▸  …ent keep failing with a Rate Limit error?  14:03  ▰▰▰▰▰▰▰▰  │   
+   │        ◇  …without backoff, so the rate limit trips.  14:05  ▰▰▰▰▰▰▰▰  │   
+   │        ▸  /compact keep rate limit notes              14:09  ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-02 14:05  /tmp/demo                      agent-a1  1 hit  │   
+   │        ▸  … place that handles the rate limit header  14:05  ▰▰▰▰▰▰▱▱  │   
+   │    ▾ 2026-10-20 09:00  /tmp/gone              ✗ folder deleted  1 hit  │   
+   │        ◇  …ere is no limit on the rate of attempts …  09:02  ▰▰▰▰▰▱▱▱  │   
+   ╰────────────────────────────────────────────────────────────────────────╯   
+                                                                                
+   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  s sort            ? help   
+                                                                                
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects            read-only · redaction on

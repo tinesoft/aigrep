@@ -1,0 +1,76 @@
+//! Rendering, one module per prototype `draw*()` method. `App` owns every transition; this
+//! module draws it and registers clickable regions in `App::hits`, rebuilt each frame.
+//!
+//! Screen grid at 132×40 (the prototype's): header row 0 · query box rows 2–6 · content rows
+//! 8–35 · key hints row 37 · status row 39 · side margins 3 columns. Smaller terminals keep the
+//! same top rows and give the content what is left; below [`MIN_W`]×[`MIN_H`] only a "terminal
+//! too small" message is drawn.
+
+pub mod canvas;
+pub mod chrome;
+pub mod hit;
+pub mod modals;
+pub mod results;
+pub mod start;
+pub mod text;
+
+use ratatui::Frame;
+
+use crate::app::{App, Screen};
+use canvas::{Canvas, Rect32};
+
+pub const MIN_W: u16 = 80;
+pub const MIN_H: u16 = 24;
+
+pub fn draw(app: &mut App, frame: &mut Frame) {
+    app.hits.clear();
+    let p = app.palette();
+    let area = frame.area();
+    let mut c = Canvas::new(frame.buffer_mut(), p);
+    let (cols, rows) = (c.cols(), c.rows());
+    c.fill(0, 0, cols, rows, p.bg);
+    if area.width < MIN_W || area.height < MIN_H {
+        too_small(&mut c);
+        return;
+    }
+    chrome::header(&mut c, app);
+    match app.screen() {
+        Screen::Start => start::draw(&mut c, app),
+        Screen::Results => {
+            chrome::query(&mut c, app);
+            results::draw(&mut c, app, content(cols, rows));
+        }
+    }
+    chrome::hints(&mut c, app);
+    chrome::status(&mut c, app);
+    if app.toast().is_some() {
+        chrome::toast(&mut c, app);
+    }
+    if let Some(modal) = app.modal() {
+        modals::draw(&mut c, app, modal);
+    }
+}
+
+/// The content area under the query box.
+pub fn content(cols: i32, rows: i32) -> Rect32 {
+    Rect32::new(3, 8, cols - 6, rows - 12)
+}
+
+fn too_small(c: &mut Canvas) {
+    let (cols, rows) = (c.cols(), c.rows());
+    let p = c.p;
+    let lines = [
+        "terminal too small".to_string(),
+        format!("aigrep needs {MIN_W}×{MIN_H} · this one is {cols}×{rows}"),
+    ];
+    let y = rows / 2 - 1;
+    for (i, l) in lines.iter().enumerate() {
+        let x = (cols - canvas::width(l)) / 2;
+        let (fg, bold) = if i == 0 {
+            (p.warn, true)
+        } else {
+            (p.dim, false)
+        };
+        c.text(x.max(0), y + i as i32, l, fg, None, bold);
+    }
+}

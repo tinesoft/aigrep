@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/tui.rs
+assertion_line: 109
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 1 harness · 3 sessions · 0.00s                            1/4  Results   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  zebra crossing                                                   literal  ·  regex  ·  fuzzy  ·  semantic  │ 0 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+                                                                                                                                    
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · s sort ├─╮   
+   │  harness  ›  session  ›  hit                                                                              time  relevance  │   
+   │                                                                                                                            │   
+   │    no hits · try fewer facets or fuzzy mode (tab)                                                                          │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+   ╭─┤ By harness ├─────────────────────╮  ╭─┤ Index ├──────────────────────────╮  ╭─┤ Same thing, headless ├───────────────────╮   
+   │                                    │  │                                    │  │                                            │   
+   │                                    │  │  sessions  3 in 1 store            │  │  $ aig "rate limit" --harness cla --json   │   
+   │                                    │  │  on disk   10 KB · index ▒▒ KB     │  │    same hits as JSON                       │   
+   │                                    │  │  updated   just now · incremental  │  │  $ aig --file src/auth.rs                  │   
+   │                                    │  │  watching  off · rescans on start  │  │    every session that touched it           │   
+   │                                    │  │  semantic  off                     │  │  $ aig mcp   serve the index to agents     │   
+   ╰────────────────────────────────────╯  ╰────────────────────────────────────╯  ╰────────────────────────────────────────────╯   
+                                                                                                                                    
+   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  s sort  ·  enter cd  ·  r resume  ·  e editor  ·  v read              ? help   
+                                                                                                                                    
+   ⌕ 0 hits   ≣ 0 sessions   ◫ 0 projects   ◉ 0/19 harnesses    index ████████████ 100% · just now       read-only · redaction on
