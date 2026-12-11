@@ -140,6 +140,36 @@ pub(super) fn parse_ts(text: &str) -> Option<DateTime<Utc>> {
         .map(|t| t.with_timezone(&Utc))
 }
 
+/// Calls `record` for every JSON object of a JSONL text, in order. Lines holding several records
+/// glued together (`}{`) yield each of them. A trailing line without its newline that fails to
+/// parse is a live write in progress and is ignored; other bad lines are counted in `errors`.
+pub(super) fn read_jsonl(text: &str, errors: &mut ParseErrors, mut record: impl FnMut(&Value)) {
+    let complete = text.ends_with('\n');
+    let lines: Vec<&str> = text.lines().collect();
+    for (n, line) in lines.iter().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let mut stream = serde_json::Deserializer::from_str(line).into_iter::<Value>();
+        let mut bad = None;
+        for value in &mut stream {
+            match value {
+                Ok(v) if v.is_object() => record(&v),
+                Ok(_) => bad = Some("not a record".to_owned()),
+                Err(e) => {
+                    bad = Some(e.to_string());
+                    break;
+                }
+            }
+        }
+        match bad {
+            Some(_) if !complete && n + 1 == lines.len() => {}
+            Some(why) => errors.add(|| format!("line {}: {why}", n + 1)),
+            None => {}
+        }
+    }
+}
+
 /// `name` followed by the tool's string arguments.
 pub(super) fn tool_text(name: &str, args: &Value) -> String {
     let values: Vec<&str> = match args {

@@ -1,0 +1,140 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: qwn
+    id: a0a0a0a0-0000-4000-8000-000000000001
+  synthetic_id: false
+  store: chats
+  source_path: ".qwen/projects/-work-demo/chats/a0a0a0a0-0000-4000-8000-000000000001.jsonl"
+  project: /work/demo
+  title: ~
+  branch: main
+  models:
+    - qwen3-coder-plus
+    - qwen3-max
+  started: "2026-12-05T08:00:00Z"
+  updated: "2026-12-05T08:09:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-05T08:00:00Z"
+      model: ~
+      text: Why does the parser choke on nested quotes?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-05T08:01:00Z"
+      model: qwen3-coder-plus
+      text: "The tokenizer ends a string at any quote:"
+      lang: ~
+      files: []
+    - idx: 2
+      role: code
+      ts: "2026-12-05T08:01:00Z"
+      model: qwen3-coder-plus
+      text: "if c == '\"' && !escaped { end(); }"
+      lang: rust
+      files: []
+    - idx: 3
+      role: agent
+      ts: "2026-12-05T08:01:00Z"
+      model: qwen3-coder-plus
+      text: Track escapes.
+      lang: ~
+      files: []
+    - idx: 4
+      role: shell
+      ts: "2026-12-05T08:02:00Z"
+      model: qwen3-coder-plus
+      text: "cargo test parser\ntest nested_quotes ... FAILED\n[exit 101]"
+      lang: ~
+      files: []
+    - idx: 5
+      role: diff
+      ts: "2026-12-05T08:04:00Z"
+      model: qwen3-coder-plus
+      text: "Index: lex.rs\n===================================================================\n--- lex.rs\n+++ lex.rs\n@@ -1 +1 @@\n-if c == '\"' { end(); }\n+if c == '\"' && !escaped { end(); }"
+      lang: ~
+      files:
+        - /work/demo/src/lex.rs
+    - idx: 6
+      role: tool
+      ts: "2026-12-05T08:06:00Z"
+      model: qwen3-max
+      text: "read_file /work/demo/README.md\nRead README.md: demo parser"
+      lang: ~
+      files:
+        - /work/demo/README.md
+- key:
+    harness: qwn
+    id: a0a0a0a0-0000-4000-8000-000000000002
+  synthetic_id: false
+  store: chats
+  source_path: ".qwen/projects/-work-demo/chats/a0a0a0a0-0000-4000-8000-000000000002.jsonl"
+  project: /nonexistent/old
+  title: Legacy CSV importer
+  branch: ~
+  models:
+    - qwen3-coder-plus
+  started: "2026-12-06T08:00:00Z"
+  updated: "2026-12-06T08:03:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-06T08:00:00Z"
+      model: ~
+      text: Where is the legacy CSV importer wired in?
+      lang: ~
+      files: []
+    - idx: 1
+      role: user
+      ts: "2026-12-06T08:02:00Z"
+      model: ~
+      text: Then drop the legacy CSV importer
+      lang: ~
+      files: []
+    - idx: 2
+      role: agent
+      ts: "2026-12-06T08:03:00Z"
+      model: qwen3-coder-plus
+      text: Removed the importer module.
+      lang: ~
+      files: []
+- key:
+    harness: qwn
+    id: a0a0a0a0-0000-4000-8000-000000000003
+  synthetic_id: false
+  store: archive
+  source_path: ".qwen/projects/c--work-demo/chats/archive/a0a0a0a0-0000-4000-8000-000000000003.jsonl"
+  project: "C:\\work\\demo"
+  title: ~
+  branch: main
+  models: []
+  started: "2026-12-07T08:00:00Z"
+  updated: "2026-12-07T08:00:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-07T08:00:00Z"
+      model: ~
+      text: Port the build script to PowerShell
+      lang: ~
+      files: []

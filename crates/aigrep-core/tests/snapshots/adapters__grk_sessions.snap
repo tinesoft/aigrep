@@ -1,0 +1,167 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: grk
+    id: 01938a7e-0000-7000-8000-00000000000a
+  synthetic_id: false
+  store: sessions
+  source_path: ".grok/sessions/%2Ftmp%2Fdemo/01938a7e-0000-7000-8000-00000000000a/updates.jsonl"
+  project: /tmp/demo
+  title: Fix the slugify unicode bug
+  branch: main
+  models:
+    - grok-build
+  started: "2026-12-01T08:00:00Z"
+  updated: "2026-12-01T08:10:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-01T08:00:01Z"
+      model: ~
+      text: Why does slugify drop unicode letters?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-01T08:00:03Z"
+      model: grok-build
+      text: "It strips non-ASCII:"
+      lang: ~
+      files: []
+    - idx: 2
+      role: code
+      ts: "2026-12-01T08:00:03Z"
+      model: grok-build
+      text: s.retain(|c| c.is_ascii());
+      lang: rust
+      files: []
+    - idx: 3
+      role: agent
+      ts: "2026-12-01T08:00:03Z"
+      model: grok-build
+      text: Use unicode-normalization.
+      lang: ~
+      files: []
+    - idx: 4
+      role: shell
+      ts: "2026-12-01T08:00:04Z"
+      model: grok-build
+      text: "cargo test slug\ntest slug_unicode ... FAILED\n[exit 101]"
+      lang: ~
+      files: []
+    - idx: 5
+      role: diff
+      ts: "2026-12-01T08:00:06Z"
+      model: grok-build
+      text: "/tmp/demo/src/slug.rs\n-s.retain(|c| c.is_ascii());\n+let s = s.nfkd().collect::<String>();"
+      lang: ~
+      files:
+        - /tmp/demo/src/slug.rs
+    - idx: 6
+      role: tool
+      ts: "2026-12-01T08:00:08Z"
+      model: grok-build
+      text: Read Cargo.toml
+      lang: ~
+      files:
+        - /tmp/demo/Cargo.toml
+    - idx: 7
+      role: agent
+      ts: "2026-12-01T08:00:10Z"
+      model: grok-build
+      text: Done.
+      lang: ~
+      files: []
+- key:
+    harness: grk
+    id: 01938a7e-0000-7000-8000-00000000000c
+  synthetic_id: false
+  store: sessions
+  source_path: ".grok/sessions/%2Ftmp%2Fdemo/01938a7e-0000-7000-8000-00000000000c/updates.jsonl"
+  project: /tmp/demo
+  title: ~
+  branch: ~
+  models:
+    - grok-build
+  started: "2026-12-01T08:03:00Z"
+  updated: "2026-12-01T08:04:00Z"
+  kind: Subagent
+  parent:
+    harness: grk
+    id: 01938a7e-0000-7000-8000-00000000000a
+  forked_from: ~
+  imported_from: ~
+  resume_off: subagent · resume the parent session
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-01T08:03:20Z"
+      model: ~
+      text: Find every caller of slugify
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2026-12-01T08:03:30Z"
+      model: grok-build
+      text: Three callers in src/routes.
+      lang: ~
+      files: []
+- key:
+    harness: grk
+    id: 01938a7e-0000-7000-8000-00000000000e
+  synthetic_id: false
+  store: sessions
+  source_path: ".grok/sessions/C%3A%5Cwork%5Capp/01938a7e-0000-7000-8000-00000000000e/updates.jsonl"
+  project: "C:\\work\\app"
+  title: ~
+  branch: ~
+  models: []
+  started: "2026-12-03T08:00:00Z"
+  updated: "2026-12-03T08:00:05Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-03T08:00:05Z"
+      model: ~
+      text: Port the installer to winget
+      lang: ~
+      files: []
+- key:
+    harness: grk
+    id: 01938a7e-0000-7000-8000-00000000000b
+  synthetic_id: false
+  store: sessions
+  source_path: ".grok/sessions/nonexistent-deep-deep-0123456789abcdef/01938a7e-0000-7000-8000-00000000000b/updates.jsonl"
+  project: /nonexistent/old-repo
+  title: ~
+  branch: ~
+  models:
+    - grok-4.6
+  started: "2026-12-02T08:00:00Z"
+  updated: "2026-12-02T08:05:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2026-12-02T08:01:00Z"
+      model: ~
+      text: Bump the tokio version
+      lang: ~
+      files: []

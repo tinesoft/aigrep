@@ -86,6 +86,8 @@ fn a_full_index_of_every_fixture_store_leaves_the_stores_untouched() {
     for (text, harness) in [
         ("rate limit", HarnessId::Cla),
         ("cent drift", HarnessId::Cdx),
+        ("flaky webhook", HarnessId::Cpc),
+        ("slugify", HarnessId::Grk),
         ("checkout slow", HarnessId::Opc),
         ("tokenizer cache", HarnessId::Vib),
         ("webhook signature", HarnessId::Fdr),
@@ -96,6 +98,7 @@ fn a_full_index_of_every_fixture_store_leaves_the_stores_untouched() {
         ("cache the build", HarnessId::Cln),
         ("pdfkit", HarnessId::Kil),
         ("integer cents", HarnessId::Kil),
+        ("nested quotes", HarnessId::Qwn),
     ] {
         let found = core.search(&Query::literal(text)).unwrap();
         let harnesses: Vec<_> = found.groups.iter().map(|g| g.harness).collect();

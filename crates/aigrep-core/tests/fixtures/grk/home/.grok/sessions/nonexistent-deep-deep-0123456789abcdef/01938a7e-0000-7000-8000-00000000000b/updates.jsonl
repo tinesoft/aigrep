@@ -1,0 +1,2 @@
+{"timestamp":1796198460,"method":"session/update","params":{"sessionId":"01938a7e-0000-7000-8000-00000000000b","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"Bump the tokio version"}}}}
+{oops

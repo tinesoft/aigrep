@@ -25,6 +25,11 @@ fn headless_search_prints_redacted_secrets() {
         .env_remove("CLINE_DATA_DIR")
         .env_remove("CLINE_SESSION_DATA_DIR")
         .env_remove("KILO_DB")
+        .env_remove("COPILOT_HOME")
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("GROK_HOME")
+        .env_remove("QWEN_HOME")
+        .env_remove("QWEN_RUNTIME_DIR")
         .output()
         .expect("binary runs");
     assert!(out.status.success());

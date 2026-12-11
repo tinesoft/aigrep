@@ -959,3 +959,269 @@ fn vibe_honours_the_save_dir_override_in_config_toml() {
         .iter()
         .all(|f| f.path.starts_with(home.join("elsewhere"))));
 }
+
+fn session<'a>(read: &'a Collect, id_suffix: &str) -> &'a aigrep_core::Session {
+    read.sessions
+        .iter()
+        .find(|s| s.key.id.ends_with(id_suffix))
+        .unwrap_or_else(|| panic!("no session ending in {id_suffix}"))
+}
+
+fn roles(s: &aigrep_core::Session) -> Vec<(Role, &str)> {
+    s.messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect()
+}
+
+#[test]
+fn copilot_cli_sessions() {
+    let read = read_all(HarnessId::Cpc);
+    insta::assert_yaml_snapshot!("cpc_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("cpc_warnings", read.warnings);
+}
+
+#[test]
+fn copilot_cli_reads_session_folders_and_the_legacy_xdg_store() {
+    let read = read_all(HarnessId::Cpc);
+    let mut ids: Vec<(&str, &str)> = read
+        .sessions
+        .iter()
+        .map(|s| (&s.key.id[34..], s.store))
+        .collect();
+    ids.sort();
+    assert_eq!(
+        ids,
+        [
+            ("0a", "session-state"),
+            ("0b", "session-state"),
+            ("0c", "session-state"),
+            ("0d", "xdg")
+        ]
+    );
+    let a = session(&read, "0a");
+    assert_eq!(
+        roles(a),
+        [
+            (Role::User, "Why do the flaky webhook retries pile up?"),
+            (Role::Agent, "Retries run without jitter:"),
+            (Role::Code, "await sleep(backoff(attempt));"),
+            (Role::Agent, "Add jitter."),
+        ]
+    );
+    assert_eq!(a.title.as_deref(), Some("Webhook retries"));
+    assert_eq!(a.branch.as_deref(), Some("main"));
+    assert_eq!(
+        a.project.as_deref(),
+        Some(std::path::Path::new("/tmp/shop"))
+    );
+}
+
+#[test]
+fn copilot_cli_joins_tool_calls_with_their_results() {
+    let read = read_all(HarnessId::Cpc);
+    let b = session(&read, "0b");
+    assert_eq!(
+        roles(b),
+        [
+            (Role::User, "Run the tax tests and fix the rounding"),
+            (Role::Shell, "npm test -- tax"),
+            (Role::Diff, "--- a/src/tax.ts"),
+            (Role::Tool, "view /tmp/shop/README.md"),
+            (Role::Agent, "Rounding now uses half-up, tests pass."),
+        ]
+    );
+    assert!(b.messages[1].text.contains("1 failing: rounds 0.005 down"));
+    assert!(b.messages[1].text.contains("exit 1"));
+    assert_eq!(
+        b.messages[2].files,
+        [std::path::PathBuf::from("/tmp/shop/src/tax.ts")]
+    );
+    assert!(b.messages[3].text.contains("no such file README.md"));
+    assert_eq!(b.models, ["gpt-5.5", "claude-sonnet-4.6"]);
+    assert_eq!(b.title.as_deref(), Some("Tax rounding"));
+    // workspace.yaml has no cwd/branch here: the latest context change wins.
+    assert_eq!(
+        b.project.as_deref(),
+        Some(std::path::Path::new("/tmp/shop/api"))
+    );
+    assert_eq!(b.branch.as_deref(), Some("feat/tax-2"));
+}
+
+#[test]
+fn qwen_code_sessions() {
+    let read = read_all(HarnessId::Qwn);
+    insta::assert_yaml_snapshot!("qwn_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("qwn_warnings", read.warnings);
+}
+
+#[test]
+fn qwen_code_maps_records_to_one_role_each() {
+    let read = read_all(HarnessId::Qwn);
+    let a = session(&read, "01");
+    assert_eq!(
+        roles(a),
+        [
+            (Role::User, "Why does the parser choke on nested quotes?"),
+            (Role::Agent, "The tokenizer ends a string at any quote:"),
+            (Role::Code, "if c == '\"' && !escaped { end(); }"),
+            (Role::Agent, "Track escapes."),
+            (Role::Shell, "cargo test parser"),
+            (Role::Diff, "Index: lex.rs"),
+            (Role::Tool, "read_file /work/demo/README.md"),
+        ]
+    );
+    assert!(a.messages[4].text.contains("nested_quotes ... FAILED"));
+    assert!(a.messages[4].text.contains("[exit 101]"));
+    assert_eq!(
+        a.messages[5].files,
+        [std::path::PathBuf::from("/work/demo/src/lex.rs")]
+    );
+    assert!(a.messages[6].text.contains("demo parser"));
+    assert!(!a
+        .messages
+        .iter()
+        .any(|m| m.text.contains("thinking about escapes")));
+    assert_eq!(a.models, ["qwen3-coder-plus", "qwen3-max"]);
+    assert_eq!(a.branch.as_deref(), Some("main"));
+    assert_eq!(
+        a.project.as_deref(),
+        Some(std::path::Path::new("/work/demo"))
+    );
+}
+
+#[test]
+fn qwen_code_recovers_glued_records_and_reads_archived_sessions() {
+    let read = read_all(HarnessId::Qwn);
+    let mut ids: Vec<(&str, &str)> = read
+        .sessions
+        .iter()
+        .map(|s| (&s.key.id[34..], s.store))
+        .collect();
+    ids.sort();
+    assert_eq!(ids, [("01", "chats"), ("02", "chats"), ("03", "archive")]);
+    let b = session(&read, "02");
+    assert_eq!(
+        roles(b),
+        [
+            (Role::User, "Where is the legacy CSV importer wired in?"),
+            (Role::User, "Then drop the legacy CSV importer"),
+            (Role::Agent, "Removed the importer module."),
+        ]
+    );
+    assert_eq!(b.title.as_deref(), Some("Legacy CSV importer"));
+    assert_eq!(b.branch, None);
+    let c = session(&read, "03");
+    assert_eq!(
+        c.project.as_deref(),
+        Some(std::path::Path::new("C:\\work\\demo"))
+    );
+}
+
+#[test]
+fn grok_build_sessions() {
+    let read = read_all(HarnessId::Grk);
+    insta::assert_yaml_snapshot!("grk_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("grk_warnings", read.warnings);
+}
+
+#[test]
+fn grok_build_joins_acp_chunks_and_tool_calls() {
+    let read = read_all(HarnessId::Grk);
+    let a = session(&read, "0a");
+    assert_eq!(
+        roles(a),
+        [
+            (Role::User, "Why does slugify drop unicode letters?"),
+            (Role::Agent, "It strips non-ASCII:"),
+            (Role::Code, "s.retain(|c| c.is_ascii());"),
+            (Role::Agent, "Use unicode-normalization."),
+            (Role::Shell, "cargo test slug"),
+            (Role::Diff, "/tmp/demo/src/slug.rs"),
+            (Role::Tool, "Read Cargo.toml"),
+            (Role::Agent, "Done."),
+        ]
+    );
+    assert!(a.messages[4].text.contains("slug_unicode ... FAILED"));
+    assert!(a.messages[4].text.contains("[exit 101]"));
+    assert!(a.messages[5].text.contains("+let s = s.nfkd()"));
+    assert_eq!(
+        a.messages[5].files,
+        [std::path::PathBuf::from("/tmp/demo/src/slug.rs")]
+    );
+    assert_eq!(
+        a.messages[6].files,
+        [std::path::PathBuf::from("/tmp/demo/Cargo.toml")]
+    );
+    assert!(!a
+        .messages
+        .iter()
+        .any(|m| m.text.contains("secret reasoning")));
+    assert_eq!(a.title.as_deref(), Some("Fix the slugify unicode bug"));
+    assert_eq!(a.branch.as_deref(), Some("main"));
+    assert_eq!(a.models, ["grok-build"]);
+}
+
+#[test]
+fn grok_build_projects_subagents_and_layout_warnings() {
+    let read = read_all(HarnessId::Grk);
+    let mut ids: Vec<&str> = read.sessions.iter().map(|s| &s.key.id[34..]).collect();
+    ids.sort();
+    assert_eq!(ids, ["0a", "0b", "0c", "0e"]);
+    let b = session(&read, "0b");
+    assert_eq!(
+        b.project.as_deref(),
+        Some(std::path::Path::new("/nonexistent/old-repo"))
+    );
+    let c = session(&read, "0c");
+    assert_eq!(c.kind, aigrep_core::SessionKind::Subagent);
+    assert!(c.parent.as_ref().unwrap().id.ends_with("0a"));
+    assert!(c.resume_off.is_some());
+    let e = session(&read, "0e");
+    assert_eq!(
+        e.project.as_deref(),
+        Some(std::path::Path::new("C:\\work\\app"))
+    );
+    let schema: Vec<&str> = read
+        .warnings
+        .iter()
+        .filter_map(|w| match w {
+            AdapterWarning::UnknownSchema { version } => Some(version.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        schema,
+        [
+            "unknown session files: mystery_v3.bin",
+            "session without updates.jsonl"
+        ]
+    );
+}
+
+#[test]
+fn store_roots_follow_their_home_variables() {
+    for (code, var, dir, sessions) in [
+        (HarnessId::Cpc, "COPILOT_HOME", ".copilot", 3), // the XDG fallback is not searched
+        (HarnessId::Grk, "GROK_HOME", ".grok", 4),
+        (HarnessId::Qwn, "QWEN_HOME", ".qwen", 3),
+        (HarnessId::Qwn, "QWEN_RUNTIME_DIR", ".qwen", 3),
+    ] {
+        let fx = common::Fixture::new(code.code());
+        let elsewhere = tempfile::TempDir::new().unwrap();
+        let env = aigrep_core::Env::new(
+            elsewhere.path().to_path_buf(),
+            elsewhere.path().join("data"),
+            [(
+                var.to_string(),
+                fx.home.path().join(dir).display().to_string(),
+            )],
+        );
+        let adapter = *registry().iter().find(|a| a.info().id == code).unwrap();
+        let mut sink = Collect::default();
+        for file in adapter.discover(&env) {
+            read_store(adapter, &file, &env, &mut sink);
+        }
+        assert_eq!(sink.sessions.len(), sessions, "{var}");
+    }
+}

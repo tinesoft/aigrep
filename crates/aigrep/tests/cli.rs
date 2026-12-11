@@ -52,6 +52,11 @@ fn aig_on_fixture(args: &[&str]) -> (std::process::Output, tempfile::TempDir) {
         .env_remove("CLINE_DATA_DIR")
         .env_remove("CLINE_SESSION_DATA_DIR")
         .env_remove("KILO_DB")
+        .env_remove("COPILOT_HOME")
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("GROK_HOME")
+        .env_remove("QWEN_HOME")
+        .env_remove("QWEN_RUNTIME_DIR")
         .output()
         .expect("binary runs");
     (out, aigrep_home)
@@ -231,6 +236,11 @@ fn aig_in(aigrep_home: &std::path::Path, args: &[&str]) -> (bool, String) {
         .env_remove("CLINE_DATA_DIR")
         .env_remove("CLINE_SESSION_DATA_DIR")
         .env_remove("KILO_DB")
+        .env_remove("COPILOT_HOME")
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("GROK_HOME")
+        .env_remove("QWEN_HOME")
+        .env_remove("QWEN_RUNTIME_DIR")
         .output()
         .expect("binary runs");
     (out.status.success(), String::from_utf8(out.stdout).unwrap())

@@ -1,0 +1,2 @@
+{"timestamp":1796112200,"method":"session/update","params":{"sessionId":"01938a7e-0000-7000-8000-00000000000c","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"Find every caller of slugify"}}}}
+{"timestamp":1796112210,"method":"session/update","params":{"sessionId":"01938a7e-0000-7000-8000-00000000000c","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Three callers in src/routes."}}}}
