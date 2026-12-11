@@ -34,7 +34,11 @@ all output by default.
   - **Model and adapters:** one adapter per harness. It discovers stores and parses them into the model,
     and knows support level, resume command and the reason resume is unavailable.
   - **Index:** SQLite + FTS5 (via `rusqlite`, bundled).
-    - Incremental: re-parse only files whose (mtime, size) changed.
+    - FTS5 `trigram` table with external content on redacted `messages`. Hit ranges are computed in Rust
+      for each match mode.
+    - Incremental: re-parse only store files whose (mtime, size) changed, and rewrite only the sessions
+      whose hash changed. The index mirrors the stores, so deletions follow.
+    - WAL mode with one writer thread and batched commits, which the TUI sees as they stream in.
     - A `notify`-based watcher keeps it live while the TUI runs.
     - The index lives in the platform data dir (`dirs`), never inside harness folders.
   - **Query:** query parser, facet filtering, ranking (BM25 from FTS5 plus a recency boost), and
@@ -113,8 +117,9 @@ Add fixture-based unit tests per adapter.
 
 - Session discovery covers standard home locations, OS editor storage, project-local folders under
   configurable roots, and WSL on Windows.
-- **Open SQLite stores read-only** (`?mode=ro&immutable=1`, or copy to a temp file) so running editors are
-  never locked or modified.
+- **Read SQLite stores from a snapshot copy** (`db` + `-wal` + `-shm` copied into a temp dir under the data
+  dir), so running editors are never locked or modified. `immutable=1` can read torn pages, and `mode=ro` can
+  create a `-shm` file next to the store.
 
 ## Query language
 - Free text, `"exact phrase"`, `-term`.

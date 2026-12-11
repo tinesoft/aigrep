@@ -60,7 +60,8 @@ _Avoid_: Reopen, continue
 
 **Index**:
 aigrep's own local copy of all sessions, built from the stores and kept up to date; the stores are
-never written.
+never written. It mirrors the stores: a session deleted from its store leaves the index too. Secrets are
+redacted before they reach it.
 _Avoid_: Cache, database
 
 **Query**:

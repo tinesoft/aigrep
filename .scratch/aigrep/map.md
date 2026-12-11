@@ -105,6 +105,7 @@ ticket and been resolved, or been judged settled enough for the spec.
 - [Scaffold workspace](issues/01-scaffold-workspace.md): aikill tooling ported (pnpm + Nx 24.1.1 + `@monodon/rust` patch, husky/commitlint); crates `aigrep-core` + `aigrep`; `aig` is a second `[[bin]]` over a shared `aigrep::run()`, so every artifact must ship two executables; `plan.md` and the orphan modal now match the map.
 - [CI and release pipeline](issues/02-ci-release-pipeline.md): aikill's `ci.yml`/`release.yml`, scripts, npm shim, MSI and `install.sh` ported. Every artifact ships `aigrep` + `aig`. CI gains a `cross-build` job (aarch64 cross + MSVC) so C deps fail before a tag. Nx Cloud token dropped; secrets are `NPM_TOKEN` + `CARGO_REGISTRY_TOKEN`. Fixed an npm-publish `mkdtemp` crash that aikill also has. No app icon yet.
 - [Provision publishing](issues/03-provision-publishing.md): npm org `aigrep`; `NPM_TOKEN` (first publish only, expires ~2027-01-09) and `CARGO_REGISTRY_TOKEN` (expires 2037-12-10) are repo secrets; branches pushed. The first push to `main` accidentally tagged an empty 1.0.0 (undone, nothing published), so the **first release is now manual-only** (`workflow_dispatch` + `first_release`), and macOS builds moved off the retired `macos-14`. Cut 1.0.0 before the npm token expires, then switch npm to trusted publishing.
+- [Index design](issues/04-index-design.md): SQLite in WAL mode, one writer thread, batched commits that stream to the TUI; FTS5 `trigram` with external content on redacted `messages` (64 KB cap per message); **redact before indexing**, and reveal re-reads the store; SQLite stores are read from a **snapshot copy**; rescan by store file (mtime, size) with a session-hash diff; the index **mirrors** the stores (deletions follow); `notify` watcher with a polling fallback; rebuild on schema change, never migrate; hit ranges computed in Rust for each match mode, with FTS5 only finding and ranking candidates.
 
 ## Not yet specified
 
@@ -113,13 +114,13 @@ ticket and been resolved, or been judged settled enough for the spec.
 Graduate a patch into a grilling ticket only if the spec can't be written without the user's call.
 Otherwise mark it settled here, and `/to-spec` takes the defaults from `plan.md`, the prototype and aikill.
 
-- **Query parser and ranking.** Grammar edge cases (quoting, negation, invalid tokens), BM25 plus a
-  recency boost, and how regex and fuzzy modes sit on top of FTS5 candidates. Waits on
-  [Index design](issues/04-index-design.md).
-- **TUI model layer.** AppState, event loop, streaming results while indexing, and the modal stack
-  (ported from aikill's `app.rs`). Waits on [Index design](issues/04-index-design.md) (streaming).
-- **Watcher** (`notify`) and live index updates while the TUI runs. Likely folds into
-  [Index design](issues/04-index-design.md).
+- **Query parser and ranking.** Grammar edge cases (quoting, negation, invalid tokens), and how the
+  recency boost weighs against `bm25()`. [Index design](issues/04-index-design.md) settled the
+  base: trigram candidates, a regex trigram prefilter, a scan below 3 characters, and hit ranges
+  computed in Rust.
+- **TUI model layer.** AppState, the event loop and the modal stack (ported from aikill's `app.rs`).
+  Streaming is settled by [Index design](issues/04-index-design.md): the TUI re-queries on each
+  `IndexProgress` commit event.
 - **Headless CLI surface.** Exact output formats for plain text and `--json`, `--file`, `sources`,
   `index`.
 - **Testing strategy.** `insta` snapshots at 132×40 (as in aikill), the read-only fixture guard
@@ -147,4 +148,7 @@ Nothing to decide here. These are listed so `/to-spec` doesn't drop them; they n
   instead.
 - **Semantic search** (`aig index --semantic`) and **`aig mcp`**. These are v1.1 features. v1 only
   stubs them with a message.
+- **Archive mode** (keeping sessions after their harness deletes them; Claude Code and Gemini CLI
+  delete after 30 days by default). [Index design](issues/04-index-design.md) chose to mirror the
+  stores for v1. An opt-in `keep_deleted` is a candidate for v1.1.
 - **A `--path` filter in aikill.** That belongs to the aikill repo.
