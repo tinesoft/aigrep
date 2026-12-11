@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/cd_on_exit.rs
+assertion_line: 139
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         1/4  Results   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+                                                                                                                                    
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · s sort ├─╮   
+   │  harness  ›  session  ›  hit                                                                              time  relevance  │   
+   │  ▾  cla  Claude Code ● Anthropic                                                                      5 hits · 3 sessions  │   
+   │    ▾ 2026-11-02 14:03  /tmp/demo                     ⎇ main                                              11111111  3 hits  │   
+   │▌       ▸  Why does the API client keep failing with a Rate Limit error?                                   14:03  ▰▰▰▰▰▰▰▰  │   
+   │        ◇  The client retries without backoff, so the rate limit trips.                                    14:05  ▰▰▰▰▰▰▰▰  │   
+   │        ▸  /compact keep rate limit notes                                                                  14:09  ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-02 14:05  /tmp/demo                     ⎇ worktree-agent-a1b2c3                              agent-a1  1 hit  │   
+   │        ▸  Find every place that h╭─┤ Quit aigrep? ├─────────────────────────────────────╮                 14:05  ▰▰▰▰▰▰▰▱  │   
+   │    ▾ 2026-10-20 09:00  /tmp/gone │                                                      │         ✗ folder deleted  1 hit  │   
+   │──────────────────────────────────│  aig only added the shell hook to ~/.zshrc.          │──────────────────────────────────│   
+   │  ▍ context ±3 ·  cla  /tmp/demo ·│                                                      │               v open transcript  │   
+   │▌   14:03 ▸  Why does the API clie│                                                      │                                  │   
+   │    14:04 ◇  Let me look at the cl│  [q] quit   [esc] stay                               │                                  │   
+   │    14:04 ⚙  Grep /tmp/demo/src re│                                                      │                                  │   
+   │    14:05 ◇  The client retries wi╰──────────────────────────────────────────────────────╯                                  │   
+   │    14:05 ‹› let delay = backoff(attempt);                                                                                  │   
+   │    14:05 ◇  That spaces out the requests.                                                                                  │   
+   │    14:06 ±  /tmp/demo/src/client.rs                                                                                        │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+   ╭─┤ By harness ├─────────────────────╮  ╭─┤ Index ├──────────────────────────╮  ╭─┤ Same thing, headless ├───────────────────╮   
+   │                                    │  │                                    │  │                                            │   
+   │   cla  ███████████████████       5 │  │  sessions  13 in 5 stores          │  │  $ aig "rate limit" --harness cla --json   │   
+   │                                    │  │  on disk   22 KB · index ▒▒ KB     │  │    same hits as JSON                       │   
+   │                                    │  │  update╭───────────────────────────────────────────────────────────────────────────╮   
+   │                                    │  │  watchi│ ✓ added to ~/.zshrc · path copied · start aig with "aig" in a new shell   │   
+   │                                    │  │  semant╰───────────────────────────────────────────────────────────────────────────╯   
+   ╰────────────────────────────────────╯  ╰────────────────────────────────────╯  ╰────────────────────────────────────────────╯   
+                                                                                                                                    
+   q quit  ·  esc stay                                                                                                              
+                                                                                                                                    
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on
