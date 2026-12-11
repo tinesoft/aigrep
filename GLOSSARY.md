@@ -56,6 +56,11 @@ Reopening a session in its own harness, from the command the harness provides; n
 can resume.
 _Avoid_: Reopen, continue
 
+**Shell hook**:
+A small `aig` shell function the user adds to their shell once, so that choosing a project in aig
+moves the shell into that folder when aig exits; without it, aig can only copy the path.
+_Avoid_: Shell integration, cd wrapper, alias
+
 ### Searching
 
 **Index**:

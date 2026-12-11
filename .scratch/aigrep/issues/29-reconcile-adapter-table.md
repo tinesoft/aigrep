@@ -43,3 +43,9 @@ Scope calls:
 4. **Amp** keeps no local transcripts since 2026-04. Keep it (leftovers only, with a Sources note),
    drop it, or offer an opt-in `amp threads export` (which breaks local-only)?
 5. **Gemini CLI "legacy".** Its free and Pro users moved to the Antigravity CLI. Keep the label?
+
+Also port into `Main.dc.html` from [Exit actions](05-exit-actions.md): a pwsh tab in the shell hook
+modal; the new toast after appending the hook (`added to <rc> · path copied · start aig with "aig"
+in a new shell`) and the "didn't start through the hook" toast; the faint orphan `[r] resume in ~`
+for harnesses that resume only from the project folder; the faint `o` with its reason; and the Quit
+modal and summary copy after a hook append.

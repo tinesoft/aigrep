@@ -21,3 +21,8 @@ has shown `plan.md`'s model is too thin? Decide:
   several stores per adapter, adapter warnings (unknown or newer schema versions), support level,
   and parser sharing (Cline/Roo/Kilo-legacy; opencode/Kilo).
 - **Fixture layout and the read-only guard test.**
+
+Input from [Exit actions](05-exit-actions.md): each session also needs a `resume_needs_project`
+flag (Gemini CLI, Factory Droid, Aider, probably Qwen Code), so the orphan modal can disable
+"resume in ~". Resume templates are split with shell-words rules, and values are filled in for each
+argument after splitting.
