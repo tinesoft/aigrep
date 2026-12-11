@@ -1,0 +1,11 @@
+{
+  "sessionId": "c0000000-0000-4000-8000-00000000000d",
+  "title": "cn session",
+  "workspaceDirectory": "/home/user/proj/cli",
+  "history": [
+    { "message": { "role": "user", "content": "List the migrations" }, "contextItems": [] },
+    { "message": { "role": "assistant", "content": "", "toolCalls": [{ "id": "b1", "type": "function", "function": { "name": "Bash", "arguments": "{\"command\":\"ls migrations\"}" } }] }, "contextItems": [] },
+    { "message": { "role": "tool", "content": "0001_init.sql", "toolCallId": "b1" }, "contextItems": [] }
+  ],
+  "usage": { "totalCost": 0, "promptTokens": 10, "completionTokens": 2 }
+}

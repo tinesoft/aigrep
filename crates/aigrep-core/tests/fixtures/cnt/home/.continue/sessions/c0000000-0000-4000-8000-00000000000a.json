@@ -1,0 +1,50 @@
+{
+  "sessionId": "c0000000-0000-4000-8000-00000000000a",
+  "title": "Invoice export bug",
+  "workspaceDirectory": "/home/user/proj/billing",
+  "history": [
+    {
+      "message": { "role": "user", "content": "Why does the invoice export drop the VAT column?" },
+      "contextItems": []
+    },
+    {
+      "message": {
+        "role": "thinking",
+        "content": "inspect exporter"
+      },
+      "contextItems": []
+    },
+    {
+      "message": {
+        "role": "assistant",
+        "content": [{ "type": "text", "text": "Reading the exporter." }],
+        "toolCalls": [
+          { "id": "call_1", "type": "function", "function": { "name": "read_file", "arguments": "{\"filepath\":\"src/export.ts\"}" } },
+          { "id": "call_2", "type": "function", "function": { "name": "run_terminal_command", "arguments": "{\"command\":\"npm test export\"}" } }
+        ]
+      },
+      "contextItems": [],
+      "toolCallStates": [
+        { "toolCallId": "call_2", "status": "done", "parsedArgs": {}, "output": [{ "name": "Terminal", "description": "", "content": "1 failing: VAT column missing" }] }
+      ],
+      "promptLogs": [{ "modelTitle": "Claude Sonnet", "modelProvider": "anthropic", "prompt": "x", "completion": "y" }]
+    },
+    {
+      "message": { "role": "tool", "content": "export const columns = ['net'];", "toolCallId": "call_1" },
+      "contextItems": []
+    },
+    {
+      "message": {
+        "role": "assistant",
+        "content": "The column list omits VAT. Add it:\n```ts\nexport const columns = ['net', 'vat'];\n```",
+        "toolCalls": [
+          { "id": "call_3", "type": "function", "function": { "name": "single_find_and_replace", "arguments": "{\"filepath\":\"src/export.ts\",\"old_string\":\"['net']\",\"new_string\":\"['net', 'vat']\"}" } }
+        ]
+      },
+      "contextItems": [],
+      "promptLogs": [{ "modelTitle": "Claude Sonnet", "modelProvider": "anthropic", "prompt": "x", "completion": "y" }]
+    }
+  ],
+  "mode": "agent",
+  "chatModelTitle": "Claude Sonnet"
+}

@@ -1,0 +1,32 @@
+[
+  {
+    "session_id": "legacy-snake-case",
+    "title": "Old index entry",
+    "date_created": "2024-01-01"
+  },
+  {
+    "sessionId": "c0000000-0000-4000-8000-00000000000a",
+    "title": "Invoice export bug",
+    "dateCreated": "1764838800000",
+    "workspaceDirectory": "/home/user/proj/billing",
+    "messageCount": 2
+  },
+  {
+    "sessionId": "c0000000-0000-4000-8000-00000000000b",
+    "title": "Windows build",
+    "dateCreated": "1764925200000",
+    "workspaceDirectory": "file:///c%3A/Users/user/proj/win%20app"
+  },
+  {
+    "sessionId": "c0000000-0000-4000-8000-00000000000c",
+    "title": "WSL project",
+    "dateCreated": "1765011600000",
+    "workspaceDirectory": "vscode-remote://wsl+Ubuntu/home/user/proj/wsl"
+  },
+  {
+    "sessionId": "c0000000-0000-4000-8000-00000000000e",
+    "title": "Truncated",
+    "dateCreated": "1765098000000",
+    "workspaceDirectory": ""
+  }
+]

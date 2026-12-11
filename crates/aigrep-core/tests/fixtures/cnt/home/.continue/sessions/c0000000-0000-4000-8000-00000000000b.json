@@ -1,0 +1,9 @@
+{
+  "sessionId": "c0000000-0000-4000-8000-00000000000b",
+  "title": "Windows build",
+  "workspaceDirectory": "file:///c%3A/Users/user/proj/win%20app",
+  "history": [
+    { "message": { "role": "user", "content": [{ "type": "text", "text": "Fix the MSVC linker error" }, { "type": "imageUrl", "imageUrl": { "url": "data:" } }] }, "contextItems": [] },
+    { "message": { "role": "assistant", "content": "Link against advapi32.", "toolCalls": [{ "id": "w1", "type": "function", "function": { "name": "create_new_file", "arguments": "{\"filepath\":\"c:\\\\Users\\\\user\\\\proj\\\\win app\\\\build.rs\",\"contents\":\"fn main() {}\"}" } }] }, "contextItems": [] }
+  ]
+}
