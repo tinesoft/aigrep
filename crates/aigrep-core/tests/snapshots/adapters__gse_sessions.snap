@@ -1,0 +1,254 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: gse
+    id: 20250325_200615
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/goose/sessions/sessions.db"
+  project: /home/user/proj/queue
+  title: Explain the retry queue
+  branch: ~
+  models: []
+  started: "2025-03-25T20:06:15Z"
+  updated: "2025-03-25T20:06:40Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-03-25T20:06:15Z"
+      model: ~
+      text: Explain the retry queue
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-03-25T20:06:40Z"
+      model: ~
+      text: It retries with exponential backoff.
+      lang: ~
+      files: []
+- key:
+    harness: gse
+    id: 20251101_1
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/goose/sessions/sessions.db"
+  project: /home/user/proj/api
+  title: Fix pagination
+  branch: ~
+  models:
+    - claude-sonnet-5-20261001
+  started: "2025-11-01T12:26:40Z"
+  updated: "2025-11-01T12:30:40Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-01T12:26:40Z"
+      model: ~
+      text: Why does pagination skip the last page?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-01T12:27:40Z"
+      model: claude-sonnet-5-20261001
+      text: Let me run the tests.
+      lang: ~
+      files: []
+    - idx: 2
+      role: shell
+      ts: "2025-11-01T12:27:40Z"
+      model: claude-sonnet-5-20261001
+      text: "cargo test page\ntest page::last ... FAILED"
+      lang: ~
+      files: []
+    - idx: 3
+      role: diff
+      ts: "2025-11-01T12:28:40Z"
+      model: claude-sonnet-5-20261001
+      text: "/home/user/proj/api/src/page.rs\n-n / size\n+n.div_ceil(size)\nedited"
+      lang: ~
+      files:
+        - /home/user/proj/api/src/page.rs
+    - idx: 4
+      role: code
+      ts: "2025-11-01T12:28:40Z"
+      model: claude-sonnet-5-20261001
+      text: "/home/user/proj/api/tests/page.rs\n#[test] fn last_page() {}\nwritten"
+      lang: ~
+      files:
+        - /home/user/proj/api/tests/page.rs
+    - idx: 5
+      role: agent
+      ts: "2025-11-01T12:30:40Z"
+      model: claude-sonnet-5-20261001
+      text: "Fixed with a ceiling division:"
+      lang: ~
+      files: []
+    - idx: 6
+      role: code
+      ts: "2025-11-01T12:30:40Z"
+      model: claude-sonnet-5-20261001
+      text: n.div_ceil(size)
+      lang: rust
+      files: []
+- key:
+    harness: gse
+    id: 20251101_2
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/goose/sessions/sessions.db"
+  project: /home/user/proj/old
+  title: Rename the config loader
+  branch: ~
+  models:
+    - gpt-5.5
+  started: "2025-11-01T14:00:00Z"
+  updated: "2025-11-01T14:01:40Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-01T14:00:40Z"
+      model: ~
+      text: Rename load_cfg to load_config
+      lang: ~
+      files: []
+    - idx: 1
+      role: diff
+      ts: "2025-11-01T14:01:40Z"
+      model: ~
+      text: "/home/user/proj/old/src/cfg.rs\n-fn load_cfg\n+fn load_config\nok"
+      lang: ~
+      files:
+        - /home/user/proj/old/src/cfg.rs
+    - idx: 2
+      role: tool
+      ts: "2025-11-01T14:01:40Z"
+      model: ~
+      text: "text_editor view /home/user/proj/old/src/main.rs\nfn main() { load_cfg() }"
+      lang: ~
+      files:
+        - /home/user/proj/old/src/main.rs
+    - idx: 3
+      role: tool
+      ts: "2025-11-01T14:01:40Z"
+      model: ~
+      text: "linear__search config loader\nLIN-42 config loader"
+      lang: ~
+      files: []
+- key:
+    harness: gse
+    id: 20251101_3
+  synthetic_id: false
+  store: db
+  source_path: ".local/share/goose/sessions/sessions.db"
+  project: /home/user/proj/api
+  title: Find page callers
+  branch: ~
+  models:
+    - claude-haiku-5-20261001
+  started: "2025-11-01T12:30:00Z"
+  updated: "2025-11-01T12:31:40Z"
+  kind: Subagent
+  parent:
+    harness: gse
+    id: 20251101_1
+  forked_from: ~
+  imported_from: ~
+  resume_off: subagent · resume the parent session
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-01T12:30:40Z"
+      model: ~
+      text: List callers of paginate
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-01T12:31:40Z"
+      model: claude-haiku-5-20261001
+      text: Only src/api.rs calls paginate.
+      lang: ~
+      files: []
+- key:
+    harness: gse
+    id: 20250320_101500
+  synthetic_id: false
+  store: legacy
+  source_path: ".local/share/goose/sessions/20250320_101500.jsonl"
+  project: ~
+  title: Draft release notes
+  branch: ~
+  models: []
+  started: "2025-03-20T10:15:00Z"
+  updated: "2025-03-20T10:16:01Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-03-20T10:15:00Z"
+      model: ~
+      text: Draft the release notes for v2
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-03-20T10:16:00Z"
+      model: ~
+      text: Here is a draft of the notes.
+      lang: ~
+      files: []
+    - idx: 2
+      role: shell
+      ts: "2025-03-20T10:16:00Z"
+      model: ~
+      text: "git log --oneline v1..HEAD\nabc123 add export"
+      lang: ~
+      files: []
+- key:
+    harness: gse
+    id: 20250325_200615
+  synthetic_id: false
+  store: legacy
+  source_path: ".local/share/goose/sessions/20250325_200615.jsonl"
+  project: /home/user/proj/queue
+  title: Explain the retry queue
+  branch: ~
+  models: []
+  started: "2025-03-25T20:06:15Z"
+  updated: "2025-03-25T20:06:15Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-03-25T20:06:15Z"
+      model: ~
+      text: STALE legacy copy of the retry queue question
+      lang: ~
+      files: []

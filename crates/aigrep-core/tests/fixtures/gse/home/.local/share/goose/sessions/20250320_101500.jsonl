@@ -1,0 +1,5 @@
+{"working_dir": "", "description": "Draft release notes", "message_count": 2}
+{"id": "a", "role": "user", "created": 1742465700, "content": [{"type": "text", "text": "Draft the release notes for v2"}]}
+{"id": "b", "role": "assistant", "created": 1742465760, "content": [{"type": "text", "text": "Here is a draft of the notes."}, {"type": "toolRequest", "id": "x", "toolCall": {"status": "success", "value": {"name": "developer__shell", "arguments": {"command": "git log --oneline v1..HEAD"}}}}]}
+{"id": "c", "role": "user", "created": 1742465761, "content": [{"type": "toolResponse", "id": "x", "toolResult": {"status": "success", "value": {"content": [{"type": "text", "text": "abc123 add export"}], "isError": false}}}]}
+{broken line

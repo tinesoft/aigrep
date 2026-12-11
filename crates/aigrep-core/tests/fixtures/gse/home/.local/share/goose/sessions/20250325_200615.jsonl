@@ -1,0 +1,2 @@
+{"working_dir": "/home/user/proj/queue", "description": "Explain the retry queue", "message_count": 1}
+{"id": "a", "role": "user", "created": 1742933175, "content": [{"type": "text", "text": "STALE legacy copy of the retry queue question"}]}

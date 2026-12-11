@@ -1,0 +1,180 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: zed
+    id: 11111111-aaaa-4aaa-8aaa-111111111111
+  synthetic_id: false
+  store: threads
+  source_path: ".local/share/zed/threads/threads.db"
+  project: /home/user/proj/chat-docs
+  title: Flaky websocket reconnect
+  branch: fix/reconnect
+  models:
+    - claude-sonnet-5
+  started: "2026-11-02T09:00:00Z"
+  updated: "2026-11-02T09:20:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: ~
+      model: ~
+      text: "Why does the websocket reconnect loop spin?\nfn reconnect() { loop {} }"
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: ~
+      model: claude-sonnet-5
+      text: Let me run the tests first.
+      lang: ~
+      files: []
+    - idx: 2
+      role: shell
+      ts: ~
+      model: claude-sonnet-5
+      text: "cargo test ws\ntest ws::reconnect ... FAILED"
+      lang: ~
+      files: []
+    - idx: 3
+      role: tool
+      ts: ~
+      model: claude-sonnet-5
+      text: "read_file chat/src/ws.rs\nfn reconnect() { loop {} }"
+      lang: ~
+      files:
+        - chat/src/ws.rs
+    - idx: 4
+      role: diff
+      ts: ~
+      model: claude-sonnet-5
+      text: "chat/src/ws.rs\nAdd backoff to reconnect\nEdited chat/src/ws.rs"
+      lang: ~
+      files:
+        - chat/src/ws.rs
+    - idx: 5
+      role: agent
+      ts: ~
+      model: claude-sonnet-5
+      text: "Added a backoff:"
+      lang: ~
+      files: []
+    - idx: 6
+      role: code
+      ts: ~
+      model: claude-sonnet-5
+      text: sleep(backoff(attempt));
+      lang: rust
+      files: []
+    - idx: 7
+      role: agent
+      ts: ~
+      model: claude-sonnet-5
+      text: That stops the spin.
+      lang: ~
+      files: []
+    - idx: 8
+      role: user
+      ts: ~
+      model: ~
+      text: "Thanks, ship it"
+      lang: ~
+      files: []
+- key:
+    harness: zed
+    id: 22222222-bbbb-4bbb-8bbb-222222222222
+  synthetic_id: false
+  store: threads
+  source_path: ".local/share/zed/threads/threads.db"
+  project: /home/user/proj/chat
+  title: Find reconnect callers
+  branch: ~
+  models:
+    - claude-haiku-5
+  started: "2026-11-02T09:05:00Z"
+  updated: "2026-11-02T09:10:00Z"
+  kind: Subagent
+  parent:
+    harness: zed
+    id: 11111111-aaaa-4aaa-8aaa-111111111111
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: ~
+      model: ~
+      text: List callers of reconnect
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: ~
+      model: claude-haiku-5
+      text: Only src/client.rs calls it.
+      lang: ~
+      files: []
+- key:
+    harness: zed
+    id: 33333333-cccc-4ccc-8ccc-333333333333
+  synthetic_id: false
+  store: threads
+  source_path: ".local/share/zed/threads/threads.db"
+  project: /home/user/proj/docs
+  title: Old docs question
+  branch: main
+  models: []
+  started: "2026-01-05T12:00:00Z"
+  updated: "2026-01-05T12:00:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: ~
+      model: ~
+      text: Summarise the docs folder
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: ~
+      model: ~
+      text: It holds the user guide.
+      lang: ~
+      files: []
+- key:
+    harness: zed
+    id: 44444444-dddd-4ddd-8ddd-444444444444
+  synthetic_id: false
+  store: threads
+  source_path: ".local/share/zed/threads/threads.db"
+  project: ~
+  title: Scratch question
+  branch: ~
+  models: []
+  started: "2026-03-01T07:55:00Z"
+  updated: "2026-03-01T08:00:00Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: ~
+      model: ~
+      text: "What is a monad, briefly?"
+      lang: ~
+      files: []

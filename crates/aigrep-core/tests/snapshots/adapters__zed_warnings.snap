@@ -1,0 +1,9 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- UnknownSchema:
+    version: Zed thread version 9.9.9
+- ParseErrors:
+    count: 1
+    first: "thread 66666666-ffff-4fff-8fff-666666666666: zstd: Unknown frame descriptor"
