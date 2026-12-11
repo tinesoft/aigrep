@@ -2,3 +2,4 @@
 
 pub(super) mod cline_tasks;
 pub(super) mod opencode_db;
+pub(super) mod vscode;

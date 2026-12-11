@@ -1448,3 +1448,251 @@ fn devin_reads_the_main_chain_with_tool_results_attached() {
         Some(std::path::Path::new("/home/user/proj/web"))
     );
 }
+
+#[test]
+fn copilot_vscode_sessions() {
+    let read = read_all(HarnessId::Cpv);
+    insta::assert_yaml_snapshot!("cpv_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("cpv_warnings", read.warnings);
+}
+
+#[test]
+fn copilot_vscode_reads_every_user_data_dir_and_store_generation() {
+    use std::path::Path;
+    let read = read_all(HarnessId::Cpv);
+    let found: Vec<(&str, &str, Option<&Path>, Option<&str>)> = read
+        .sessions
+        .iter()
+        .map(|s| {
+            (
+                &s.key.id[33..],
+                s.store,
+                s.project.as_deref(),
+                s.title.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            // Linux Stable, .jsonl mutation logs (G: unknown version, I: empty, both skipped)
+            (
+                "001",
+                "workspace",
+                Some(Path::new("/home/dev/code/shop")),
+                Some("Checkout flake fix")
+            ),
+            (
+                "006",
+                "workspace",
+                Some(Path::new("/home/dev/code/shop")),
+                Some("Stale index title")
+            ),
+            (
+                "008",
+                "workspace",
+                Some(Path::new("/home/dev/code/shop")),
+                Some("Basket totals")
+            ),
+            // WSL remote folder: the remote path
+            (
+                "002",
+                "workspace",
+                Some(Path::new("/home/dev/code/api")),
+                None
+            ),
+            // Windows: empty window (index title in the global state.vscdb), then transferred
+            ("004", "global", None, Some("Regex for semver")),
+            (
+                "005",
+                "global",
+                Some(Path::new("c:/Users/dev/code/migrate")),
+                None
+            ),
+            // macOS Insiders, legacy .json in a .code-workspace
+            (
+                "003",
+                "workspace",
+                Some(Path::new("/Users/dev/code/monorepo")),
+                Some("Monorepo packages")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn copilot_vscode_replays_the_mutation_log_into_one_role_per_message() {
+    let read = read_all(HarnessId::Cpv);
+    let a = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.ends_with("001"))
+        .unwrap();
+    let roles: Vec<(Role, &str)> = a
+        .messages
+        .iter()
+        .map(|m| (m.role, m.text.lines().next().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            (Role::User, "Why is the checkout test flaky?"),
+            (Role::Agent, "Looking at the test timing."),
+            (
+                Role::Agent,
+                "The test races the payment mock. checkout.rs awaits nothing:"
+            ),
+            (Role::Code, "mock.await_ready().await;"),
+            (Role::Agent, "Add that line."),
+            (Role::User, "Apply it and run the tests"),
+            (Role::Tool, "copilot_readFile Reading checkout.rs"),
+            (Role::Diff, "/home/dev/code/shop/tests/checkout.rs"),
+            (Role::Shell, "cargo test checkout"),
+            (Role::Agent, "All green now."),
+            (Role::User, "Thanks, commit it"),
+            (Role::Agent, "Committed."),
+        ]
+    );
+    assert_eq!(a.branch.as_deref(), Some("fix/flaky-checkout"));
+    assert_eq!(a.models, ["copilot/gpt-5.5", "copilot/claude-sonnet-5"]);
+    let f = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.ends_with("006"))
+        .unwrap();
+    assert_eq!(f.messages[0].text, "Rename the cart module");
+}
+
+#[test]
+fn cursor_sessions() {
+    let read = read_all(HarnessId::Cur);
+    insta::assert_yaml_snapshot!("cur_sessions", read.sessions);
+    insta::assert_yaml_snapshot!("cur_warnings", read.warnings);
+}
+
+#[test]
+fn cursor_maps_transcripts_to_projects_and_only_cli_sessions_resume() {
+    use std::path::Path;
+    let read = read_all(HarnessId::Cur);
+    let found: Vec<(&str, &str, Option<&Path>, Option<&str>)> = read
+        .sessions
+        .iter()
+        .map(|s| {
+            (
+                &s.key.id[33..],
+                s.store,
+                s.project.as_deref(),
+                s.title.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            // IDE transcripts: project from the workspace mapping, else the folder slug
+            (
+                "003",
+                "ide",
+                Some(Path::new("/home/dev/code/api")),
+                Some("Orders pagination")
+            ),
+            ("001", "ide", None, None),
+            (
+                "001",
+                "ide",
+                Some(Path::new("/home/dev/code/mobile-app")),
+                Some("Offline queue drops")
+            ),
+            (
+                "002",
+                "ide",
+                Some(Path::new("/home/dev/code/mobile-app")),
+                None
+            ),
+            (
+                "001",
+                "ide",
+                Some(Path::new("/home/dev/code/mobile-app")),
+                None
+            ),
+            ("004", "ide", None, None),
+            // The CLI store
+            (
+                "001",
+                "cli",
+                Some(Path::new("/home/dev/code/cli-tool")),
+                Some("Verbose flag")
+            ),
+        ]
+    );
+    let resumable = |store: &str| {
+        let info = registry()
+            .iter()
+            .find(|a| a.info().id == HarnessId::Cur)
+            .unwrap()
+            .info();
+        let desc = info.stores.iter().find(|d| d.id == store).unwrap();
+        matches!(desc.resume, aigrep_core::ResumeSpec::Command { .. })
+    };
+    assert!(resumable("cli"));
+    assert!(!resumable("ide"));
+}
+
+#[test]
+fn cursor_transcripts_and_cli_store_give_one_role_per_message() {
+    let read = read_all(HarnessId::Cur);
+    let roles = |s: &aigrep_core::Session| -> Vec<(Role, String)> {
+        s.messages
+            .iter()
+            .map(|m| (m.role, m.text.lines().next().unwrap_or("").to_owned()))
+            .collect()
+    };
+    let c1 = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.ends_with("0001") && s.key.id.starts_with("c000"))
+        .unwrap();
+    let want = |v: &[(Role, &str)]| -> Vec<(Role, String)> {
+        v.iter().map(|(r, t)| (*r, t.to_string())).collect()
+    };
+    assert_eq!(
+        roles(c1),
+        want(&[
+            (Role::User, "Why does the offline queue drop writes?"),
+            (Role::Agent, "Let me read the queue."),
+            (Role::Tool, "read_file src/queue.ts"),
+            (Role::Agent, "It never persists before flush:"),
+            (Role::Code, "await store.persist(queue);"),
+            (Role::Diff, "src/queue.ts"),
+            (Role::Shell, "npm test -- queue"),
+            (Role::User, "Thanks"),
+            (Role::Agent, "Glad it works."),
+        ])
+    );
+    assert_eq!(c1.models, ["claude-4.5-sonnet-thinking"]);
+    // The prompt's own <timestamp> (UTC-8) when the composer header has none.
+    assert_eq!(
+        c1.messages[7].ts.unwrap().to_rfc3339(),
+        "2025-11-30T11:01:00+00:00"
+    );
+    let sub = read
+        .sessions
+        .iter()
+        .find(|s| s.key.id.starts_with("5000"))
+        .unwrap();
+    assert_eq!(sub.kind, aigrep_core::SessionKind::Subagent);
+    assert!(sub.parent.as_ref().unwrap().id.ends_with("0002"));
+    let cli = read.sessions.iter().find(|s| s.store == "cli").unwrap();
+    assert_eq!(
+        roles(cli),
+        want(&[
+            (Role::User, "Add a --verbose flag"),
+            (Role::Agent, "Flags live in cli.rs."),
+            (Role::Agent, "Adding it."),
+            (Role::Shell, "cargo build"),
+            (Role::Agent, "Done: `--verbose` prints each step."),
+        ])
+    );
+    assert_eq!(cli.messages[3].text, "cargo build\nFinished dev profile");
+    assert_eq!(cli.models, ["gpt-5.5"]);
+}

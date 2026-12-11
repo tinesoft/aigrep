@@ -61,8 +61,8 @@ impl Fixture {
     }
 }
 
-/// Copies a fixture tree. SQLite stores are committed as SQL text (`<name>.db.sql`); the copy
-/// holds the database built from it (`<name>.db`).
+/// Copies a fixture tree. SQLite stores are committed as SQL text (`<name>.db.sql`,
+/// `state.vscdb.sql`); the copy holds the database built from it (`<name>.db`, `state.vscdb`).
 pub fn copy_tree(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap() {
@@ -70,9 +70,9 @@ pub fn copy_tree(from: &Path, to: &Path) {
         let name = entry.file_name().to_string_lossy().into_owned();
         if entry.file_type().unwrap().is_dir() {
             copy_tree(&entry.path(), &to.join(&name));
-        } else if let Some(db) = name.strip_suffix(".db.sql") {
+        } else if let Some(db) = name.strip_suffix(".sql") {
             let sql = fs::read_to_string(entry.path()).unwrap();
-            let conn = rusqlite::Connection::open(to.join(format!("{db}.db"))).unwrap();
+            let conn = rusqlite::Connection::open(to.join(db)).unwrap();
             conn.execute_batch(&sql).unwrap();
         } else {
             fs::copy(entry.path(), to.join(&name)).unwrap();

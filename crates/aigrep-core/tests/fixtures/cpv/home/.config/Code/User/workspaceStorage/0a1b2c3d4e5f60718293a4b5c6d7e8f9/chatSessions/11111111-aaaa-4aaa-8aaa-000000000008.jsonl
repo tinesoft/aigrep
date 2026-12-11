@@ -1,0 +1,4 @@
+{"kind":0,"v":{"version":3,"sessionId":"11111111-aaaa-4aaa-8aaa-000000000008","creationDate":1764500780000,"initialLocation":"panel","responderUsername":"GitHub Copilot","requests":[{"requestId":"r1","timestamp":1764500780000,"message":{"text":"Explain the basket totals","parts":[]},"modelId":"copilot/gpt-5.5","response":[{"value":"They sum line items."}],"elapsedMs":30000,"modelState":{"value":1}}]}}
+{not json
+{"kind":7,"k":["x"]}
+{"kind":1,"k":["customTitle"],"v":"Basket totals"}

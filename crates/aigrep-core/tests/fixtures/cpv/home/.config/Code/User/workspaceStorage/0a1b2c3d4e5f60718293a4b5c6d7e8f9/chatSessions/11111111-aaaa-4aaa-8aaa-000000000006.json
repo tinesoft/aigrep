@@ -1,0 +1,1 @@
+{"version":3,"sessionId":"11111111-aaaa-4aaa-8aaa-000000000006","creationDate":1764500600000,"initialLocation":"panel","responderUsername":"GitHub Copilot","requests":[{"requestId":"r1","timestamp":1764500660000,"message":{"text":"STALE json copy","parts":[]},"modelId":"copilot/gpt-5.5","response":[],"elapsedMs":30000,"modelState":{"value":1}}]}

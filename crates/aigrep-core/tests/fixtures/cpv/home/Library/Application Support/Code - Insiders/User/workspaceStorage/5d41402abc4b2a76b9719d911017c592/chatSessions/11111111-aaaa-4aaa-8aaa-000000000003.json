@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "sessionId": "11111111-aaaa-4aaa-8aaa-000000000003",
+  "creationDate": 1764501800000,
+  "initialLocation": "panel",
+  "responderUsername": "GitHub Copilot",
+  "requests": [
+    {
+      "requestId": "r1",
+      "timestamp": 1764501860000,
+      "message": "Old string message: list the packages",
+      "response": [
+        {
+          "value": "There are three packages."
+        }
+      ],
+      "agent": {
+        "id": "github.copilot.default"
+      }
+    }
+  ],
+  "computedTitle": "Monorepo packages"
+}

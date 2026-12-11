@@ -1,0 +1,306 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.sessions
+---
+- key:
+    harness: cpv
+    id: 11111111-aaaa-4aaa-8aaa-000000000001
+  synthetic_id: false
+  store: workspace
+  source_path: ".config/Code/User/workspaceStorage/0a1b2c3d4e5f60718293a4b5c6d7e8f9/chatSessions/11111111-aaaa-4aaa-8aaa-000000000001.jsonl"
+  project: /home/dev/code/shop
+  title: Checkout flake fix
+  branch: fix/flaky-checkout
+  models:
+    - copilot/gpt-5.5
+    - copilot/claude-sonnet-5
+  started: "2025-11-30T10:53:20Z"
+  updated: "2025-11-30T11:01:50Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T10:54:20Z"
+      model: ~
+      text: Why is the checkout test flaky?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T10:54:20Z"
+      model: copilot/gpt-5.5
+      text: Looking at the test timing.
+      lang: ~
+      files: []
+    - idx: 2
+      role: agent
+      ts: "2025-11-30T10:54:20Z"
+      model: copilot/gpt-5.5
+      text: "The test races the payment mock. checkout.rs awaits nothing:"
+      lang: ~
+      files: []
+    - idx: 3
+      role: code
+      ts: "2025-11-30T10:54:20Z"
+      model: copilot/gpt-5.5
+      text: mock.await_ready().await;
+      lang: rust
+      files: []
+    - idx: 4
+      role: agent
+      ts: "2025-11-30T10:54:20Z"
+      model: copilot/gpt-5.5
+      text: Add that line.
+      lang: ~
+      files: []
+    - idx: 5
+      role: user
+      ts: "2025-11-30T10:58:20Z"
+      model: ~
+      text: Apply it and run the tests
+      lang: ~
+      files: []
+    - idx: 6
+      role: tool
+      ts: "2025-11-30T10:58:20Z"
+      model: copilot/gpt-5.5
+      text: copilot_readFile Reading checkout.rs
+      lang: ~
+      files: []
+    - idx: 7
+      role: diff
+      ts: "2025-11-30T10:58:20Z"
+      model: copilot/gpt-5.5
+      text: "/home/dev/code/shop/tests/checkout.rs\n    mock.await_ready().await;\n"
+      lang: ~
+      files:
+        - /home/dev/code/shop/tests/checkout.rs
+    - idx: 8
+      role: shell
+      ts: "2025-11-30T10:58:20Z"
+      model: copilot/gpt-5.5
+      text: "cargo test checkout\ntest checkout ... ok"
+      lang: ~
+      files: []
+    - idx: 9
+      role: agent
+      ts: "2025-11-30T10:58:20Z"
+      model: copilot/gpt-5.5
+      text: All green now.
+      lang: ~
+      files: []
+    - idx: 10
+      role: user
+      ts: "2025-11-30T11:01:20Z"
+      model: ~
+      text: "Thanks, commit it"
+      lang: ~
+      files: []
+    - idx: 11
+      role: agent
+      ts: "2025-11-30T11:01:20Z"
+      model: copilot/claude-sonnet-5
+      text: Committed.
+      lang: ~
+      files: []
+- key:
+    harness: cpv
+    id: 11111111-aaaa-4aaa-8aaa-000000000006
+  synthetic_id: false
+  store: workspace
+  source_path: ".config/Code/User/workspaceStorage/0a1b2c3d4e5f60718293a4b5c6d7e8f9/chatSessions/11111111-aaaa-4aaa-8aaa-000000000006.jsonl"
+  project: /home/dev/code/shop
+  title: Stale index title
+  branch: ~
+  models:
+    - copilot/gpt-5.5
+  started: "2025-11-30T11:03:20Z"
+  updated: "2025-11-30T11:04:50Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:04:20Z"
+      model: ~
+      text: Rename the cart module
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:04:20Z"
+      model: copilot/gpt-5.5
+      text: Renamed to basket.
+      lang: ~
+      files: []
+- key:
+    harness: cpv
+    id: 11111111-aaaa-4aaa-8aaa-000000000008
+  synthetic_id: false
+  store: workspace
+  source_path: ".config/Code/User/workspaceStorage/0a1b2c3d4e5f60718293a4b5c6d7e8f9/chatSessions/11111111-aaaa-4aaa-8aaa-000000000008.jsonl"
+  project: /home/dev/code/shop
+  title: Basket totals
+  branch: ~
+  models:
+    - copilot/gpt-5.5
+  started: "2025-11-30T11:06:20Z"
+  updated: "2025-11-30T11:06:50Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:06:20Z"
+      model: ~
+      text: Explain the basket totals
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:06:20Z"
+      model: copilot/gpt-5.5
+      text: They sum line items.
+      lang: ~
+      files: []
+- key:
+    harness: cpv
+    id: 11111111-aaaa-4aaa-8aaa-000000000002
+  synthetic_id: false
+  store: workspace
+  source_path: ".config/Code/User/workspaceStorage/9f8e7d6c5b4a39281706f5e4d3c2b1a0/chatSessions/11111111-aaaa-4aaa-8aaa-000000000002.jsonl"
+  project: /home/dev/code/api
+  title: ~
+  branch: ~
+  models:
+    - copilot/gpt-5.5
+  started: "2025-11-30T11:13:20Z"
+  updated: "2025-11-30T11:14:50Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:14:20Z"
+      model: ~
+      text: Where are webhook retries configured?
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:14:20Z"
+      model: copilot/gpt-5.5
+      text: "In `config/webhooks.toml`."
+      lang: ~
+      files: []
+- key:
+    harness: cpv
+    id: 11111111-aaaa-4aaa-8aaa-000000000004
+  synthetic_id: false
+  store: global
+  source_path: AppData/Roaming/Code/User/globalStorage/emptyWindowChatSessions/11111111-aaaa-4aaa-8aaa-000000000004.jsonl
+  project: ~
+  title: Regex for semver
+  branch: ~
+  models:
+    - copilot/gpt-5.5
+  started: "2025-11-30T11:33:20Z"
+  updated: "2025-11-30T11:34:50Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:34:20Z"
+      model: ~
+      text: Write a regex for semver
+      lang: ~
+      files: []
+    - idx: 1
+      role: code
+      ts: "2025-11-30T11:34:20Z"
+      model: copilot/gpt-5.5
+      text: "^\\d+\\.\\d+\\.\\d+$"
+      lang: regex
+      files: []
+- key:
+    harness: cpv
+    id: 11111111-aaaa-4aaa-8aaa-000000000005
+  synthetic_id: false
+  store: global
+  source_path: AppData/Roaming/Code/User/globalStorage/transferredChatSessions/11111111-aaaa-4aaa-8aaa-000000000005.json
+  project: "c:/Users/dev/code/migrate"
+  title: ~
+  branch: ~
+  models:
+    - copilot/gpt-5.5
+  started: "2025-11-30T11:43:20Z"
+  updated: "2025-11-30T11:44:50Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:44:20Z"
+      model: ~
+      text: Continue the migration plan
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:44:20Z"
+      model: copilot/gpt-5.5
+      text: "Step two: backfill."
+      lang: ~
+      files: []
+- key:
+    harness: cpv
+    id: 11111111-aaaa-4aaa-8aaa-000000000003
+  synthetic_id: false
+  store: workspace
+  source_path: Library/Application Support/Code - Insiders/User/workspaceStorage/5d41402abc4b2a76b9719d911017c592/chatSessions/11111111-aaaa-4aaa-8aaa-000000000003.json
+  project: /Users/dev/code/monorepo
+  title: Monorepo packages
+  branch: ~
+  models: []
+  started: "2025-11-30T11:23:20Z"
+  updated: "2025-11-30T11:24:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: "2025-11-30T11:24:20Z"
+      model: ~
+      text: "Old string message: list the packages"
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: "2025-11-30T11:24:20Z"
+      model: ~
+      text: There are three packages.
+      lang: ~
+      files: []

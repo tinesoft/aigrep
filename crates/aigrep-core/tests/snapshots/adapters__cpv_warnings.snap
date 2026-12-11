@@ -1,0 +1,11 @@
+---
+source: crates/aigrep-core/tests/adapters.rs
+expression: read.warnings
+---
+- UnknownSchema:
+    version: chat session version 9
+- UnknownSchema:
+    version: chat mutation kind 7
+- ParseErrors:
+    count: 1
+    first: "11111111-aaaa-4aaa-8aaa-000000000008.jsonl:2: key must be a string at line 1 column 2"

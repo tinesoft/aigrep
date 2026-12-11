@@ -1,0 +1,2 @@
+CREATE TABLE ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB);
+INSERT INTO ItemTable VALUES ('chat.ChatSessionStore.index', '{"version":1,"entries":{"11111111-aaaa-4aaa-8aaa-000000000001":{"sessionId":"11111111-aaaa-4aaa-8aaa-000000000001","title":"Flaky checkout test","lastMessageDate":1764500540000,"isEmpty":false},"11111111-aaaa-4aaa-8aaa-000000000006":{"sessionId":"11111111-aaaa-4aaa-8aaa-000000000006","title":"Stale index title","lastMessageDate":1764500540000,"isEmpty":false}}}');
