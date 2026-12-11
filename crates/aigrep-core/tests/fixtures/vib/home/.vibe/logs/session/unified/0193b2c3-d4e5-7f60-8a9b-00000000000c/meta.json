@@ -1,0 +1,13 @@
+{
+  "session_id": "0193b2c3-d4e5-7f60-8a9b-00000000000c",
+  "start_time": "2026-12-05T14:00:00+00:00",
+  "end_time": null,
+  "git_branch": null,
+  "environment": {
+    "working_directory": "/home/fixture/proj/tok"
+  },
+  "title": null,
+  "title_source": "auto",
+  "total_messages": 0,
+  "username": "fixture"
+}

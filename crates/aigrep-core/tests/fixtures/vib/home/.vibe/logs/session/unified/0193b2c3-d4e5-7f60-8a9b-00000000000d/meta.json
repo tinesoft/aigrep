@@ -1,0 +1,18 @@
+{
+  "session_id": "0193b2c3-d4e5-7f60-8a9b-00000000000d",
+  "start_time": "2026-12-05T14:30:00Z",
+  "end_time": null,
+  "git_branch": null,
+  "environment": {
+    "working_directory": "/home/fixture/proj/tok"
+  },
+  "title": "cache fork",
+  "title_source": "auto",
+  "total_messages": 0,
+  "username": "fixture",
+  "parent_session_id": "0193b2c3-d4e5-7f60-8a9b-00000000000a",
+  "origin_directory": "/home/fixture/proj/gone",
+  "config": {
+    "active_model": "devstral-2"
+  }
+}

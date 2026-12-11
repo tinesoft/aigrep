@@ -16,6 +16,9 @@ fn headless_search_prints_redacted_secrets() {
         .env_remove("CODEX_HOME")
         .env_remove("XDG_DATA_HOME")
         .env_remove("OPENCODE_DB")
+        .env_remove("VIBE_HOME")
+        .env_remove("CONTINUE_GLOBAL_DIR")
+        .env_remove("FACTORY_HOME")
         .output()
         .expect("binary runs");
     assert!(out.status.success());

@@ -14,7 +14,8 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, mtime, parse_ts, sorted_dirs, sorted_entries, split_fences, str_at, ParseErrors,
+    append, mtime, parse_ts, sorted_dirs, sorted_entries, split_fences, str_at, tool_text,
+    ParseErrors,
 };
 use super::{Adapter, AdapterWarning, Sink, StoreFile};
 use crate::model::{
@@ -346,13 +347,4 @@ fn block_text(content: Option<&Value>) -> String {
             .join("\n"),
         _ => String::new(),
     }
-}
-
-/// `name` followed by the tool's string arguments.
-fn tool_text(name: &str, input: &Value) -> String {
-    let values: Vec<&str> = match input {
-        Value::Object(map) => map.values().filter_map(Value::as_str).collect(),
-        _ => vec![],
-    };
-    format!("{name} {}", values.join(" ")).trim_end().to_owned()
 }

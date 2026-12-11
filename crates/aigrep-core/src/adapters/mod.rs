@@ -15,6 +15,7 @@ mod factory_droid;
 mod formats;
 mod opencode;
 pub(crate) mod snapshot;
+mod vibe;
 
 /// A rescan unit: one file of a harness store.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,6 +93,7 @@ pub trait Adapter: Sync {
 static REGISTRY: &[&dyn Adapter] = &[
     &claude_code::ClaudeCode,
     &codex::Codex,
+    &vibe::Vibe,
     &opencode::OpenCode,
     &factory_droid::FactoryDroid,
     &continue_dev::Continue,

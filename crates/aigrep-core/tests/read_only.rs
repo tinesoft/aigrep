@@ -87,6 +87,9 @@ fn a_full_index_of_every_fixture_store_leaves_the_stores_untouched() {
         ("rate limit", HarnessId::Cla),
         ("cent drift", HarnessId::Cdx),
         ("checkout slow", HarnessId::Opc),
+        ("tokenizer cache", HarnessId::Vib),
+        ("webhook signature", HarnessId::Fdr),
+        ("invoice export", HarnessId::Cnt),
     ] {
         let found = core.search(&Query::literal(text)).unwrap();
         let harnesses: Vec<_> = found.groups.iter().map(|g| g.harness).collect();
