@@ -22,7 +22,7 @@ release on macOS, Linux and Windows.
 and every "Not yet specified" patch under "may still hold a decision" has either graduated into a
 ticket and been resolved, or been judged settled enough for the spec.
 
-**Handed off 2026-12-11:** the spec is [`spec.md`](spec.md). Next: `/to-tickets`.
+**Handed off 2026-12-11:** the spec is [`spec.md`](spec.md), split into build tickets under [`../aigrep-build/issues/`](../aigrep-build/issues/). Next: `/implement` from ticket 01.
 
 ## Notes
 
