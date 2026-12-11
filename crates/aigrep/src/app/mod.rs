@@ -6,6 +6,7 @@
 //! dispatched from `ui::draw`, and its hints in `ui::chrome::hints`. Adding a modal: a [`Modal`]
 //! variant, its keys in [`App::modal_key`], and its body in `ui::modals`.
 
+mod exit;
 mod reader;
 mod results;
 
@@ -21,6 +22,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::Frame;
 
+pub use exit::{Effect, HookEnv};
 pub use reader::Reader;
 pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
 
@@ -65,6 +67,8 @@ pub enum Screen {
 pub enum Modal {
     Help,
     Quit,
+    /// One-time setup of the shell hook, offered by `enter`.
+    Hook,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +107,8 @@ pub enum Click {
     ToggleHarness(HarnessId),
     /// A hit in the reader's hit map, by index into [`Reader::hits`].
     ReaderHit(usize),
+    /// A shell tab of the hook modal, by index.
+    HookShell(usize),
     CloseModal,
     /// Swallows the click (a modal's body).
     Nothing,
@@ -135,6 +141,7 @@ pub struct AppOptions {
     pub truecolor: bool,
     /// Whether a project folder still exists (orphans show `✗ folder deleted`).
     pub project_exists: Box<dyn Fn(&Path) -> bool>,
+    pub hook: HookEnv,
 }
 
 impl AppOptions {
@@ -146,6 +153,7 @@ impl AppOptions {
             now: None,
             truecolor: crate::theme::truecolor_supported(),
             project_exists: Box::new(|p: &Path| p.is_dir()),
+            hook: HookEnv::detect(env, aigrep_core::hook::Platform::current()),
         }
     }
 }
@@ -177,6 +185,7 @@ pub struct App {
     pub(crate) hits: HitRegistry,
     pub(crate) reader: Option<Reader>,
     context: Option<(SessionKey, Vec<Message>)>,
+    exit: exit::ExitState,
 }
 
 impl App {
@@ -208,6 +217,7 @@ impl App {
             hits: HitRegistry::default(),
             reader: None,
             context: None,
+            exit: Default::default(),
         }
     }
 
@@ -262,9 +272,10 @@ impl App {
             .results()
             .map_or((0, 0), |r| (r.hit_count, r.session_count));
         format!(
-            "aigrep · {} in {} · read-only, nothing changed",
+            "aigrep · {} in {} · {}",
             plural(hits, "hit"),
-            plural(sessions, "session")
+            plural(sessions, "session"),
+            self.summary_tail()
         )
     }
 
@@ -348,6 +359,7 @@ impl App {
                     r.go_to_hit(i);
                 }
             }
+            Click::HookShell(i) => self.select_hook_tab(i),
             Click::CloseModal => {
                 self.modals.pop();
             }
@@ -386,6 +398,7 @@ impl App {
                 self.modals.pop();
             }
             (Modal::Quit, KeyCode::Char('q') | KeyCode::Enter) => return Control::Quit,
+            (Modal::Hook, code) => self.hook_key(code),
             _ => {}
         }
         Control::Continue
@@ -461,6 +474,7 @@ impl App {
     fn results_key(&mut self, code: KeyCode) {
         match code {
             KeyCode::Char('/') => self.focus = true,
+            KeyCode::Enter => self.cd(),
             KeyCode::Tab => self.cycle_mode(),
             KeyCode::Char('t') => self.toggle_theme(),
             KeyCode::Char('T') => self.cycle_accent(),

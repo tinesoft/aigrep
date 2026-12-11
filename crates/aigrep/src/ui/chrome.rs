@@ -242,6 +242,15 @@ fn hints_for(app: &App) -> Vec<Hint> {
         return match m {
             Modal::Quit => vec![hint("q", "quit"), hint("esc", "stay")],
             Modal::Help => vec![hint("esc", "close")],
+            Modal::Hook => {
+                let rc = app.display_path(app.hook_tab().1);
+                vec![
+                    hint("enter", &format!("append to {rc}")),
+                    hint("c", "copy"),
+                    hint("tab", "shell"),
+                    hint("esc", "not now"),
+                ]
+            }
         };
     }
     if app.screen() == Screen::Start {

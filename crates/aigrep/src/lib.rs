@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod config;
+mod effects;
 mod headless;
 pub mod theme;
 mod tui;
@@ -11,6 +12,7 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use aigrep_core::hook::{self, Shell};
 use aigrep_core::{tokenize, Aigrep, Env, Error, MatchMode, Query, RescanSummary, TokenKind};
 use clap::{Parser, Subcommand, ValueEnum};
 
@@ -71,6 +73,13 @@ enum Command {
     },
     /// Serve the index over MCP (coming in v1.1).
     Mcp,
+    /// Print the shell hook that lets `enter` cd into a project when aig exits.
+    /// Add `eval "$(aig init zsh)"` (bash alike), `aig init fish | source` or
+    /// `Invoke-Expression (& aig init pwsh | Out-String)` to your shell's rc file.
+    Init {
+        /// zsh, bash, fish or pwsh.
+        shell: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -107,6 +116,7 @@ pub fn run() -> ExitCode {
                 Ok(())
             }
             Command::Index { rebuild, .. } => index(*rebuild),
+            Command::Init { shell } => init(shell),
         }
     } else if let Some(path) = &cli.file {
         files(path, cli.json)
@@ -204,6 +214,12 @@ fn files(path: &std::path::Path, json: bool) -> Result<(), Failure> {
         headless::print_sessions(&sessions, &mut out)?;
     }
     out.flush()?;
+    Ok(())
+}
+
+fn init(shell: &str) -> Result<(), Failure> {
+    let shell = Shell::from_name(shell).ok_or(hook::UNSUPPORTED)?;
+    print!("{}", shell.wrapper());
     Ok(())
 }
 

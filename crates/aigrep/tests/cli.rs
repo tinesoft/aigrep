@@ -309,3 +309,90 @@ fn index_semantic_prints_the_v1_1_notice() {
     assert_eq!(stdout, "semantic search is coming in v1.1\n");
     assert!(!aigrep_home.path().join("index.db").exists());
 }
+
+fn aig_init(shell: &str) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_aig"))
+        .args(["init", shell])
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn init_prints_a_wrapper_for_each_supported_shell() {
+    for (shell, defines) in [
+        ("zsh", "aig() {"),
+        ("bash", "aig() {"),
+        ("fish", "function aig"),
+        ("pwsh", "function aig {"),
+    ] {
+        let out = aig_init(shell);
+        assert!(out.status.success(), "aig init {shell} failed");
+        let text = stdout_of(&out);
+        assert!(text.contains(defines), "{shell}:\n{text}");
+        assert!(text.contains("AIGREP_CD_FILE"), "{shell}:\n{text}");
+    }
+}
+
+#[test]
+fn init_refuses_an_unsupported_shell_with_the_supported_list() {
+    let out = aig_init("nu");
+    assert!(!out.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "aigrep: unsupported shell · supported: zsh bash fish pwsh\n"
+    );
+}
+
+/// Sources `aig init <shell>` in a real shell, with a fake `aig` on `PATH` that writes `target`
+/// to the cd file, and returns the shell's working directory afterwards.
+fn cd_through_wrapper(shell: &str, target: &std::path::Path) -> String {
+    let dir = tempfile::TempDir::new().unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let fake = bin.join("aig");
+    std::fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\n[ -n \"$AIGREP_CD_FILE\" ] && printf %s '{}' > \"$AIGREP_CD_FILE\"\nexit 3\n",
+            target.display()
+        ),
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let hook = stdout_of(&aig_init(shell));
+    let script = format!("{hook}\naig; echo \"status=$?\"; pwd; ls \"${{TMPDIR:-/tmp}}\" | grep -c '^aigrep-cd' || true\n");
+    let out = Command::new(shell)
+        .arg("-c")
+        .arg(script)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env("TMPDIR", dir.path())
+        .env_remove("AIGREP_CD_FILE")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    stdout_of(&out)
+}
+
+#[cfg(unix)]
+#[test]
+fn the_wrapper_cds_into_the_path_aig_wrote_and_removes_the_file() {
+    let target = tempfile::TempDir::new().unwrap();
+    let target = target.path().join("my project");
+    std::fs::create_dir(&target).unwrap();
+    for shell in ["bash", "zsh"] {
+        if Command::new(shell).arg("-c").arg("true").output().is_err() {
+            continue;
+        }
+        let out = cd_through_wrapper(shell, &target);
+        assert_eq!(
+            out,
+            format!("status=3\n{}\n0\n", target.display()),
+            "{shell}"
+        );
+    }
+}

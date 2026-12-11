@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aigrep::app::{App, AppOptions, Control};
+use aigrep::app::{App, AppOptions, Control, HookEnv};
 use aigrep::config::Config;
 use aigrep_core::{Aigrep, Env};
 use chrono::{DateTime, TimeZone, Utc};
@@ -99,7 +99,23 @@ impl Harness {
         Self::build(config, w, h, &|_| {})
     }
 
+    /// The fixtures, with these extra environment variables (`SHELL`, `PATH`,
+    /// `AIGREP_CD_FILE`, …) seen by the App.
+    pub fn with_vars(vars: &[(&str, &str)]) -> Self {
+        Self::build_with(Config::default(), W, H, &|_| {}, vars)
+    }
+
     fn build(config: Config, w: u16, h: u16, extra: &dyn Fn(&Path)) -> Self {
+        Self::build_with(config, w, h, extra, &[])
+    }
+
+    fn build_with(
+        config: Config,
+        w: u16,
+        h: u16,
+        extra: &dyn Fn(&Path),
+        vars: &[(&str, &str)],
+    ) -> Self {
         // Day grouping and every time shown use the local zone.
         std::env::set_var("TZ", "UTC");
         let home = TempDir::new().unwrap();
@@ -117,7 +133,9 @@ impl Harness {
             [(
                 "AIGREP_HOME".to_string(),
                 aigrep_home.path().display().to_string(),
-            )],
+            )]
+            .into_iter()
+            .chain(vars.iter().map(|(k, v)| (k.to_string(), v.to_string()))),
         );
         let config_path = aigrep::config::path_in(&env.config_dir());
         if config != Config::default() {
@@ -131,6 +149,7 @@ impl Harness {
             now: Some(now()),
             truecolor: true,
             project_exists: Box::new(|p: &Path| p != Path::new("/tmp/gone")),
+            hook: HookEnv::detect(&env, aigrep_core::hook::Platform::Linux),
         };
         let app = App::new(core, options);
         Harness {

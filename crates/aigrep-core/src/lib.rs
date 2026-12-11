@@ -7,6 +7,7 @@ mod browse;
 pub mod config;
 mod env;
 mod error;
+pub mod hook;
 mod index;
 pub mod model;
 mod parse;

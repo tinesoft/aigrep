@@ -1,7 +1,7 @@
 //! The interactive terminal: raw mode, alternate screen, mouse capture, and the event loop that
 //! feeds key, mouse and tick events to the [`App`].
 
-use std::io;
+use std::io::{self, IsTerminal};
 use std::time::{Duration, Instant};
 
 use aigrep_core::{Aigrep, Env};
@@ -37,11 +37,19 @@ pub(crate) fn run() -> Result<(), Failure> {
     )?;
     term.show_cursor()?;
     result?;
-    println!("{}", app.summary());
+    for effect in app.exit_effects() {
+        if let Err(e) = crate::effects::perform(&effect, &mut io::stdout()) {
+            eprintln!("aigrep: {e}");
+        }
+    }
+    // The cd file is a separate channel: the summary only goes to a terminal.
+    if io::stdout().is_terminal() {
+        println!("{}", app.summary());
+    }
     Ok(())
 }
 
-fn event_loop<B: ratatui::backend::Backend>(
+fn event_loop<B: ratatui::backend::Backend + io::Write>(
     term: &mut Terminal<B>,
     app: &mut App,
 ) -> io::Result<()> {
@@ -56,6 +64,11 @@ fn event_loop<B: ratatui::backend::Backend>(
                 Event::Mouse(m) => app.mouse(m),
                 _ => Control::Continue,
             };
+            for effect in app.take_effects() {
+                if let Err(e) = crate::effects::perform(&effect, term.backend_mut()) {
+                    app.effect_failed(&effect, &e.to_string());
+                }
+            }
             if control == Control::Quit {
                 return Ok(());
             }
