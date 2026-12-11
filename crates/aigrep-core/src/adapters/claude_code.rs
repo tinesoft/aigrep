@@ -44,11 +44,12 @@ impl Adapter for ClaudeCode {
         &INFO
     }
 
+    fn watch_roots(&self, env: &Env) -> Vec<PathBuf> {
+        vec![config_dir(env).join("projects")]
+    }
+
     fn discover(&self, env: &Env) -> Vec<StoreFile> {
-        let config = env
-            .var("CLAUDE_CONFIG_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| env.home().join(".claude"));
+        let config = config_dir(env);
         let mut files = vec![];
         for project in sorted_dirs(&config.join("projects")) {
             for entry in sorted_entries(&project) {
@@ -478,4 +479,10 @@ fn summarise(input: &Value) -> String {
             .join(" "),
         _ => String::new(),
     }
+}
+
+fn config_dir(env: &Env) -> PathBuf {
+    env.var("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| env.home().join(".claude"))
 }

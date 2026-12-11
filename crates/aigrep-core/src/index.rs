@@ -17,7 +17,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::adapters::snapshot::sidecar;
 use crate::adapters::{read_store, Adapter, AdapterWarning, Collect, StoreFile};
-use crate::model::{HarnessId, Session};
+use crate::model::{AdapterInfo, HarnessId, Session};
 use crate::redact::{redact, ruleset_version};
 use crate::{Env, Result};
 
@@ -98,12 +98,60 @@ CREATE VIRTUAL TABLE messages_fts USING fts5(
 );
 ";
 
-/// Progress of a rescan, emitted after each commit. `done` and `total` count store files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Progress of a rescan, emitted once before the first file is read and after each commit.
+/// `done` and `total` count store files.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexProgress {
     pub done: usize,
     pub total: usize,
+    /// The harness of the file written last (the first adapter's before any is read).
     pub harness: HarnessId,
+    /// Session copies in the index after the last commit.
+    pub sessions: usize,
+    /// Every store the rescan found files in, in adapter-table and store order.
+    pub stores: Vec<StoreProgress>,
+}
+
+/// One store's share of a rescan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreProgress {
+    pub harness: HarnessId,
+    /// `StoreDesc::id`.
+    pub store: &'static str,
+    /// `StoreDesc::label`.
+    pub label: &'static str,
+    /// Store files found.
+    pub files: usize,
+    /// Store files unchanged or read so far.
+    pub done: usize,
+    /// Session copies the index holds from this store after the last commit.
+    pub sessions: usize,
+}
+
+impl StoreProgress {
+    pub fn complete(&self) -> bool {
+        self.done >= self.files
+    }
+}
+
+/// What opening found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IndexState {
+    /// An index of the current format, opened as is.
+    Existing,
+    /// No index yet: a first run.
+    Created,
+    /// An index of another format (or not an index), deleted and created again.
+    Rebuilt,
+}
+
+/// Which store files a rescan reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reread {
+    /// Only those whose rescan key changed.
+    Changed,
+    /// Every one (sessions whose content hash is unchanged are still left alone).
+    All,
 }
 
 /// What one rescan did.
@@ -126,6 +174,7 @@ pub struct RescanSummary {
 pub(crate) struct Index {
     pub(crate) conn: Connection,
     path: PathBuf,
+    pub(crate) state: IndexState,
 }
 
 /// A store file's rescan key: modification time (ns since the epoch) and size.
@@ -144,23 +193,35 @@ impl Index {
     pub(crate) fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir)?;
         let path = dir.join("index.db");
-        let conn = match Connection::open(&path) {
+        let existed = path.exists();
+        let (conn, state) = match Connection::open(&path) {
             Ok(conn) => {
                 let version = conn
                     .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
                     .ok();
                 if version == Some(format_version(SCHEMA_VERSION, ruleset_version())) {
-                    conn
+                    (conn, IndexState::Existing)
                 } else {
                     drop(conn);
-                    create(&path)?
+                    (create(&path)?, rebuilt_or_created(existed))
                 }
             }
-            Err(_) => create(&path)?,
+            Err(_) => (create(&path)?, rebuilt_or_created(existed)),
         };
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "foreign_keys", true)?;
-        Ok(Index { conn, path })
+        setup(&conn)?;
+        Ok(Index { conn, path, state })
+    }
+
+    /// Another connection on the same index, for reading while a rescan writes.
+    pub(crate) fn reader(&self) -> Result<Self> {
+        let conn = Connection::open(&self.path)?;
+        setup(&conn)?;
+        conn.pragma_update(None, "query_only", true)?;
+        Ok(Index {
+            conn,
+            path: self.path.clone(),
+            state: IndexState::Existing,
+        })
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -183,9 +244,12 @@ impl Index {
     fn open_fresh(dir: &Path) -> Result<Self> {
         let path = dir.join("index.db");
         let conn = create(&path)?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "foreign_keys", true)?;
-        Ok(Index { conn, path })
+        setup(&conn)?;
+        Ok(Index {
+            conn,
+            path,
+            state: IndexState::Created,
+        })
     }
 
     /// Brings the index in step with the stores of `adapters`.
@@ -196,21 +260,29 @@ impl Index {
         &mut self,
         adapters: &[&dyn Adapter],
         env: &Env,
+        reread: Reread,
         on_progress: &mut dyn FnMut(IndexProgress),
     ) -> Result<RescanSummary> {
         let mut summary = RescanSummary::default();
         let mut plans = vec![];
         let mut gone = vec![];
         let mut total = 0;
+        let mut stores = Stores::default();
         for adapter in adapters {
-            let harness = adapter.info().id;
+            let info = adapter.info();
+            let harness = info.id;
             let mut known = self.known_files(harness)?;
             let mut to_read = vec![];
             for file in adapter.discover(env) {
                 total += 1;
                 let key = rescan_key(&file);
+                let i = stores.find_or_add(info, file.store);
+                stores.list[i].files += 1;
                 match known.remove(&path_text(&file.path)) {
-                    Some((_, old)) if key == Some(old) => summary.files_unchanged += 1,
+                    Some((_, old)) if key == Some(old) && reread == Reread::Changed => {
+                        summary.files_unchanged += 1;
+                        stores.list[i].done += 1;
+                    }
                     _ => to_read.push((file, key)),
                 }
             }
@@ -222,6 +294,21 @@ impl Index {
         let mut touched = HashSet::new();
 
         let conn = &self.conn;
+        let mut progress = |done: usize, harness: Option<HarnessId>, stores: &mut Stores| {
+            let Some(harness) = harness else {
+                return Ok(());
+            };
+            let sessions = stores.count_sessions(conn)?;
+            on_progress(IndexProgress {
+                done,
+                total,
+                harness,
+                sessions,
+                stores: stores.list.clone(),
+            });
+            Ok::<_, crate::Error>(())
+        };
+        progress(done, last_harness, &mut stores)?;
         conn.execute_batch("BEGIN")?;
         for (harness, file) in gone {
             summary.files_removed += 1;
@@ -269,7 +356,11 @@ impl Index {
                     let priorities = priorities(adapters, read.harness);
                     batch_sessions += read.sessions.len();
                     last_harness = Some(read.harness);
+                    let i = stores.find(read.harness, read.file.store);
                     write_file(conn, read, &priorities, &mut summary, &mut touched)?;
+                    if let Some(i) = i {
+                        stores.list[i].done += 1;
+                    }
                     summary.files_read += 1;
                     done += 1;
                     pending = true;
@@ -278,14 +369,8 @@ impl Index {
                     && (batch_sessions >= BATCH_SESSIONS || batch_start.elapsed() >= BATCH_TIME)
                 {
                     commit(conn, &mut touched)?;
+                    progress(done, last_harness, &mut stores)?;
                     conn.execute_batch("BEGIN")?;
-                    if let Some(harness) = last_harness {
-                        on_progress(IndexProgress {
-                            done,
-                            total,
-                            harness,
-                        });
-                    }
                     pending = false;
                     batch_sessions = 0;
                     batch_start = Instant::now();
@@ -308,13 +393,7 @@ impl Index {
             )?
             .execute(params![adapter.info().id.code(), scanned])?;
         }
-        if let Some(harness) = last_harness {
-            on_progress(IndexProgress {
-                done,
-                total,
-                harness,
-            });
-        }
+        progress(done, last_harness, &mut stores)?;
         Ok(summary)
     }
 
@@ -327,6 +406,86 @@ impl Index {
             Ok((r.get(0)?, (r.get(1)?, (r.get(2)?, r.get(3)?))))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+fn rebuilt_or_created(existed: bool) -> IndexState {
+    if existed {
+        IndexState::Rebuilt
+    } else {
+        IndexState::Created
+    }
+}
+
+fn setup(conn: &Connection) -> Result<()> {
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "foreign_keys", true)?;
+    conn.busy_timeout(Duration::from_secs(5))?;
+    Ok(())
+}
+
+/// The stores a rescan found, for [`IndexProgress`].
+#[derive(Default)]
+struct Stores {
+    list: Vec<StoreProgress>,
+}
+
+impl Stores {
+    fn find(&self, harness: HarnessId, store: &str) -> Option<usize> {
+        self.list
+            .iter()
+            .position(|s| s.harness == harness && s.store == store)
+    }
+
+    fn find_or_add(&mut self, info: &'static AdapterInfo, store: &'static str) -> usize {
+        if let Some(i) = self.find(info.id, store) {
+            return i;
+        }
+        let label = info
+            .stores
+            .iter()
+            .find(|d| d.id == store)
+            .map_or(store, |d| d.label);
+        self.list.push(StoreProgress {
+            harness: info.id,
+            store,
+            label,
+            files: 0,
+            done: 0,
+            sessions: 0,
+        });
+        self.list.len() - 1
+    }
+
+    /// Refreshes each store's session count; returns the index's total.
+    fn count_sessions(&mut self, conn: &Connection) -> Result<usize> {
+        let mut stmt = conn.prepare_cached(
+            "SELECT f.harness, f.store, count(*) FROM sessions s
+             JOIN store_files f ON f.id = s.file GROUP BY f.harness, f.store",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })?;
+        let mut total = 0;
+        for s in &mut self.list {
+            s.sessions = 0;
+        }
+        for row in rows {
+            let (harness, store, n) = row?;
+            total += n as usize;
+            if let Some(s) = self
+                .list
+                .iter_mut()
+                .find(|s| s.harness.code() == harness && s.store == store)
+            {
+                s.sessions = n as usize;
+            }
+        }
+        Ok(total)
     }
 }
 

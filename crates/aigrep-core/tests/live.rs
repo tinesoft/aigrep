@@ -1,0 +1,194 @@
+//! Seam 1: live indexing. A background indexer owns the write connection, a reader sees its
+//! commits, and a watcher (or polling) keeps the index in step while it runs.
+
+mod common;
+
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use aigrep_core::{
+    Aigrep, HarnessId, IndexEvent, IndexState, Indexer, LiveOptions, Query, Trigger, Watching,
+};
+use common::Fixture;
+
+const NEW_ID: &str = "99999999-9999-4999-8999-999999999999";
+
+/// Writes one Claude Code session mentioning `word` under a new project folder.
+fn add_session(home: &Path, word: &str) {
+    let dir = home.join(".claude/projects/-tmp-live");
+    fs::create_dir_all(&dir).unwrap();
+    let line = format!(
+        concat!(
+            r#"{{"type":"user","cwd":"/tmp/live","sessionId":"{id}","gitBranch":"main","#,
+            r#""timestamp":"2026-12-01T10:00:00.000Z","uuid":"u-live","#,
+            r#""message":{{"role":"user","content":"{w} appeared while aig ran"}}}}"#
+        ),
+        id = NEW_ID,
+        w = word
+    );
+    fs::write(dir.join(format!("{NEW_ID}.jsonl")), line + "\n").unwrap();
+}
+
+fn hits(core: &Aigrep, word: &str) -> usize {
+    core.search(&Query::literal(word)).unwrap().hit_count
+}
+
+/// Drains events until `done` holds or `secs` pass.
+fn wait_for(
+    ix: &Indexer,
+    secs: u64,
+    events: &mut Vec<IndexEvent>,
+    mut done: impl FnMut(&[IndexEvent]) -> bool,
+) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < deadline {
+        while let Some(ev) = ix.try_recv() {
+            events.push(ev);
+        }
+        if done(events) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+fn finished(events: &[IndexEvent]) -> usize {
+    events
+        .iter()
+        .filter(|e| matches!(e, IndexEvent::Finished(_)))
+        .count()
+}
+
+#[test]
+fn opening_tells_a_new_index_from_an_existing_or_rebuilt_one() {
+    let fx = Fixture::new("cla");
+    assert_eq!(Aigrep::open(fx.env()).unwrap().state(), IndexState::Created);
+    assert_eq!(
+        Aigrep::open(fx.env()).unwrap().state(),
+        IndexState::Existing
+    );
+    {
+        let db = fx.aigrep_home.path().join("index.db");
+        let conn = rusqlite::Connection::open(db).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+    }
+    assert_eq!(Aigrep::open(fx.env()).unwrap().state(), IndexState::Rebuilt);
+}
+
+#[test]
+fn progress_lists_every_store_found_with_its_files_and_sessions() {
+    let fx = Fixture::new("cla");
+    let mut core = Aigrep::open(fx.env()).unwrap();
+    let mut events = vec![];
+    core.rescan(&mut |p| events.push(p)).unwrap();
+
+    let first = events.first().unwrap();
+    assert_eq!(first.done, 0, "an event before the first file is read");
+    assert_eq!(first.total, 3);
+    let last = events.last().unwrap();
+    assert_eq!(last.stores.len(), 1);
+    let cla = &last.stores[0];
+    assert_eq!(
+        (cla.harness, cla.store, cla.label, cla.files, cla.done),
+        (HarnessId::Cla, "cli", "~/.claude/projects", 3, 3)
+    );
+    assert_eq!(cla.sessions, 3);
+    assert_eq!(last.sessions, 3);
+}
+
+#[test]
+fn reindex_re_reads_every_store_file_but_rewrites_nothing_unchanged() {
+    let fx = Fixture::new("cla");
+    let mut core = Aigrep::open(fx.env()).unwrap();
+    core.rescan(&mut |_| {}).unwrap();
+    let again = core.reindex(&mut |_| {}).unwrap();
+    assert_eq!((again.files_read, again.sessions_written), (3, 0));
+}
+
+#[test]
+fn a_reader_sees_what_the_indexer_commits() {
+    let fx = Fixture::new("cla");
+    let core = Aigrep::open(fx.env()).unwrap();
+    let reader = core.reader().unwrap();
+    assert_eq!(hits(&reader, "rate limit"), 0);
+
+    let ix = Indexer::spawn(core, LiveOptions::manual());
+    let mut events = vec![];
+    assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
+    assert_eq!(events[0], IndexEvent::Watching(Watching::Off));
+    assert_eq!(
+        events[1],
+        IndexEvent::Started(Trigger::Open(IndexState::Created))
+    );
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, IndexEvent::Progress(p) if p.done == p.total)));
+    assert!(hits(&reader, "rate limit") > 0);
+}
+
+#[test]
+fn a_session_written_while_the_watcher_runs_is_indexed() {
+    let fx = Fixture::new("cla");
+    let core = Aigrep::open(fx.env()).unwrap();
+    let reader = core.reader().unwrap();
+    let ix = Indexer::spawn(core, LiveOptions::default());
+    let mut events = vec![];
+    assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, IndexEvent::Watching(Watching::Live { roots }) if *roots > 0)));
+
+    add_session(fx.home.path(), "zebracorn");
+    assert!(
+        wait_for(&ix, 10, &mut events, |_| hits(&reader, "zebracorn") == 1),
+        "the new session never showed up: {events:?}"
+    );
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, IndexEvent::Started(Trigger::Changed))));
+}
+
+#[test]
+fn polling_picks_up_new_sessions_when_watching_is_unavailable() {
+    let fx = Fixture::new("cla");
+    let core = Aigrep::open(fx.env()).unwrap();
+    let reader = core.reader().unwrap();
+    let ix = Indexer::spawn(
+        core,
+        LiveOptions {
+            watch: false,
+            poll: Some(Duration::from_millis(200)),
+            ..LiveOptions::default()
+        },
+    );
+    let mut events = vec![];
+    assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, IndexEvent::Watching(Watching::Polling { .. }))));
+
+    add_session(fx.home.path(), "quokkafish");
+    assert!(wait_for(&ix, 10, &mut events, |_| hits(
+        &reader,
+        "quokkafish"
+    ) == 1));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, IndexEvent::Started(Trigger::Poll))));
+}
+
+#[test]
+fn reindexing_on_request_reports_its_own_start() {
+    let fx = Fixture::new("cla");
+    let core = Aigrep::open(fx.env()).unwrap();
+    let ix = Indexer::spawn(core, LiveOptions::manual());
+    let mut events = vec![];
+    assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
+    ix.reindex();
+    assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 2));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, IndexEvent::Started(Trigger::Reindex))));
+}
