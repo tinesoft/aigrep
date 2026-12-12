@@ -631,10 +631,15 @@ struct Finds {
     scored: bool,
 }
 
-/// Up to this many FTS matches get a bm25 score. Scoring costs as much again as matching, and a
-/// term in that many messages weighs next to nothing in bm25 anyway (its IDF is near zero), so
-/// past it sessions rank by hit count: what keeps a 3-letter prefix like `the` under budget.
+/// Up to this many admitted FTS matches (after facets) get a bm25 score. Scoring costs as much
+/// again as matching: past it a search can't keep its 50 ms budget (`the` over the 5k-session
+/// perf corpus: 20 ms unscored, 52–62 ms scored), and a term in that many messages weighs next to
+/// nothing in bm25 anyway (its IDF is near zero), so sessions rank by hit count instead.
 const BM25_ROWS: usize = 10_000;
+
+/// Up to this many admitted sessions are scored one message span at a time (FTS5 seeks to each
+/// rowid range), rather than by scoring the whole match.
+const SPAN_SCORING: usize = 64;
 
 /// The rows matching `expr`, in rowid order, with their role when `roles` (one join more).
 fn fts_rows(conn: &Connection, expr: &str, roles: bool) -> Result<Vec<(i64, Option<Role>)>> {
@@ -655,17 +660,45 @@ fn fts_rows(conn: &Connection, expr: &str, roles: bool) -> Result<Vec<(i64, Opti
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// bm25 scores (higher is better) of the rows matching `expr`, or `None` when `rows` (how many
-/// match, before facets) is past [`BM25_ROWS`].
-fn fts_scores(conn: &Connection, expr: &str, rows: usize) -> Result<Option<HashMap<i64, f32>>> {
+/// bm25 scores (higher is better) of the admitted rows matching `expr`, or `None` when they are
+/// more than [`BM25_ROWS`]. `admitted` are the message spans of the sessions the facets let
+/// through, holding `rows` of the `matched` rows.
+fn fts_scores(
+    conn: &Connection,
+    expr: &str,
+    admitted: &[(i64, i64)],
+    rows: usize,
+    matched: usize,
+) -> Result<Option<HashMap<i64, f32>>> {
     if rows > BM25_ROWS {
         return Ok(None);
+    }
+    let mut out = HashMap::with_capacity(rows);
+    if rows < matched && admitted.len() <= SPAN_SCORING {
+        let mut stmt = conn.prepare_cached(
+            "SELECT rowid, -bm25(messages_fts) FROM messages_fts
+             WHERE messages_fts MATCH ?1 AND rowid BETWEEN ?2 AND ?3",
+        )?;
+        for &(first, last) in admitted {
+            let scores = stmt.query_map(rusqlite::params![expr, first, last], |r| {
+                Ok((r.get(0)?, r.get::<_, f64>(1)? as f32))
+            })?;
+            for score in scores {
+                let (id, score) = score?;
+                out.insert(id, score);
+            }
+        }
+        return Ok(Some(out));
     }
     let mut stmt = conn.prepare(
         "SELECT rowid, -bm25(messages_fts) FROM messages_fts WHERE messages_fts MATCH ?1",
     )?;
     let scores = stmt.query_map([expr], |r| Ok((r.get(0)?, r.get::<_, f64>(1)? as f32)))?;
-    Ok(Some(scores.collect::<rusqlite::Result<_>>()?))
+    for score in scores {
+        let (id, score) = score?;
+        out.insert(id, score);
+    }
+    Ok(Some(out))
 }
 
 /// Every hit, when the FTS match decides it alone: row ids and scores only, no text.
@@ -678,12 +711,14 @@ fn find_exact(
 ) -> Result<Finds> {
     let mut found: HashMap<i64, Vec<Found>> = HashMap::new();
     let mut admitted: HashMap<i64, bool> = HashMap::new();
+    let mut admitted_spans = vec![];
     let rows = fts_rows(conn, expr, !filter.role.is_empty())?;
     let matched = rows.len();
     for (id, role) in rows {
-        let Some(session) = spans.session_of(id) else {
+        let Some(at) = spans.index_of(id) else {
             continue;
         };
+        let session = spans.0[at].row;
         if role.is_some_and(|role| !filter.role(role)) {
             continue;
         }
@@ -692,6 +727,9 @@ fn find_exact(
             None => {
                 let ok = filter.session(conn, sessions, session)?;
                 admitted.insert(session, ok);
+                if ok {
+                    admitted_spans.push((spans.0[at].first, spans.0[at].last));
+                }
                 ok
             }
         };
@@ -703,7 +741,8 @@ fn find_exact(
             });
         }
     }
-    let scores = fts_scores(conn, expr, matched)?;
+    let rows = found.values().map(Vec::len).sum();
+    let scores = fts_scores(conn, expr, &admitted_spans, rows, matched)?;
     if let Some(scores) = &scores {
         for f in found.values_mut().flatten() {
             f.score = scores.get(&f.id).copied().unwrap_or(1.0);
@@ -732,20 +771,40 @@ fn find_verified(
     let mut candidates: Vec<(usize, Option<Candidates>)> = match &plan.fts {
         Some(expr) => {
             let rows = fts_rows(conn, expr, false)?;
+            let matched = rows.len();
+            let mut by_span: HashMap<usize, Vec<(i64, f32)>> = HashMap::new();
+            for (id, _) in rows {
+                if let Some(at) = spans.index_of(id) {
+                    by_span.entry(at).or_default().push((id, 1.0));
+                }
+            }
+            // Facets first, so the bm25 cutoff counts only what they admit.
+            let mut admitted = vec![];
+            let mut dropped = vec![];
+            for (&at, ids) in &by_span {
+                if filter.session(conn, sessions, spans.0[at].row)? {
+                    admitted.push((at, ids.len()));
+                } else {
+                    dropped.push(at);
+                }
+            }
+            for at in dropped {
+                by_span.remove(&at);
+            }
             let scores = if plan.best_hit {
-                fts_scores(conn, expr, rows.len())?
+                let rows = admitted.iter().map(|(_, n)| n).sum();
+                let ranges: Vec<(i64, i64)> = admitted
+                    .iter()
+                    .map(|&(at, _)| (spans.0[at].first, spans.0[at].last))
+                    .collect();
+                fts_scores(conn, expr, &ranges, rows, matched)?
             } else {
                 None
             };
             scored = scores.is_some();
-            let mut by_span: HashMap<usize, Vec<(i64, f32)>> = HashMap::new();
-            for (id, _) in rows {
-                if let Some(at) = spans.index_of(id) {
-                    let score = scores.as_ref().and_then(|s| s.get(&id).copied());
-                    by_span
-                        .entry(at)
-                        .or_default()
-                        .push((id, score.unwrap_or(1.0)));
+            if let Some(scores) = &scores {
+                for (id, score) in by_span.values_mut().flatten() {
+                    *score = scores.get(id).copied().unwrap_or(1.0);
                 }
             }
             by_span
