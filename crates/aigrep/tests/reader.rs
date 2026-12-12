@@ -173,3 +173,30 @@ fn roles_are_styled_like_the_prototype() {
     let (x, y) = at(&mut h, "you  14:03");
     assert_eq!(buf[(x, y)].bg, p.sel);
 }
+
+#[test]
+fn the_reader_steps_through_every_hit_of_a_capped_session() {
+    // One session with 25 hits: a capped query keeps its first 20 for the rows.
+    let mut h = Harness::with_home(&|home: &std::path::Path| {
+        let dir = home.join(".claude/projects/-tmp-many");
+        std::fs::create_dir_all(&dir).unwrap();
+        let id = "99999999-0000-4000-8000-000000000000";
+        let mut lines = String::new();
+        for m in 0..25 {
+            lines += &format!(
+                concat!(
+                    r#"{{"type":"user","cwd":"/tmp/many","sessionId":"{id}","#,
+                    r#""timestamp":"2026-12-09T10:{m:02}:00.000Z","uuid":"u-{m}","#,
+                    r#""message":{{"role":"user","content":"zanzibar question {m}"}}}}"#,
+                    "\n"
+                ),
+                id = id,
+                m = m
+            );
+        }
+        std::fs::write(dir.join(format!("{id}.jsonl")), lines).unwrap();
+    });
+    h.search("zanzibar");
+    h.key(KeyCode::Char('v'));
+    assert!(h.screen().contains("hit 1/25"), "{}", h.screen());
+}

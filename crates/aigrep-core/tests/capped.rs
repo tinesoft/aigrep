@@ -127,3 +127,49 @@ fn a_scan_that_reads_every_session_is_not_partial() {
     assert!(!results.partial);
     assert_eq!(results.hit_count, 6);
 }
+
+#[test]
+fn a_session_past_the_budget_gets_its_hits_on_demand() {
+    let (_fx, core) = indexed(4, HITS_PER_SESSION + 5, "rate limit");
+    for query in [
+        Query::literal("rate limit"),
+        Query::literal("ra"),
+        Query::new("rate.limit", MatchMode::Regex),
+        Query::new("ratelimit", MatchMode::Fuzzy),
+    ] {
+        let query = query.with_max_hits(Some(5));
+        let results = core.search(&query).unwrap();
+        // Exact queries list every session (the last without hits); scans stop early.
+        let last = results.groups[0].sessions.last().unwrap();
+        assert!(last.hits.len() < last.hit_count, "{:?}", query.text);
+        let hits = core.session_hits(&last.session.key, &query).unwrap();
+        // Every hit of the session, in message order, with its text and ranges.
+        assert_eq!(hits.len(), HITS_PER_SESSION + 5, "{:?}", query.text);
+        let idx: Vec<u32> = hits.iter().map(|h| h.hit.msg_idx).collect();
+        assert_eq!(idx, (0..(HITS_PER_SESSION + 5) as u32).collect::<Vec<_>>());
+        assert!(hits.iter().all(|h| h.hit.session == last.session.key
+            && h.text.starts_with("rate limit")
+            && !h.hit.ranges.is_empty()));
+    }
+}
+
+#[test]
+fn session_hits_apply_the_role_facet() {
+    let (_fx, core) = indexed(1, 3, "rate limit");
+    let results = core.search(&Query::literal("rate")).unwrap();
+    let key = &results.groups[0].sessions[0].session.key;
+    assert_eq!(
+        core.session_hits(key, &Query::literal("rate role:user"))
+            .unwrap()
+            .len(),
+        3
+    );
+    assert!(core
+        .session_hits(key, &Query::literal("rate role:agent"))
+        .unwrap()
+        .is_empty());
+    assert!(core
+        .session_hits(key, &Query::literal("harness:cla"))
+        .unwrap()
+        .is_empty());
+}
