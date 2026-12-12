@@ -996,6 +996,8 @@ fn rank<T>(sessions: &mut Vec<(SessionResult, T)>, query: &Query, now: DateTime<
             Sort::Newest => b_up.cmp(&a_up),
             Sort::Oldest => a_up.cmp(&b_up),
         }
+        // Exact ties in a stable order, whatever order the sessions were found in.
+        .then_with(|| a.session.key.cmp(&b.session.key))
     });
     if let Some(limit) = query.limit {
         sessions.truncate(limit);

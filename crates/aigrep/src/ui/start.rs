@@ -84,6 +84,7 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
     } else {
         let (lbl, col) = match app.outcome() {
             Outcome::Error(_) => ("invalid regex".to_string(), p.bad),
+            Outcome::Hits(r) if r.partial => (format!("≥{}", plural(r.hit_count, "hit")), p.accent),
             Outcome::Hits(r) => (plural(r.hit_count, "hit"), p.accent),
             Outcome::Empty => (plural(0, "hit"), p.accent),
         };

@@ -7,7 +7,9 @@ use ratatui::crossterm::event::KeyCode;
 
 use super::canvas::{clip, width, Canvas, Rect32};
 use super::text;
-use crate::app::{plural, thousands, App, Click, Modal, Outcome, Screen, SplitFocus, ToastKind};
+use crate::app::{
+    count, plural, thousands, App, Click, Modal, Outcome, Screen, SplitFocus, ToastKind,
+};
 use crate::theme::ThemeMode;
 
 /// `(◉)╲`, the inline mark.
@@ -102,7 +104,7 @@ pub fn query(c: &mut Canvas, app: &mut App) {
     let err = matches!(app.outcome(), Outcome::Error(_));
     let hc = match app.outcome() {
         Outcome::Error(_) => "error".to_string(),
-        Outcome::Hits(r) => thousands(r.hit_count),
+        Outcome::Hits(r) => count(r.hit_count, r.partial),
         Outcome::Empty => "0".into(),
     };
     let hits_w = width(&hc) + 5;
@@ -481,8 +483,13 @@ pub fn status(c: &mut Canvas, app: &mut App) {
                 .collect();
             let harnesses: HashSet<_> = sessions.map(|s| s.session.key.harness).collect();
             vec![
-                ("⌕", thousands(r.hit_count), "hits", '1'),
-                ("≣", thousands(r.session_count), "sessions", '4'),
+                (
+                    "⌕",
+                    count(r.hit_count, r.partial),
+                    if r.partial { "hits · partial" } else { "hits" },
+                    '1',
+                ),
+                ("≣", count(r.session_count, r.partial), "sessions", '4'),
                 ("◫", thousands(projects.len()), "projects", '3'),
                 (
                     "◉",

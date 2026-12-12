@@ -474,3 +474,17 @@ fn sessions_past_the_hit_budget_load_their_hits_when_shown() {
         }
     }
 }
+
+#[test]
+fn a_partial_search_says_its_counts_are_lower_bounds() {
+    // `ra` is too short for the index: the scan stops at the hit budget, newest sessions first.
+    let mut h = Harness::with_sessions(600, 1);
+    h.chars("ra");
+    assert!(h.screen().contains("≥"), "{}", h.screen());
+    h.key(KeyCode::Enter);
+    assert!(h.app.outcome().results().unwrap().partial);
+    let screen = h.screen();
+    let status = screen.lines().rev().find(|l| l.contains("⌕")).unwrap();
+    assert!(status.contains("hits · partial"), "{status}");
+    insta::assert_snapshot!(screen);
+}
