@@ -50,6 +50,23 @@ writeFileSync('assets/icons/aigrep.svg', appIcon);
 writeFileSync('assets/images/aigrep-mark.svg', svg(lightMark));
 writeFileSync('assets/images/aigrep-mark-dark.svg', svg(darkMark));
 
+// README header: the mark, the wordmark and the tagline, per theme (the sheet's lockup).
+const tagline = (mark, accent, ink, dim) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 148" width="640" height="148" fill="none" font-family="'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace">` +
+    `<g transform="translate(6 6) scale(0.53125)">${mark}</g>` +
+    `<text x="172" y="66" font-size="54" font-weight="700" letter-spacing="2.7" fill="${accent}">a i g r e p</text>` +
+    `<text x="174" y="104" font-size="18" fill="${dim}">search everything you ever asked</text>` +
+    `<text x="174" y="128" font-size="18" fill="${dim}">your AI <tspan fill="${ink}">agents</tspan></text>` +
+    `</svg>\n`;
+writeFileSync(
+    'assets/images/aigrep-tagline.svg',
+    tagline(lightMark, '#1c9685', '#2c2a26', '#76726a'),
+);
+writeFileSync(
+    'assets/images/aigrep-tagline-dark.svg',
+    tagline(darkMark, '#5fd6bf', '#d7d7dc', '#8b8b95'),
+);
+
 // ── rasterise ────────────────────────────────────────────────────────────────
 
 const render = (size) =>
