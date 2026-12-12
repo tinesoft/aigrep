@@ -352,9 +352,14 @@ struct Span {
     keep: usize,
 }
 
-/// Replaces every secret in `text` with `<prefix>…████████`. Idempotent; borrows when nothing
-/// matched.
-pub fn redact(text: &str) -> Cow<'_, str> {
+/// The byte ranges of every secret [`redact`] would replace in `text`, sorted: what the reader
+/// styles once the user reveals a session.
+pub fn secrets(text: &str) -> Vec<std::ops::Range<usize>> {
+    spans(text).into_iter().map(|s| s.start..s.end).collect()
+}
+
+/// The secrets in `text`, sorted, none overlapping.
+fn spans(text: &str) -> Vec<Span> {
     let c = compiled();
     let mut candidates = vec![false; RULES.len()];
     for m in c.keywords.find_overlapping_iter(text) {
@@ -379,9 +384,6 @@ pub fn redact(text: &str) -> Cow<'_, str> {
             });
         }
     }
-    if spans.is_empty() {
-        return Cow::Borrowed(text);
-    }
     // Earlier rules win; then drop every span that overlaps one already taken.
     spans.sort_by_key(|s| (s.rule, s.start));
     let mut taken: Vec<Span> = Vec::new();
@@ -394,6 +396,16 @@ pub fn redact(text: &str) -> Cow<'_, str> {
         }
     }
     taken.sort_by_key(|s| s.start);
+    taken
+}
+
+/// Replaces every secret in `text` with `<prefix>…████████`. Idempotent; borrows when nothing
+/// matched.
+pub fn redact(text: &str) -> Cow<'_, str> {
+    let taken = spans(text);
+    if taken.is_empty() {
+        return Cow::Borrowed(text);
+    }
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     for s in taken {

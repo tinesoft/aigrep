@@ -448,7 +448,8 @@ impl App {
         {
             let hits = remap_hits(&r.transcript.messages, &r.hits, &transcript.messages);
             let old_hits = std::mem::replace(&mut r.hits, hits);
-            let old = std::mem::replace(&mut r.transcript, transcript.clone());
+            let old = r.transcript.clone();
+            r.show_revealed(transcript.clone());
             reader = Some((old, old_hits));
         }
         self.acts.revealed = Some(Revealed {
@@ -473,7 +474,7 @@ impl App {
             &live.hits,
             &rv.transcript.messages,
         );
-        live.transcript = rv.transcript.clone();
+        live.show_revealed(rv.transcript.clone());
     }
 
     /// Redaction returns: the reader gets its indexed transcript back, and Split's live
@@ -487,6 +488,7 @@ impl App {
             if r.session.key == rv.key {
                 r.transcript = transcript;
                 r.hits = hits;
+                r.secrets.clear();
             }
         }
     }

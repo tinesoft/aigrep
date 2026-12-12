@@ -305,3 +305,30 @@ fn reveal_and_copy_work_in_split_and_its_live_transcript() {
     h.key(KeyCode::Char('y'));
     assert_eq!(copies(&mut h), vec!["/tmp/vault".to_string()]);
 }
+
+/// Whether the screen cell at `(x, y)` is drawn in the palette's `bad`, bold.
+fn bad_bold(h: &mut Harness, x: u16, y: u16) -> bool {
+    let p = h.app.palette();
+    let cell = h.draw()[(x, y)].clone();
+    cell.fg == p.bad && cell.modifier.contains(ratatui::style::Modifier::BOLD)
+}
+
+#[test]
+fn a_revealed_secret_is_drawn_bad_and_bold_in_the_reader_and_split() {
+    let mut h = Harness::with_secrets(&[]);
+    h.search("planted token");
+    h.key(KeyCode::Char('v'));
+    h.key(KeyCode::Char('R'));
+    h.key(KeyCode::Enter);
+    let (x, y) = h.find("ghp_eJGSSuZo").expect("revealed");
+    assert!(bad_bold(&mut h, x, y) && bad_bold(&mut h, x + 6, y));
+    // The text around it is not.
+    assert!(!bad_bold(&mut h, x - 2, y));
+
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Char('2'));
+    h.key(KeyCode::Char('R'));
+    h.key(KeyCode::Enter);
+    let (x, y) = h.find("ghp_eJGSSuZo").expect("revealed in split");
+    assert!(bad_bold(&mut h, x + 4, y));
+}
