@@ -6,8 +6,8 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** 04, 08
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A generated 5k-session fixture
-- [ ] Tests measuring search and warm startup against the budgets, run in CI (with a tolerance for slow runners)
-- [ ] Redaction throughput measured during indexing
+- [x] A generated 5k-session fixture
+- [x] Tests measuring search and warm startup against the budgets, run in CI (with a tolerance for slow runners)
+- [x] Redaction throughput measured during indexing

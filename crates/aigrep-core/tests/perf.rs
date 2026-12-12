@@ -1,0 +1,198 @@
+//! Seam 1: the performance budgets, on a generated 5k-session corpus (`common/synth.rs`).
+//!
+//! - every search finishes under 50 ms;
+//! - a warm start (opening an existing index and reading what the start screen shows) under
+//!   150 ms;
+//! - redaction throughput during indexing is measured and reported, with a floor.
+//!
+//! Timings only mean something in an optimised build, so this runs with
+//! `cargo test --release -p aigrep-core --test perf -- --nocapture` (a CI step does). Slow
+//! runners multiply every budget by `AIGREP_PERF_TOLERANCE` (default 1). To iterate on a
+//! budget, set `AIGREP_PERF_DIR` to a folder: the corpus and its index are kept there and reused.
+
+mod common;
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use aigrep_core::{Aigrep, Env, Grouping, MatchMode, Query, Sort};
+use chrono::{TimeZone, Utc};
+use common::synth;
+use common::Fixture;
+
+const SEARCH_BUDGET: Duration = Duration::from_millis(50);
+const STARTUP_BUDGET: Duration = Duration::from_millis(150);
+/// Redaction must not be what makes indexing slow: MB of message text per second of
+/// `redact` time.
+const REDACTION_FLOOR_MB_S: f64 = 20.0;
+
+fn tolerance() -> f64 {
+    std::env::var("AIGREP_PERF_TOLERANCE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|t: &f64| *t >= 1.0)
+        .unwrap_or(1.0)
+}
+
+/// The median of `runs` timings of `f`, after one warm-up run.
+fn median(runs: usize, mut f: impl FnMut()) -> Duration {
+    f();
+    let mut times: Vec<Duration> = (0..runs)
+        .map(|_| {
+            let at = Instant::now();
+            f();
+            at.elapsed()
+        })
+        .collect();
+    times.sort();
+    times[runs / 2]
+}
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+/// Queries a user types, from the rarest to the most common, in every mode and shape. The
+/// corpus's word frequencies follow Zipf's law: `the` is in nearly every message, `file` and
+/// `error` in many, domain words like `deadlock` in few.
+fn queries() -> Vec<(&'static str, Query)> {
+    let q = |text: &str, mode| Query::new(text, mode);
+    vec![
+        ("rare id", Query::literal(synth::ticket(4242))),
+        ("domain word", Query::literal("deadlock")),
+        ("common word", Query::literal("error")),
+        ("stopword", Query::literal("the")),
+        ("two words", Query::literal("rate limit")),
+        ("two stopwords", Query::literal("the and")),
+        ("phrase", Query::literal("\"in the\"")),
+        ("exclusion", Query::literal("error -file")),
+        ("2 chars", Query::literal("ui")),
+        ("1 char", Query::literal("x")),
+        ("short + long", Query::literal("ui error")),
+        (
+            "facets",
+            Query::literal("harness:cla project:project-0 after:90d file"),
+        ),
+        ("role facet", Query::literal("role:user error")),
+        (
+            "newest by day",
+            Query::literal("file")
+                .with_sort(Sort::Newest)
+                .with_grouping(Grouping::Day),
+        ),
+        ("regex", q(r"error:? \w+", MatchMode::Regex)),
+        ("regex, common", q(r"the \w+ing", MatchMode::Regex)),
+        ("regex, no literal", q(r"deadlock|panic", MatchMode::Regex)),
+        ("fuzzy", q("dedlok", MatchMode::Fuzzy)),
+        ("fuzzy, 2 atoms", q("ratelim retr", MatchMode::Fuzzy)),
+    ]
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "timings need an optimised build: cargo test --release --test perf"
+)]
+fn the_5k_session_corpus_meets_the_budgets() {
+    let tolerance = tolerance();
+    let fx = Fixture::empty();
+    let (home, index) = match std::env::var_os("AIGREP_PERF_DIR") {
+        Some(dir) => (
+            PathBuf::from(&dir).join("home"),
+            PathBuf::from(&dir).join("index"),
+        ),
+        None => (
+            fx.home.path().to_path_buf(),
+            fx.aigrep_home.path().to_path_buf(),
+        ),
+    };
+    let env = Env::new(
+        home.clone(),
+        home.join(".local/share"),
+        [("AIGREP_HOME".to_string(), index.display().to_string())],
+    );
+    let at = Instant::now();
+    let fresh = !home.join(".claude").exists();
+    let corpus = if fresh {
+        synth::generate(&home)
+    } else {
+        synth::Corpus::default()
+    };
+    eprintln!(
+        "generated {} sessions · {} messages · {:.1} MB text · {:.1} MB files in {:.1}s",
+        corpus.sessions,
+        corpus.messages,
+        corpus.text_bytes as f64 / 1e6,
+        corpus.file_bytes as f64 / 1e6,
+        at.elapsed().as_secs_f64()
+    );
+
+    // Indexing (a first run) and redaction throughput.
+    let at = Instant::now();
+    let mut core = Aigrep::open(env.clone()).unwrap();
+    let summary = core.rescan(&mut |_| {}).unwrap();
+    let indexing = at.elapsed();
+    let throughput = summary.redaction_throughput();
+    eprintln!(
+        "indexed {} sessions in {:.1}s · redaction {:.1} MB in {:.0} ms = {:.0} MB/s",
+        summary.sessions_written,
+        indexing.as_secs_f64(),
+        summary.redacted_bytes as f64 / 1e6,
+        ms(summary.redaction_time),
+        throughput
+    );
+    if fresh {
+        assert_eq!(summary.sessions_written, synth::SESSIONS);
+        assert!(summary.redacted_bytes as usize >= corpus.text_bytes / 2);
+    }
+    assert!(fresh || summary.sessions_written == 0 || throughput > 0.0);
+    assert!(
+        !fresh || throughput * tolerance >= REDACTION_FLOOR_MB_S,
+        "redaction {throughput:.1} MB/s is under {REDACTION_FLOOR_MB_S} MB/s"
+    );
+    let index_path = core.index_path().to_path_buf();
+    drop(core);
+
+    // Warm startup: open the existing index, open the reader the TUI keeps, read the stats and
+    // sources the start screen shows. The rescan runs in the background, so it isn't counted.
+    let startup = median(5, || {
+        let core = Aigrep::open(env.clone()).unwrap();
+        let reader = core.reader().unwrap();
+        let stats = reader.stats().unwrap();
+        assert_eq!(stats.sessions, synth::SESSIONS);
+        reader.sources().unwrap();
+    });
+    eprintln!(
+        "warm startup {:.1} ms (budget {:.0} ms) · index {:.1} MB",
+        ms(startup),
+        ms(STARTUP_BUDGET) * tolerance,
+        std::fs::metadata(&index_path).unwrap().len() as f64 / 1e6
+    );
+
+    // Searches.
+    let core = Aigrep::open(env.clone()).unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+    let mut over = vec![];
+    for (name, query) in queries() {
+        let mut hits = 0;
+        let time = median(5, || {
+            hits = core.search_at(&query, now).unwrap().hit_count;
+        });
+        eprintln!("search {name:>17} {:7.1} ms · {hits} hits", ms(time));
+        assert!(hits > 0, "{name} found nothing");
+        if time.as_secs_f64() > SEARCH_BUDGET.as_secs_f64() * tolerance {
+            over.push(format!("{name} {:.1} ms", ms(time)));
+        }
+    }
+    let rare = core
+        .search_at(&Query::literal(synth::ticket(4242)), now)
+        .unwrap();
+    assert_eq!(rare.session_count, 1);
+
+    assert!(
+        startup.as_secs_f64() <= STARTUP_BUDGET.as_secs_f64() * tolerance,
+        "warm startup {:.1} ms is over budget",
+        ms(startup)
+    );
+    assert!(over.is_empty(), "searches over the 50 ms budget: {over:?}");
+}

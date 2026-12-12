@@ -51,6 +51,34 @@ jobs:
       - name: Clippy
         run: pnpm nx run-many -t lint
 
+  performance:
+    name: Performance budgets
+    runs-on: ubuntu-latest
+    env:
+      # Shared runners are slower and noisier than a developer machine: every budget (50 ms
+      # search, 150 ms warm startup, redaction floor) is multiplied by this.
+      AIGREP_PERF_TOLERANCE: "2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-perf-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-perf-cargo-
+
+      - name: Search, startup and redaction on a generated 5k-session corpus
+        run: |
+          cargo test --release -p aigrep-core --test perf -- --nocapture
+          cargo test --release -p aigrep --test perf -- --nocapture
+
   read-only-guard:
     name: Read-only guard (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

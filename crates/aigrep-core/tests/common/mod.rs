@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub mod synth;
+
 use aigrep_core::Env;
 use tempfile::TempDir;
 
