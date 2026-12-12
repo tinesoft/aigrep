@@ -68,3 +68,18 @@ fn searching_for_a_secret_finds_nothing() {
         assert_eq!(results.hit_count, 0, "{secret}");
     }
 }
+
+#[test]
+fn a_rescan_measures_redaction_throughput() {
+    let fx = Fixture::new("secrets");
+    let mut core = Aigrep::open(fx.env()).unwrap();
+    let first = core.rescan(&mut |_| {}).unwrap();
+    assert!(first.redacted_bytes > 0);
+    assert!(first.redaction_time > std::time::Duration::ZERO);
+    assert!(first.redaction_throughput() > 0.0);
+
+    // Nothing changed: nothing is redacted again.
+    let again = core.rescan(&mut |_| {}).unwrap();
+    assert_eq!(again.redacted_bytes, 0);
+    assert_eq!(again.redaction_throughput(), 0.0);
+}

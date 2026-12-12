@@ -3,6 +3,7 @@
 //! Hit ranges are computed here, in Rust, for the current match mode, by one [`Matcher`]: the
 //! results, the reader and `--json` all get their ranges from it.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Utf32Str};
 use regex::{Regex, RegexBuilder};
 use regex_syntax::hir::{Hir, HirKind};
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -51,6 +52,11 @@ pub struct Query {
     pub grouping: Grouping,
     /// Keep only the first sessions, in sort order.
     pub limit: Option<usize>,
+    /// How many hits come back with their text, at most [`HITS_PER_SESSION`] per session, in
+    /// rank order; `None` returns every hit. This is what keeps a search under its 50 ms budget
+    /// when a common word hits most messages. Counts still cover every hit, except in
+    /// [`SearchResults::partial`] results.
+    pub max_hits: Option<usize>,
 }
 
 impl Query {
@@ -61,8 +67,12 @@ impl Query {
             sort: Sort::default(),
             grouping: Grouping::default(),
             limit: None,
+            max_hits: Some(Query::MAX_HITS),
         }
     }
+
+    /// The default [`Query::max_hits`].
+    pub const MAX_HITS: usize = 500;
 
     /// Literal mode: every term must appear in one message, in any order, ignoring case.
     pub fn literal(text: impl Into<String>) -> Self {
@@ -81,6 +91,11 @@ impl Query {
 
     pub fn with_limit(mut self, limit: Option<usize>) -> Self {
         self.limit = limit;
+        self
+    }
+
+    pub fn with_max_hits(mut self, max_hits: Option<usize>) -> Self {
+        self.max_hits = max_hits;
         self
     }
 }
@@ -118,7 +133,10 @@ pub struct SessionResult {
     pub session: SessionSummary,
     /// Normalised against the best session in the results: the best is `1.0`.
     pub relevance: f32,
-    /// In message order.
+    /// Every hit the session has (when the results aren't `partial`).
+    pub hit_count: usize,
+    /// In message order. A capped query (see [`Query::max_hits`]) keeps only the first few, and
+    /// none past its budget, so this can be shorter than `hit_count`, even empty.
     pub hits: Vec<HitResult>,
 }
 
@@ -139,6 +157,10 @@ pub struct SearchResults {
     pub groups: Vec<ResultGroup>,
     pub hit_count: usize,
     pub session_count: usize,
+    /// A capped query that has to read message text (short terms, regex, fuzzy) stopped once it
+    /// had enough hits, reading the newest sessions first: older sessions may be missing, and the
+    /// counts are lower bounds.
+    pub partial: bool,
 }
 
 /// Terms shorter than this can't use the trigram index, so they are matched by a scan.
@@ -214,6 +236,8 @@ struct Plan {
     excludes: Vec<String>,
     /// A session's score is its best hit's (bm25, nucleo) rather than its hit count.
     best_hit: bool,
+    /// The FTS match alone decides a hit: every term goes to the trigram index.
+    exact: bool,
 }
 
 fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
@@ -236,7 +260,9 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
                 return Ok(None);
             }
             let fts = fts_expr(includes.iter().map(String::as_str));
+            let exact = includes.iter().all(|t| t.chars().count() >= TRIGRAM);
             Ok(Some(Plan {
+                exact,
                 best_hit: fts.is_some(),
                 matcher: Matcher::Literal(includes),
                 fts,
@@ -258,6 +284,7 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
                 fts: fts_expr(literals.iter().map(String::as_str)),
                 excludes: vec![],
                 best_hit: false,
+                exact: false,
             }))
         }
         MatchMode::Fuzzy => {
@@ -275,6 +302,7 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
                 fts: None,
                 excludes: vec![],
                 best_hit: true,
+                exact: false,
             }))
         }
     }
@@ -338,6 +366,13 @@ const SESSION_COLS: &str = "s.id, s.harness, s.sid, s.synthetic_id, s.store, s.s
     s.project, s.title, s.branch, s.models, s.started, s.updated, s.kind, s.parent, s.resume_off";
 const SESSION_COL_COUNT: usize = 15;
 
+/// Hits a capped query keeps per session (in message order).
+pub const HITS_PER_SESSION: usize = 20;
+
+/// Message text a capped query reads at most to decide its hits (short terms, regex, fuzzy),
+/// newest sessions first, before it settles for `partial` results.
+const SCAN_BYTES: usize = 8 << 20;
+
 pub(crate) fn search(
     conn: &Connection,
     query: &Query,
@@ -347,95 +382,428 @@ pub(crate) fn search(
     let Some(mut plan) = plan(&query.text, &parsed, query.mode)? else {
         return Ok(SearchResults::default());
     };
-    let excluded = excluded_sessions(conn, &plan.excludes)?;
+    let spans = Spans::visible(conn)?;
+    let excluded = excluded_sessions(conn, &spans, &plan.excludes)?;
+    let filter = Filter {
+        session: parsed
+            .facets
+            .iter()
+            .filter(|f| f.key != FacetKey::Role)
+            .collect(),
+        role: parsed
+            .facets
+            .iter()
+            .filter(|f| f.key == FacetKey::Role)
+            .collect(),
+        excluded,
+        now,
+    };
+    let mut sessions = Sessions::default();
+    let found = if plan.exact {
+        let expr = plan
+            .fts
+            .clone()
+            .expect("an exact plan has an FTS expression");
+        find_exact(conn, &spans, &filter, &mut sessions, &expr)?
+    } else {
+        find_verified(
+            conn,
+            &spans,
+            &filter,
+            &mut sessions,
+            &mut plan,
+            query.max_hits,
+        )?
+    };
+    let Finds {
+        sessions: found,
+        partial,
+        scored,
+    } = found;
+    // Without bm25 scores (too many hits to score), sessions rank by hit count.
+    let best_hit = plan.best_hit && scored;
 
-    let select = format!("SELECT {SESSION_COLS}, m.idx, m.role, m.ts, m.model, m.text");
-    let mut rows: Vec<(Candidate, Option<f32>)> = vec![];
-    match &plan.fts {
-        None => {
-            let sql = format!(
-                "{select} FROM messages m JOIN sessions s ON s.id = m.session WHERE s.visible = 1"
-            );
-            let mut stmt = conn.prepare(&sql)?;
-            let found = stmt.query_map([], |r| Ok((Candidate::from_row(r)?, None)))?;
-            for row in found {
-                rows.push(row?);
-            }
-        }
-        Some(expr) => {
-            let sql = format!(
-                "{select}, bm25(messages_fts) FROM messages_fts
-                 JOIN messages m ON m.id = messages_fts.rowid JOIN sessions s ON s.id = m.session
-                 WHERE messages_fts MATCH ?1 AND s.visible = 1"
-            );
-            let mut stmt = conn.prepare(&sql)?;
-            let found = stmt.query_map([expr], |r| {
-                let bm25: f64 = r.get(SESSION_COL_COUNT + 5)?;
-                Ok((Candidate::from_row(r)?, Some(-bm25 as f32)))
-            })?;
-            for row in found {
-                rows.push(row?);
-            }
+    let mut ranked: Vec<(SessionResult, Vec<Found>)> = Vec::with_capacity(found.len());
+    for (row, hits) in found {
+        let summary = sessions.0.remove(&row).flatten().expect("admitted");
+        ranked.push((
+            SessionResult {
+                session: summary,
+                relevance: session_score(&hits, best_hit),
+                hit_count: hits.len(),
+                hits: vec![],
+            },
+            hits,
+        ));
+    }
+    rank(&mut ranked, query, now);
+
+    // Read the text of the hits kept: every hit uncapped, else up to the budget in rank order.
+    let mut budget = query.max_hits.unwrap_or(usize::MAX);
+    let per_session = if query.max_hits.is_some() {
+        HITS_PER_SESSION
+    } else {
+        usize::MAX
+    };
+    let mut read =
+        conn.prepare_cached("SELECT idx, role, ts, model, text FROM messages WHERE id = ?1")?;
+    for (result, hits) in &mut ranked {
+        let keep = hits.len().min(per_session).min(budget);
+        budget -= keep;
+        for f in hits.drain(..).take(keep) {
+            let msg = match f.matched {
+                Some(msg) => msg,
+                None => {
+                    let msg = read.query_row([f.id], Msg::from_row)?;
+                    match plan.matcher.find(&msg.text) {
+                        Some((ranges, _)) => Msg { ranges, ..msg },
+                        // The trigram index folds case a little differently from Rust.
+                        None => continue,
+                    }
+                }
+            };
+            result.hits.push(HitResult {
+                hit: Hit {
+                    session: result.session.key.clone(),
+                    msg_idx: msg.idx,
+                    ranges: msg.ranges,
+                    score: f.score,
+                },
+                role: msg.role,
+                ts: msg.ts,
+                model: msg.model,
+                text: msg.text,
+            });
         }
     }
+    let mut results = group(ranked.into_iter().map(|(r, _)| r).collect(), query.grouping);
+    results.partial = partial;
+    Ok(results)
+}
 
-    let session_facets: Vec<&Facet> = parsed
-        .facets
-        .iter()
-        .filter(|f| f.key != FacetKey::Role)
-        .collect();
-    let role_facets: Vec<&Facet> = parsed
-        .facets
-        .iter()
-        .filter(|f| f.key == FacetKey::Role)
-        .collect();
+/// What admits a matching message, besides the match itself.
+struct Filter<'a> {
+    session: Vec<&'a Facet>,
+    role: Vec<&'a Facet>,
+    /// Session rows dropped by a `-term`.
+    excluded: HashSet<i64>,
+    now: DateTime<Utc>,
+}
+
+impl Filter<'_> {
+    fn role(&self, role: Role) -> bool {
+        self.role
+            .iter()
+            .all(|f| f.values.contains(&FacetValue::Role(role)) != f.negated)
+    }
+
+    fn session(&self, conn: &Connection, sessions: &mut Sessions, row: i64) -> Result<bool> {
+        if self.excluded.contains(&row) {
+            return Ok(false);
+        }
+        Ok(match sessions.get(conn, row)? {
+            Some(summary) => self
+                .session
+                .iter()
+                .all(|f| session_matches(f, summary, self.now) != f.negated),
+            None => false,
+        })
+    }
+}
+
+/// What a finder found: hits by session row.
+struct Finds {
+    sessions: HashMap<i64, Vec<Found>>,
+    /// The scan stopped early (see [`SearchResults::partial`]).
+    partial: bool,
+    /// Hits carry their bm25 score.
+    scored: bool,
+}
+
+/// Up to this many FTS matches get a bm25 score. Scoring costs as much again as matching, and a
+/// term in that many messages weighs next to nothing in bm25 anyway (its IDF is near zero), so
+/// past it sessions rank by hit count: what keeps a 3-letter prefix like `the` under budget.
+const BM25_ROWS: usize = 10_000;
+
+/// The rows matching `expr`, in rowid order, with their role when `roles` (one join more).
+fn fts_rows(conn: &Connection, expr: &str, roles: bool) -> Result<Vec<(i64, Option<Role>)>> {
+    let sql = if roles {
+        "SELECT f.rowid, m.role FROM messages_fts f
+         JOIN messages m ON m.id = f.rowid WHERE messages_fts MATCH ?1"
+    } else {
+        "SELECT rowid, NULL FROM messages_fts WHERE messages_fts MATCH ?1"
+    };
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt.query_map([expr], |r| {
+        let role: Option<String> = r.get(1)?;
+        Ok((
+            r.get(0)?,
+            role.map(|role| Role::from_name(&role).unwrap_or(Role::Tool)),
+        ))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// bm25 scores (higher is better) of the rows matching `expr`, or `None` when `rows` (how many
+/// match, before facets) is past [`BM25_ROWS`].
+fn fts_scores(conn: &Connection, expr: &str, rows: usize) -> Result<Option<HashMap<i64, f32>>> {
+    if rows > BM25_ROWS {
+        return Ok(None);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT rowid, -bm25(messages_fts) FROM messages_fts WHERE messages_fts MATCH ?1",
+    )?;
+    let scores = stmt.query_map([expr], |r| Ok((r.get(0)?, r.get::<_, f64>(1)? as f32)))?;
+    Ok(Some(scores.collect::<rusqlite::Result<_>>()?))
+}
+
+/// Every hit, when the FTS match decides it alone: row ids and scores only, no text.
+fn find_exact(
+    conn: &Connection,
+    spans: &Spans,
+    filter: &Filter,
+    sessions: &mut Sessions,
+    expr: &str,
+) -> Result<Finds> {
+    let mut found: HashMap<i64, Vec<Found>> = HashMap::new();
     let mut admitted: HashMap<i64, bool> = HashMap::new();
-    let mut sessions: HashMap<i64, SessionResult> = HashMap::new();
-    for (c, bm25) in rows {
-        if excluded.contains(&c.session_row) {
-            continue;
-        }
-        let ok = *admitted.entry(c.session_row).or_insert_with(|| {
-            session_facets
-                .iter()
-                .all(|f| session_matches(f, &c.summary, now) != f.negated)
-        });
-        if !ok
-            || !role_facets
-                .iter()
-                .all(|f| f.values.contains(&FacetValue::Role(c.role)) != f.negated)
-        {
-            continue;
-        }
-        let Some((ranges, score)) = plan.matcher.find(&c.text) else {
+    let rows = fts_rows(conn, expr, !filter.role.is_empty())?;
+    let matched = rows.len();
+    for (id, role) in rows {
+        let Some(session) = spans.session_of(id) else {
             continue;
         };
-        let entry = sessions
-            .entry(c.session_row)
-            .or_insert_with(|| SessionResult {
-                session: c.summary.clone(),
-                relevance: 0.0,
-                hits: vec![],
+        if role.is_some_and(|role| !filter.role(role)) {
+            continue;
+        }
+        let ok = match admitted.get(&session) {
+            Some(ok) => *ok,
+            None => {
+                let ok = filter.session(conn, sessions, session)?;
+                admitted.insert(session, ok);
+                ok
+            }
+        };
+        if ok {
+            found.entry(session).or_default().push(Found {
+                id,
+                score: 1.0,
+                matched: None,
             });
-        entry.hits.push(HitResult {
-            hit: Hit {
-                session: c.summary.key.clone(),
-                msg_idx: c.idx,
-                ranges,
-                score: bm25.unwrap_or(score),
-            },
-            role: c.role,
-            ts: c.ts,
-            model: c.model,
-            text: c.text,
-        });
+        }
     }
-    Ok(rank(
-        sessions.into_values().collect(),
-        query,
-        plan.best_hit,
-        now,
-    ))
+    let scores = fts_scores(conn, expr, matched)?;
+    if let Some(scores) = &scores {
+        for f in found.values_mut().flatten() {
+            f.score = scores.get(&f.id).copied().unwrap_or(1.0);
+        }
+    }
+    Ok(Finds {
+        sessions: found,
+        partial: false,
+        scored: scores.is_some(),
+    })
+}
+
+/// Hits whose text must be read to decide them: FTS candidates, or every message. A capped
+/// query reads sessions newest first and stops once it has enough hits (`partial`).
+fn find_verified(
+    conn: &Connection,
+    spans: &Spans,
+    filter: &Filter,
+    sessions: &mut Sessions,
+    plan: &mut Plan,
+    max_hits: Option<usize>,
+) -> Result<Finds> {
+    // Candidate message rows per session, `None` meaning all of them. A scan scores hits with
+    // the matcher (nucleo in fuzzy mode).
+    let mut scored = true;
+    let mut candidates: Vec<(usize, Option<Candidates>)> = match &plan.fts {
+        Some(expr) => {
+            let rows = fts_rows(conn, expr, false)?;
+            let scores = if plan.best_hit {
+                fts_scores(conn, expr, rows.len())?
+            } else {
+                None
+            };
+            scored = scores.is_some();
+            let mut by_span: HashMap<usize, Vec<(i64, f32)>> = HashMap::new();
+            for (id, _) in rows {
+                if let Some(at) = spans.index_of(id) {
+                    let score = scores.as_ref().and_then(|s| s.get(&id).copied());
+                    by_span
+                        .entry(at)
+                        .or_default()
+                        .push((id, score.unwrap_or(1.0)));
+                }
+            }
+            by_span
+                .into_iter()
+                .map(|(at, ids)| (at, Some(ids)))
+                .collect()
+        }
+        None => (0..spans.0.len()).map(|at| (at, None)).collect(),
+    };
+    candidates.sort_by_key(|(at, _)| std::cmp::Reverse((spans.0[*at].updated, spans.0[*at].row)));
+
+    let mut one =
+        conn.prepare_cached("SELECT idx, role, ts, model, text FROM messages WHERE id = ?1")?;
+    let mut range = conn.prepare_cached(
+        "SELECT idx, role, ts, model, text, id FROM messages WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+    )?;
+    let mut found: HashMap<i64, Vec<Found>> = HashMap::new();
+    let mut kept = 0;
+    let mut read = 0;
+    let total = candidates.len();
+    for (n, (at, ids)) in candidates.into_iter().enumerate() {
+        if max_hits.is_some_and(|max| kept >= max || read >= SCAN_BYTES) {
+            return Ok(Finds {
+                sessions: found,
+                partial: n < total,
+                scored,
+            });
+        }
+        let span = &spans.0[at];
+        if !filter.session(conn, sessions, span.row)? {
+            continue;
+        }
+        let mut hits = vec![];
+        let mut check = |id: i64, msg: Msg, bm25: Option<f32>| {
+            read += msg.text.len();
+            if !filter.role(msg.role) {
+                return;
+            }
+            if let Some((ranges, score)) = plan.matcher.find(&msg.text) {
+                hits.push(Found {
+                    id,
+                    score: bm25.unwrap_or(score),
+                    matched: Some(Msg { ranges, ..msg }),
+                });
+            }
+        };
+        match ids {
+            Some(mut ids) => {
+                ids.sort_by_key(|(id, _)| *id);
+                for (id, bm25) in ids {
+                    check(id, one.query_row([id], Msg::from_row)?, Some(bm25));
+                }
+            }
+            None => {
+                let mut rows = range.query([span.first, span.last])?;
+                while let Some(r) = rows.next()? {
+                    check(r.get(5)?, Msg::from_row(r)?, None);
+                }
+            }
+        }
+        if !hits.is_empty() {
+            kept += hits.len().min(HITS_PER_SESSION);
+            found.insert(span.row, hits);
+        }
+    }
+    Ok(Finds {
+        sessions: found,
+        partial: false,
+        scored,
+    })
+}
+
+/// A session's FTS candidates: message rows and their scores.
+type Candidates = Vec<(i64, f32)>;
+
+/// A matching message; its text is read now (verified) or only if it is kept.
+struct Found {
+    /// The message row.
+    id: i64,
+    score: f32,
+    matched: Option<Msg>,
+}
+
+/// A message as a hit shows it.
+struct Msg {
+    idx: u32,
+    role: Role,
+    ts: Option<DateTime<Utc>>,
+    model: Option<String>,
+    text: String,
+    ranges: Vec<Range<usize>>,
+}
+
+impl Msg {
+    /// `idx, role, ts, model, text` at the start of the row.
+    fn from_row(r: &Row) -> rusqlite::Result<Self> {
+        Ok(Msg {
+            idx: r.get(0)?,
+            role: Role::from_name(&r.get::<_, String>(1)?).unwrap_or(Role::Tool),
+            ts: r.get::<_, Option<i64>>(2)?.map(time),
+            model: r.get(3)?,
+            text: r.get(4)?,
+            ranges: vec![],
+        })
+    }
+}
+
+/// The message rows of each visible session, sorted, to map an FTS rowid to its session
+/// without reading the messages table.
+struct Spans(Vec<Span>);
+
+struct Span {
+    row: i64,
+    first: i64,
+    last: i64,
+    updated: i64,
+}
+
+impl Spans {
+    fn visible(conn: &Connection) -> Result<Self> {
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, msg_first, msg_last, updated FROM sessions
+             WHERE visible = 1 AND msg_last >= msg_first ORDER BY msg_first",
+        )?;
+        let spans = stmt
+            .query_map([], |r| {
+                Ok(Span {
+                    row: r.get(0)?,
+                    first: r.get(1)?,
+                    last: r.get(2)?,
+                    updated: r.get(3)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Spans(spans))
+    }
+
+    fn index_of(&self, message: i64) -> Option<usize> {
+        let at = self
+            .0
+            .partition_point(|s| s.first <= message)
+            .checked_sub(1)?;
+        (message <= self.0[at].last).then_some(at)
+    }
+
+    /// The visible session holding `message`; `None` for a hidden copy's message.
+    fn session_of(&self, message: i64) -> Option<i64> {
+        self.index_of(message).map(|at| self.0[at].row)
+    }
+}
+
+/// Session summaries by row, read once each; `None` for a hidden copy.
+#[derive(Default)]
+struct Sessions(HashMap<i64, Option<SessionSummary>>);
+
+impl Sessions {
+    fn get(&mut self, conn: &Connection, row: i64) -> Result<Option<&SessionSummary>> {
+        let summary = match self.0.entry(row) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => e.insert(
+                conn.prepare_cached(&format!(
+                    "SELECT {SESSION_COLS} FROM sessions s WHERE s.id = ?1 AND s.visible = 1"
+                ))?
+                .query_row([row], summary_from_row)
+                .optional()?,
+            ),
+        };
+        Ok(summary.as_ref())
+    }
 }
 
 fn session_matches(facet: &Facet, s: &SessionSummary, now: DateTime<Utc>) -> bool {
@@ -459,33 +827,27 @@ fn session_matches(facet: &Facet, s: &SessionSummary, now: DateTime<Utc>) -> boo
 }
 
 /// Rows of every session holding one of `terms` in any message.
-fn excluded_sessions(conn: &Connection, terms: &[String]) -> Result<HashSet<i64>> {
+fn excluded_sessions(conn: &Connection, spans: &Spans, terms: &[String]) -> Result<HashSet<i64>> {
     let mut out = HashSet::new();
     for term in terms {
-        let one = std::slice::from_ref(term);
-        let mut keep = |session: i64, text: String| {
-            if literal_ranges(&text, one).is_some() {
-                out.insert(session);
-            }
-        };
         match fts_expr(std::iter::once(term.as_str())) {
+            // The trigram index matches a 3+ char term exactly: no text to read.
             Some(expr) => {
-                let mut stmt = conn.prepare(
-                    "SELECT m.session, m.text FROM messages_fts
-                     JOIN messages m ON m.id = messages_fts.rowid WHERE messages_fts MATCH ?1",
-                )?;
-                let rows = stmt.query_map([expr], |r| Ok((r.get(0)?, r.get(1)?)))?;
-                for row in rows {
-                    let (s, t) = row?;
-                    keep(s, t);
+                let mut stmt =
+                    conn.prepare("SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1")?;
+                let rows = stmt.query_map([expr], |r| r.get::<_, i64>(0))?;
+                for id in rows {
+                    out.extend(spans.session_of(id?));
                 }
             }
             None => {
+                let one = std::slice::from_ref(term);
                 let mut stmt = conn.prepare("SELECT session, text FROM messages")?;
-                let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
-                for row in rows {
-                    let (s, t) = row?;
-                    keep(s, t);
+                let mut rows = stmt.query([])?;
+                while let Some(r) = rows.next()? {
+                    if literal_ranges(&r.get::<_, String>(1)?, one).is_some() {
+                        out.insert(r.get(0)?);
+                    }
                 }
             }
         }
@@ -493,30 +855,30 @@ fn excluded_sessions(conn: &Connection, terms: &[String]) -> Result<HashSet<i64>
     Ok(out)
 }
 
-fn rank(
-    mut sessions: Vec<SessionResult>,
-    query: &Query,
-    best_hit: bool,
-    now: DateTime<Utc>,
-) -> SearchResults {
-    for s in &mut sessions {
-        s.hits.sort_by_key(|h| h.hit.msg_idx);
-        let score = if best_hit {
-            s.hits.iter().map(|h| h.hit.score).fold(f32::MIN, f32::max)
-        } else {
-            s.hits.len() as f32
-        };
+/// A session's raw score: its best hit's (bm25, nucleo) or its hit count.
+fn session_score(hits: &[Found], best_hit: bool) -> f32 {
+    if best_hit {
+        hits.iter().map(|h| h.score).fold(f32::MIN, f32::max)
+    } else {
+        hits.len() as f32
+    }
+}
+
+/// Weighs each session's raw score (in `relevance`) by recency, normalises to the best = 1.0,
+/// sorts, and applies the query's limit.
+fn rank<T>(sessions: &mut Vec<(SessionResult, T)>, query: &Query, now: DateTime<Utc>) {
+    for (s, _) in sessions.iter_mut() {
         let age_days = (now - s.session.updated).num_seconds().max(0) as f32 / 86_400.0;
-        s.relevance = score * (0.5 + 0.5 * (-age_days / 30.0).exp2());
+        s.relevance *= 0.5 + 0.5 * (-age_days / 30.0).exp2();
     }
     let top = sessions
         .iter()
-        .map(|s| s.relevance)
+        .map(|(s, _)| s.relevance)
         .fold(f32::MIN, f32::max);
-    for s in &mut sessions {
+    for (s, _) in sessions.iter_mut() {
         s.relevance = if top > 0.0 { s.relevance / top } else { 1.0 };
     }
-    sessions.sort_by(|a, b| {
+    sessions.sort_by(|(a, _), (b, _)| {
         let (a_up, b_up) = (a.session.updated, b.session.updated);
         match query.sort {
             Sort::Relevance => b.relevance.total_cmp(&a.relevance).then(b_up.cmp(&a_up)),
@@ -527,13 +889,29 @@ fn rank(
     if let Some(limit) = query.limit {
         sessions.truncate(limit);
     }
+}
 
+/// Groups ranked sessions, keeping their order; groups ordered by hit count.
+fn group(sessions: Vec<SessionResult>, grouping: Grouping) -> SearchResults {
     let mut groups: Vec<ResultGroup> = vec![];
+    let mut by_label: HashMap<String, usize> = HashMap::new();
+    // Local day labels per quarter hour of UTC: the zone lookup is slow, and every UTC offset
+    // is a whole number of quarter hours, so a local day starts on a quarter hour.
+    let mut days: HashMap<i64, String> = HashMap::new();
     for s in sessions {
-        let (harness, label) = group_of(&s.session, query.grouping);
-        let at = match groups.iter().position(|g| g.label == label) {
-            Some(at) => at,
+        let (harness, label) = match grouping {
+            Grouping::Day => {
+                let label = days
+                    .entry(s.session.updated.timestamp().div_euclid(900))
+                    .or_insert_with(|| group_of(&s.session, grouping).1);
+                (None, label.clone())
+            }
+            _ => group_of(&s.session, grouping),
+        };
+        let at = match by_label.get(&label) {
+            Some(at) => *at,
             None => {
+                by_label.insert(label.clone(), groups.len());
                 groups.push(ResultGroup {
                     harness,
                     label,
@@ -543,7 +921,7 @@ fn rank(
                 groups.len() - 1
             }
         };
-        groups[at].hit_count += s.hits.len();
+        groups[at].hit_count += s.hit_count;
         groups[at].sessions.push(s);
     }
     groups.sort_by(|a, b| {
@@ -556,6 +934,7 @@ fn rank(
         hit_count: groups.iter().map(|g| g.hit_count).sum(),
         session_count: groups.iter().map(|g| g.sessions.len()).sum(),
         groups,
+        partial: false,
     }
 }
 
@@ -582,6 +961,23 @@ fn group_of(s: &SessionSummary, grouping: Grouping) -> (Option<HarnessId>, Strin
 /// Byte ranges of every term in `text`, ignoring case, sorted and merged; `None` unless every term
 /// appears. Terms are lowercase.
 pub(crate) fn literal_ranges(text: &str, terms: &[String]) -> Option<Vec<Range<usize>>> {
+    if text.is_ascii() {
+        // ASCII lowercases byte for byte: offsets are the text's own.
+        let folded = text.to_ascii_lowercase();
+        let mut ranges = vec![];
+        for term in terms {
+            let before = ranges.len();
+            ranges.extend(
+                folded
+                    .match_indices(term.as_str())
+                    .map(|(at, m)| at..at + m.len()),
+            );
+            if ranges.len() == before {
+                return None;
+            }
+        }
+        return Some(merge(ranges));
+    }
     // Lowercase char by char, remembering where each folded byte came from.
     let mut folded = String::with_capacity(text.len());
     let mut origin = Vec::with_capacity(text.len() + 1);
@@ -698,16 +1094,6 @@ pub(crate) fn sessions_touching(conn: &Connection, path: &Path) -> Result<Vec<Se
     Ok(out)
 }
 
-struct Candidate {
-    session_row: i64,
-    idx: u32,
-    role: Role,
-    ts: Option<DateTime<Utc>>,
-    model: Option<String>,
-    text: String,
-    summary: SessionSummary,
-}
-
 fn time(ms: i64) -> DateTime<Utc> {
     Utc.timestamp_millis_opt(ms).single().unwrap_or_default()
 }
@@ -738,20 +1124,4 @@ fn summary_from_row(r: &Row) -> rusqlite::Result<SessionSummary> {
         parent: key(r.get(13)?),
         resume_off: r.get(14)?,
     })
-}
-
-impl Candidate {
-    /// [`SESSION_COLS`], then `m.idx, m.role, m.ts, m.model, m.text`.
-    fn from_row(r: &Row) -> rusqlite::Result<Self> {
-        let at = SESSION_COL_COUNT;
-        Ok(Candidate {
-            session_row: r.get(0)?,
-            idx: r.get(at)?,
-            role: Role::from_name(&r.get::<_, String>(at + 1)?).unwrap_or(Role::Tool),
-            ts: r.get::<_, Option<i64>>(at + 2)?.map(time),
-            model: r.get(at + 3)?,
-            text: r.get(at + 4)?,
-            summary: summary_from_row(r)?,
-        })
-    }
 }

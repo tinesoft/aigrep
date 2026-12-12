@@ -23,13 +23,18 @@ use crate::{Env, Result};
 
 /// Bump on any change to the schema or to what gets indexed (including the redaction ruleset):
 /// a mismatch deletes the index and rebuilds it. The index is never migrated.
-const SCHEMA_VERSION: i32 = 3;
+const SCHEMA_VERSION: i32 = 4;
 
 /// What `PRAGMA user_version` holds: the schema version and the redaction ruleset, so that a
 /// change to either rebuilds the index.
 fn format_version(schema: i32, ruleset: u32) -> i32 {
     (schema << 20) | (ruleset & 0xF_FFFF) as i32
 }
+
+/// The address space each connection may map of the index file.
+const MMAP_BYTES: i64 = 1 << 30;
+/// The page cache per connection, in KiB.
+const CACHE_KIB: i64 = 64 * 1024;
 
 /// Message text is capped per message (bytes, cut on a char boundary).
 const TEXT_CAP: usize = 64 * 1024;
@@ -76,7 +81,11 @@ CREATE TABLE sessions (
     forked_from TEXT,
     imported_from TEXT,
     resume_off TEXT,
-    visible INTEGER NOT NULL DEFAULT 0
+    visible INTEGER NOT NULL DEFAULT 0,
+    -- the session's messages are the contiguous rows msg_first..=msg_last (empty when last < first),
+    -- so a search maps FTS rowids to sessions without reading the messages table
+    msg_first INTEGER NOT NULL DEFAULT 0,
+    msg_last INTEGER NOT NULL DEFAULT -1
 );
 CREATE INDEX sessions_key ON sessions(harness, sid);
 CREATE INDEX sessions_file ON sessions(file);
@@ -169,6 +178,22 @@ pub struct RescanSummary {
     pub sessions_unchanged: usize,
     /// Session copies removed because their file is gone or no longer emits them.
     pub sessions_removed: usize,
+    /// Bytes of message text and titles run through redaction.
+    pub redacted_bytes: u64,
+    /// Time spent redacting them.
+    pub redaction_time: Duration,
+}
+
+impl RescanSummary {
+    /// Redaction throughput in MB (10^6 bytes) per second; 0 when nothing was redacted.
+    pub fn redaction_throughput(&self) -> f64 {
+        let secs = self.redaction_time.as_secs_f64();
+        if secs > 0.0 {
+            self.redacted_bytes as f64 / 1e6 / secs
+        } else {
+            0.0
+        }
+    }
 }
 
 pub(crate) struct Index {
@@ -421,6 +446,10 @@ fn setup(conn: &Connection) -> Result<()> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "foreign_keys", true)?;
     conn.busy_timeout(Duration::from_secs(5))?;
+    // Searches read large parts of the FTS index: map it rather than copy it page by page, and
+    // keep more of it cached between keystrokes.
+    conn.pragma_update(None, "mmap_size", MMAP_BYTES)?;
+    conn.pragma_update(None, "cache_size", -CACHE_KIB)?;
     Ok(())
 }
 
@@ -646,7 +675,7 @@ fn write_file(
             None => {}
         }
         let priority = priorities.get(session.store).copied().unwrap_or(0);
-        insert(conn, file, hash, priority, session)?;
+        insert(conn, file, hash, priority, session, summary)?;
         summary.sessions_written += 1;
         touched.insert((harness, session.key.id.clone()));
     }
@@ -673,7 +702,22 @@ fn millis(t: DateTime<Utc>) -> i64 {
     t.timestamp_millis()
 }
 
-fn insert(conn: &Connection, file: i64, hash: i64, priority: u8, s: &Session) -> Result<()> {
+fn insert(
+    conn: &Connection,
+    file: i64,
+    hash: i64,
+    priority: u8,
+    s: &Session,
+    summary: &mut RescanSummary,
+) -> Result<()> {
+    let mut timed_redact = |text: &str| {
+        let at = Instant::now();
+        let out = redact(text).into_owned();
+        summary.redaction_time += at.elapsed();
+        summary.redacted_bytes += text.len() as u64;
+        out
+    };
+    let title = s.title.as_deref().map(&mut timed_redact);
     let key = |k: &Option<crate::SessionKey>| k.as_ref().map(|k| k.id.clone());
     conn.prepare_cached(
         "INSERT INTO sessions (file, hash, priority, harness, sid, store, source_path, project,
@@ -691,7 +735,7 @@ fn insert(conn: &Connection, file: i64, hash: i64, priority: u8, s: &Session) ->
         s.store,
         s.source_path.to_string_lossy(),
         s.project.as_ref().map(|p| p.to_string_lossy().into_owned()),
-        s.title.as_deref().map(redact),
+        title,
         s.branch,
         serde_json::to_string(&s.models).expect("strings serialise"),
         millis(s.started),
@@ -709,9 +753,10 @@ fn insert(conn: &Connection, file: i64, hash: i64, priority: u8, s: &Session) ->
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
     )?;
     let mut fts = conn.prepare_cached("INSERT INTO messages_fts (rowid, text) VALUES (?1, ?2)")?;
+    let (mut first, mut last) = (None, None);
     for m in &s.messages {
         // Redact before indexing (and before capping): the index never holds a secret.
-        let redacted = redact(&m.text);
+        let redacted = timed_redact(&m.text);
         let text = cap(&redacted);
         msg.execute(params![
             session,
@@ -724,7 +769,16 @@ fn insert(conn: &Connection, file: i64, hash: i64, priority: u8, s: &Session) ->
             m.lang,
             serde_json::to_string(&m.files).expect("paths serialise"),
         ])?;
-        fts.execute(params![conn.last_insert_rowid(), text])?;
+        let row = conn.last_insert_rowid();
+        fts.execute(params![row, text])?;
+        // One writer inserts a session's messages back to back, so their rows are contiguous.
+        first.get_or_insert(row);
+        debug_assert!(last.map_or(true, |l| l + 1 == row));
+        last = Some(row);
+    }
+    if let (Some(first), Some(last)) = (first, last) {
+        conn.prepare_cached("UPDATE sessions SET msg_first = ?2, msg_last = ?3 WHERE id = ?1")?
+            .execute(params![session, first, last])?;
     }
     Ok(())
 }

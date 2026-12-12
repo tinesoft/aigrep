@@ -195,7 +195,10 @@ fn search(cli: &Cli, text: &str) -> Result<(), Failure> {
         }
     }
     let core = open()?;
-    let query = Query::new(text, mode).with_limit(cli.limit);
+    // Scripts get every hit; only the TUI needs the as-you-type cap.
+    let query = Query::new(text, mode)
+        .with_limit(cli.limit)
+        .with_max_hits(None);
     let results = match core.search(&query) {
         Err(Error::InvalidRegex(e)) => {
             return Err(Failure::InvalidQuery(format!("invalid regex: {e}")))
