@@ -72,6 +72,8 @@ impl App {
     /// Checks each indexed project folder not checked yet (orphans): at startup, and after the
     /// indexer commits new sessions.
     pub(crate) fn check_projects(&mut self) {
+        self.project_cache.take();
+        self.heads.borrow_mut().clear();
         for p in self.core.projects().unwrap_or_default() {
             self.project_exists(&p.path);
         }

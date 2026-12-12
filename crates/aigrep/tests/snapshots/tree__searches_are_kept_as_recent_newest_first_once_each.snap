@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/tree.rs
+assertion_line: 170
+expression: panel(&mut h)
+---
+                       3/4  Tree   ◖ dark  ◆ teal   
+                                                    
+────────────────────────────────────────────────╮   
+                                                │   
+al  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+                                                │   
+mantic off · enable with aig index --semantic ├─╯   
+                                                    
+ ╭─┤ Project ├──────────────────────────────────╮   
+ │                                              │   
+ │  /tmp/demo                                   │   
+ │                                              │   
+ │  status    ● exists                          │   
+ │  branch    ⎇ main                            │   
+ │  last      2026-11-02 14:09 · 37d ago  cla   │   
+ │  sessions  2 across 1 harness                │   
+ │                                              │   
+ │                                              │   
+ │  [enter] cd  [r] resume  [e] editor  [o] pane│   
+ │  $ claude --resume 11111111…                 │   
+ │  pane: needs tmux, zellij, Windows Termina…  │   
+ ╰──────────────────────────────────────────────╯   
+ ╭─┤ Saved & recent searches ├──────────────────╮   
+ │                                              │   
+ │  ▍ saved                                     │   
+ │    none yet · ctrl-s saves a search          │   
+ │                                              │   
+ │  ▍ recent                                    │   
+ │  ◷ rate limit                   literal   0m │   
+ │  ◷ retry                        literal   0m │   
+ │                                              │   
+ │                                              │   
+ │                                              │   
+ │                                              │   
+ │  click to load · ctrl-s save current         │   
+ ╰──────────────────────────────────────────────╯   
+                                                    
+editor                                     ? help   
+                                                    
+██ 100% · just now       read-only · redaction on

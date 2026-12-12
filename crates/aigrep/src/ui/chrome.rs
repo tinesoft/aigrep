@@ -38,6 +38,7 @@ pub fn header(c: &mut Canvas, app: &mut App) {
         Screen::Split => "2/4  Split".to_string(),
         Screen::Sources => "◫ Sources".to_string(),
         Screen::Reader => "≣ Transcript".to_string(),
+        Screen::Tree => "3/4  Tree".to_string(),
         Screen::Timeline => "4/4  Timeline".to_string(),
     };
     let theme = match app.theme_mode() {
@@ -313,7 +314,24 @@ fn hints_for(app: &App) -> Vec<Hint> {
     let orphan = cur
         .and_then(|s| s.project.as_deref())
         .is_some_and(|p| !app.project_exists(p));
-    let mut hints = if app.screen() == Screen::Timeline {
+    let mut hints = if app.screen() == Screen::Tree {
+        vec![
+            hint("/", "search"),
+            hint("↑↓", "move"),
+            hint("h/l", "collapse/expand"),
+            hint("enter", "cd"),
+            resume,
+            hint("e", "editor"),
+            (
+                "o",
+                "pane".into(),
+                app.pane()
+                    .is_none()
+                    .then(|| aigrep_core::actions::PANE_WHY.to_string()),
+            ),
+            hint("v", "read"),
+        ]
+    } else if app.screen() == Screen::Timeline {
         vec![
             hint("/", "search"),
             hint("↑↓", "day"),
@@ -434,7 +452,12 @@ pub fn status(c: &mut Canvas, app: &mut App) {
     let total = HarnessId::ALL.len();
     let stats: Vec<(&str, String, &str, char)> = match (app.screen(), app.outcome().results()) {
         (
-            Screen::Results | Screen::Split | Screen::Sources | Screen::Reader | Screen::Timeline,
+            Screen::Results
+            | Screen::Split
+            | Screen::Sources
+            | Screen::Reader
+            | Screen::Tree
+            | Screen::Timeline,
             Some(r),
         ) => {
             let sessions = r.groups.iter().flat_map(|g| &g.sessions);
@@ -456,7 +479,12 @@ pub fn status(c: &mut Canvas, app: &mut App) {
             ]
         }
         (
-            Screen::Results | Screen::Split | Screen::Sources | Screen::Reader | Screen::Timeline,
+            Screen::Results
+            | Screen::Split
+            | Screen::Sources
+            | Screen::Reader
+            | Screen::Tree
+            | Screen::Timeline,
             None,
         ) => vec![
             ("⌕", "0".into(), "hits", '1'),

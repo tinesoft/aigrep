@@ -634,9 +634,10 @@ pub struct ProjectInfo {
     pub sessions: usize,
     /// The harnesses with sessions there, in table order.
     pub harnesses: Vec<HarnessId>,
-    /// The newest session's update time and branch.
+    /// The newest session's update time, branch and harness.
     pub last_seen: DateTime<Utc>,
     pub branch: Option<String>,
+    pub last_harness: HarnessId,
 }
 
 /// Every distinct project of the visible sessions, by path.
@@ -657,6 +658,7 @@ pub(crate) fn projects(conn: &Connection) -> Result<Vec<ProjectInfo>> {
             harnesses: vec![],
             last_seen: s.updated,
             branch: s.branch.clone(),
+            last_harness: s.key.harness,
         });
         p.sessions += 1;
         if !p.harnesses.contains(&s.key.harness) {
@@ -666,6 +668,7 @@ pub(crate) fn projects(conn: &Connection) -> Result<Vec<ProjectInfo>> {
         if s.updated > p.last_seen {
             p.last_seen = s.updated;
             p.branch = s.branch.clone();
+            p.last_harness = s.key.harness;
         }
     }
     Ok(out.into_values().collect())

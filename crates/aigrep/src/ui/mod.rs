@@ -18,6 +18,7 @@ pub mod split;
 pub mod start;
 pub mod text;
 pub mod timeline;
+pub mod tree;
 
 use ratatui::Frame;
 
@@ -56,6 +57,10 @@ pub fn draw(app: &mut App, frame: &mut Frame) {
         }
         Screen::Sources => sources::draw(&mut c, app, Rect32::new(3, 2, cols - 6, rows - 6)),
         Screen::Reader => reader::draw(&mut c, app, reader::area(cols, rows)),
+        Screen::Tree => {
+            chrome::query(&mut c, app);
+            tree::draw(&mut c, app, content(cols, rows));
+        }
         Screen::Timeline => {
             chrome::query(&mut c, app);
             timeline::draw(&mut c, app, content(cols, rows));
