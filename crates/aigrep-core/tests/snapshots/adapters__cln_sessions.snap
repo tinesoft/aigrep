@@ -4,45 +4,6 @@ expression: read.sessions
 ---
 - key:
     harness: cln
-    id: "1764501200000"
-  synthetic_id: false
-  store: editor
-  source_path: Library/Application Support/Cursor/User/globalStorage/saoudrizwan.claude-dev/tasks/1764501200000/api_conversation_history.json
-  project: /home/user/proj/gone
-  title: Rename the retry helper
-  branch: main
-  models: []
-  started: "2025-11-30T11:13:20Z"
-  updated: "2025-11-30T11:13:20Z"
-  kind: Main
-  parent: ~
-  forked_from: ~
-  imported_from: ~
-  resume_off: ~
-  messages:
-    - idx: 0
-      role: user
-      ts: ~
-      model: ~
-      text: Rename the retry helper
-      lang: ~
-      files: []
-    - idx: 1
-      role: agent
-      ts: ~
-      model: ~
-      text: "Renaming it.\n<replace_in_file>\n<path>src/retry.ts</path>\n</replace_in_file>"
-      lang: ~
-      files: []
-    - idx: 2
-      role: tool
-      ts: ~
-      model: ~
-      text: read_file src/retry.ts
-      lang: ~
-      files: []
-- key:
-    harness: cln
     id: "1764500000000"
   synthetic_id: false
   store: editor
@@ -156,6 +117,45 @@ expression: read.sessions
       ts: "2025-11-30T11:03:20Z"
       model: ~
       text: STALE editor copy
+      lang: ~
+      files: []
+- key:
+    harness: cln
+    id: "1764501200000"
+  synthetic_id: false
+  store: editor
+  source_path: Library/Application Support/Cursor/User/globalStorage/saoudrizwan.claude-dev/tasks/1764501200000/api_conversation_history.json
+  project: /home/user/proj/gone
+  title: Rename the retry helper
+  branch: main
+  models: []
+  started: "2025-11-30T11:13:20Z"
+  updated: "2025-11-30T11:13:20Z"
+  kind: Main
+  parent: ~
+  forked_from: ~
+  imported_from: ~
+  resume_off: ~
+  messages:
+    - idx: 0
+      role: user
+      ts: ~
+      model: ~
+      text: Rename the retry helper
+      lang: ~
+      files: []
+    - idx: 1
+      role: agent
+      ts: ~
+      model: ~
+      text: "Renaming it.\n<replace_in_file>\n<path>src/retry.ts</path>\n</replace_in_file>"
+      lang: ~
+      files: []
+    - idx: 2
+      role: tool
+      ts: ~
+      model: ~
+      text: read_file src/retry.ts
       lang: ~
       files: []
 - key:

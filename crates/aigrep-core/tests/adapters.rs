@@ -536,10 +536,11 @@ fn cline_reads_the_editor_data_and_sdk_stores_on_every_os_path() {
     assert_eq!(
         ids_by_store(&read),
         [
-            // editor globalStorage: Windows (VSCodium, malformed), macOS (Cursor), Linux (VS Code)
-            ("1764501200000", "editor"),
+            // editor globalStorage, by editor: Linux (VS Code), macOS (Cursor), Windows
+            // (VSCodium, malformed)
             ("1764500000000", "editor"),
             ("1764500600000", "editor"),
+            ("1764501200000", "editor"),
             ("1764500600000", "data"),
             ("1764502400000_ab12c", "sdk"),
             ("1764502400000_ab12c__explorer", "sdk"),
