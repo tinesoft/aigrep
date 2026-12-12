@@ -12,6 +12,23 @@ authors = ['Tine Kondo <kondotine@gmail.com>']
 rust-version = '1.75'
 default-run = 'aigrep'
 
+[package.metadata.bundle]
+name = 'aigrep'
+identifier = 'com.tinesoft.aigrep'
+icon = [
+	'../../assets/icons/32x32.png',
+	'../../assets/icons/128x128.png',
+	'../../assets/icons/256x256.png',
+	'../../assets/icons/512x512.png',
+	'../../assets/icons/icon.icns',
+]
+category = 'Developer Tool'
+short_description = 'Search, read and resume past AI coding sessions across multiple AI harnesses'
+copyright = 'Copyright © 2026 Tine Kondo'
+
+[package.metadata.bundle.linux]
+categories = ['Development']
+
 [[bin]]
 name = 'aigrep'
 path = 'src/main.rs'
@@ -19,6 +36,9 @@ path = 'src/main.rs'
 [[bin]]
 name = 'aig'
 path = 'src/bin/aig.rs'
+
+[build-dependencies]
+winres = '0.1'
 
 [dependencies]
 aigrep-core = { path = '../aigrep-core', version = '0.1.0' }

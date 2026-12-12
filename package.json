@@ -27,6 +27,7 @@
     "@commitlint/config-conventional": "^21.0.2",
     "@monodon/rust": "^3.0.0",
     "@nx/js": "24.1.1",
+    "@resvg/resvg-js": "^2.6.2",
     "husky": "^9.1.7",
     "lint-staged": "^17.0.8",
     "nx": "24.1.1",

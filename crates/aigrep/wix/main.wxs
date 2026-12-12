@@ -169,8 +169,8 @@
           The product icon is the graphic that appears in the Add/Remove
           Programs control panel for the application.
         -->
-        <!-- No product icon yet: aigrep has no .ico asset. Add wix\icon.ico and
-             restore the Icon/ARPPRODUCTICON pair once the logo sheet is exported. -->
+        <Icon Id='ProductICO' SourceFile='wix\icon.ico'/>
+        <Property Id='ARPPRODUCTICON' Value='ProductICO' />
 
         
         <!--
