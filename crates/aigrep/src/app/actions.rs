@@ -264,7 +264,7 @@ impl App {
             Role::Diff => "diff".to_string(),
             _ => m.lang.clone().unwrap_or_else(|| "text".into()),
         };
-        let mut what = format!("{} · {kind}", super::plural(n, "line"));
+        let mut what = format!("{} · {kind}", crate::ui::text::plural(n, "line"));
         if let Some(name) = m.files.first().and_then(|f| f.file_name()) {
             what.push_str(&format!(" from {}", name.to_string_lossy()));
         }
@@ -375,7 +375,7 @@ impl App {
         let toast = format!(
             "wrote {} · {}{}",
             self.display_path(&path),
-            super::plural(messages.len(), "message"),
+            crate::ui::text::plural(messages.len(), "message"),
             if opts.redact { " · redacted" } else { "" }
         );
         self.exit.effects.push(Effect::Export { path, text });

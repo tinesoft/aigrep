@@ -10,8 +10,9 @@ use chrono::{DateTime, Local, NaiveDate, Utc};
 
 use super::canvas::{clip, width, Canvas, Rect32};
 use super::text;
-use crate::app::{grouping_name, plural, thousands, App, Click, Outcome, Row};
+use crate::app::{App, Click, Outcome, Row};
 use crate::theme::family_name;
+use crate::ui::text::{plural, thousands};
 
 fn local(t: DateTime<Utc>) -> DateTime<Local> {
     t.with_timezone(&Local)
@@ -50,7 +51,7 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
     };
     let gl = match app.grouping {
         Grouping::None => "ungrouped".to_string(),
-        g => format!("grouped by {}", grouping_name(g)),
+        g => format!("grouped by {}", g.name()),
     };
     c.boxed(
         Rect32::new(bx, by, bw, mh),
@@ -539,7 +540,7 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
             "updated",
             format!(
                 "{} · incremental",
-                crate::app::ago(app.now(), app.indexed_at)
+                crate::ui::text::ago(app.now(), app.indexed_at)
             ),
             p.fg,
         ),

@@ -10,8 +10,9 @@ use ratatui::crossterm::event::KeyCode;
 
 use super::canvas::{clip, width, Canvas};
 use super::start::draw_art;
-use crate::app::{plural, thousands, App, Click};
+use crate::app::{App, Click};
 use crate::theme::SPINNER;
+use crate::ui::text::{plural, thousands};
 
 /// Log lines shown at most.
 const LOG: usize = 14;

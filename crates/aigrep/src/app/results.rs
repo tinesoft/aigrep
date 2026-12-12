@@ -3,7 +3,11 @@
 
 use std::collections::HashMap;
 
+use aigrep_core::Sort;
 use aigrep_core::{Grouping, ResultGroup, SearchResults, SessionResult};
+use ratatui::crossterm::event::KeyCode;
+
+use super::{App, Modal, Screen, SplitFocus, ToastKind};
 
 /// What the last search produced.
 #[derive(Debug, Clone, Default)]
@@ -125,5 +129,66 @@ impl Shape {
             }
         }
         rows
+    }
+}
+
+impl App {
+    pub(super) fn results_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Char('/') => self.focus = true,
+            KeyCode::Enter => self.cd(),
+            KeyCode::Char('r') => self.resume(),
+            KeyCode::Char('e') => self.open_editor(),
+            KeyCode::Char('o') => self.open_pane(),
+            KeyCode::Tab => self.cycle_mode(),
+            KeyCode::Char('t') => self.toggle_theme(),
+            KeyCode::Char('T') => self.cycle_accent(),
+            KeyCode::Char('?') => self.modals.push(Modal::Help),
+            KeyCode::Char('q') => self.modals.push(Modal::Quit),
+            KeyCode::Char(c @ ('1'..='4' | 'i')) => self.open_layout(c),
+            KeyCode::Esc => {
+                if self.query.trim().is_empty() {
+                    self.go_home();
+                }
+            }
+            KeyCode::Char('s') => {
+                self.sort = match self.sort {
+                    Sort::Relevance => Sort::Newest,
+                    Sort::Newest => Sort::Oldest,
+                    Sort::Oldest => Sort::Relevance,
+                };
+                self.run();
+                let name = self.sort.name();
+                self.show_toast(&format!("sort · {name}"), ToastKind::Info);
+            }
+            KeyCode::Char('g') => {
+                self.grouping = match self.grouping {
+                    Grouping::Harness => Grouping::Project,
+                    Grouping::Project => Grouping::Day,
+                    Grouping::Day => Grouping::None,
+                    Grouping::None => Grouping::Harness,
+                };
+                self.sel = None;
+                self.shape.fold.clear();
+                self.run();
+            }
+            KeyCode::Down | KeyCode::Char('j') => self.move_sel(1),
+            KeyCode::Up | KeyCode::Char('k') => self.move_sel(-1),
+            KeyCode::Char('n') => self.jump_hit(1),
+            KeyCode::Char('N') => self.jump_hit(-1),
+            KeyCode::Left | KeyCode::Char('h') => self.fold_left(),
+            KeyCode::Right | KeyCode::Char('l') => self.unfold_right(),
+            KeyCode::Char('v' | ' ') => self.open_reader(),
+            KeyCode::Char('y') => self.copy_path(),
+            KeyCode::Char('c') => self.copy_code(),
+            KeyCode::Char('p') => self.copy_prompt(),
+            KeyCode::Char('x') => self.open_export(),
+            KeyCode::Char('R') => self.toggle_reveal(),
+            KeyCode::Char('f') => {
+                self.screen = Screen::Split;
+                self.split.focus = SplitFocus::Facets;
+            }
+            _ => {}
+        }
     }
 }

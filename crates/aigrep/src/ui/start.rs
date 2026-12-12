@@ -6,7 +6,8 @@ use aigrep_core::MatchMode;
 use super::canvas::{width, Canvas, Rect32};
 use super::chrome::MODES;
 use super::text;
-use crate::app::{plural, App, Click, Outcome, SuggestionColumn, DEFAULT_QUERY};
+use crate::app::{App, Click, Outcome, SuggestionColumn, DEFAULT_QUERY};
+use crate::ui::text::plural;
 
 /// The lens logo (`lensArt()`).
 pub const LENS: [&str; 5] = [

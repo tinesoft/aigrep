@@ -8,7 +8,8 @@ use chrono::{Datelike, Weekday};
 use super::canvas::{clip, width, Canvas, Rect32};
 use super::results::{hhmm, shell_prefix};
 use super::text;
-use crate::app::{plural, App, Click};
+use crate::app::{App, Click};
+use crate::ui::text::plural;
 
 /// The top block's height at 132×40; shorter terminals give it less.
 const TOP: i32 = 16;

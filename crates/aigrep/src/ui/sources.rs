@@ -6,8 +6,9 @@ use ratatui::style::Color;
 
 use super::canvas::{clip, Canvas, Rect32};
 use super::results::bytes;
-use crate::app::{ago, thousands, App, Click, Watch};
+use crate::app::{App, Click, Watch};
 use crate::theme::{family_name, SPINNER};
+use crate::ui::text::{ago, thousands};
 
 /// One `key  value` line of the detail block.
 struct Detail {

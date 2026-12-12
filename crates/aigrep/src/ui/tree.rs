@@ -10,7 +10,8 @@ use super::chrome::{resume_command, resume_off};
 use super::reader::{glyph, short};
 use super::results::{hhmm, shell_prefix};
 use super::text;
-use crate::app::{ago, ago_short, plural, App, Click, Outcome, TreeRow};
+use crate::app::{App, Click, Outcome, TreeRow};
+use crate::ui::text::{ago, ago_short, plural};
 use ratatui::crossterm::event::KeyCode;
 
 /// The tree's width (the prototype's `tw`).

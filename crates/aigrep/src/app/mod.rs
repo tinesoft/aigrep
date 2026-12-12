@@ -46,6 +46,7 @@ pub use tree::{Tree, TreeRow};
 use crate::config::{Config, StoredSearch};
 use crate::theme::{Palette, ThemeMode};
 use crate::ui::hit::HitRegistry;
+use crate::ui::text::{ago_short, plural};
 
 /// The query run when the user searches with an empty box.
 pub const DEFAULT_QUERY: &str = "rate limit after:90d";
@@ -634,137 +635,6 @@ impl App {
         }
     }
 
-    fn results_key(&mut self, code: KeyCode) {
-        match code {
-            KeyCode::Char('/') => self.focus = true,
-            KeyCode::Enter => self.cd(),
-            KeyCode::Char('r') => self.resume(),
-            KeyCode::Char('e') => self.open_editor(),
-            KeyCode::Char('o') => self.open_pane(),
-            KeyCode::Tab => self.cycle_mode(),
-            KeyCode::Char('t') => self.toggle_theme(),
-            KeyCode::Char('T') => self.cycle_accent(),
-            KeyCode::Char('?') => self.modals.push(Modal::Help),
-            KeyCode::Char('q') => self.modals.push(Modal::Quit),
-            KeyCode::Char(c @ ('1'..='4' | 'i')) => self.open_layout(c),
-            KeyCode::Esc => {
-                if self.query.trim().is_empty() {
-                    self.go_home();
-                }
-            }
-            KeyCode::Char('s') => {
-                self.sort = match self.sort {
-                    Sort::Relevance => Sort::Newest,
-                    Sort::Newest => Sort::Oldest,
-                    Sort::Oldest => Sort::Relevance,
-                };
-                self.run();
-                let name = sort_name(self.sort);
-                self.show_toast(&format!("sort · {name}"), ToastKind::Info);
-            }
-            KeyCode::Char('g') => {
-                self.grouping = match self.grouping {
-                    Grouping::Harness => Grouping::Project,
-                    Grouping::Project => Grouping::Day,
-                    Grouping::Day => Grouping::None,
-                    Grouping::None => Grouping::Harness,
-                };
-                self.sel = None;
-                self.shape.fold.clear();
-                self.run();
-            }
-            KeyCode::Down | KeyCode::Char('j') => self.move_sel(1),
-            KeyCode::Up | KeyCode::Char('k') => self.move_sel(-1),
-            KeyCode::Char('n') => self.jump_hit(1),
-            KeyCode::Char('N') => self.jump_hit(-1),
-            KeyCode::Left | KeyCode::Char('h') => self.fold_left(),
-            KeyCode::Right | KeyCode::Char('l') => self.unfold_right(),
-            KeyCode::Char('v' | ' ') => self.open_reader(),
-            KeyCode::Char('y') => self.copy_path(),
-            KeyCode::Char('c') => self.copy_code(),
-            KeyCode::Char('p') => self.copy_prompt(),
-            KeyCode::Char('x') => self.open_export(),
-            KeyCode::Char('R') => self.toggle_reveal(),
-            KeyCode::Char('f') => {
-                self.screen = Screen::Split;
-                self.split.focus = SplitFocus::Facets;
-            }
-            _ => {}
-        }
-    }
-
-    /// `↑↓`/`j k` by day, `←→`/`h l` by session; the rest acts like Results.
-    fn timeline_key(&mut self, code: KeyCode) {
-        let days = self.timeline_days();
-        match code {
-            KeyCode::Down | KeyCode::Char('j') => self.timeline.move_day(&days, 1),
-            KeyCode::Up | KeyCode::Char('k') => self.timeline.move_day(&days, -1),
-            KeyCode::Right | KeyCode::Char('l') => self.timeline.move_blk(&days, 1),
-            KeyCode::Left | KeyCode::Char('h') => self.timeline.move_blk(&days, -1),
-            KeyCode::Char('n' | 'N') => {}
-            _ => self.results_key(code),
-        }
-    }
-
-    fn reader_key(&mut self, code: KeyCode) {
-        let Some(r) = &mut self.reader else {
-            self.screen = Screen::Results;
-            return;
-        };
-        let page = reader::PAGE as isize;
-        match code {
-            KeyCode::Char('n') => r.step_hit(1),
-            KeyCode::Char('N') => r.step_hit(-1),
-            KeyCode::Down | KeyCode::Char('j') => r.scroll_by(1),
-            KeyCode::Up | KeyCode::Char('k') => r.scroll_by(-1),
-            KeyCode::PageDown | KeyCode::Char(' ') => r.scroll_by(page),
-            KeyCode::PageUp => r.scroll_by(-page),
-            KeyCode::Home => r.scroll_by(isize::MIN / 2),
-            KeyCode::End => r.scroll_by(isize::MAX / 2),
-            KeyCode::Esc => self.close_reader(),
-            KeyCode::Enter => self.cd(),
-            KeyCode::Char('r') => self.resume(),
-            KeyCode::Char('e') => self.open_editor(),
-            KeyCode::Char('o') => self.open_pane(),
-            KeyCode::Char('t') => self.toggle_theme(),
-            KeyCode::Char('T') => self.cycle_accent(),
-            KeyCode::Char('?') => self.modals.push(Modal::Help),
-            KeyCode::Char('q') => self.modals.push(Modal::Quit),
-            KeyCode::Char('y') => self.copy_path(),
-            KeyCode::Char('c') => self.copy_code(),
-            KeyCode::Char('p') => self.copy_prompt(),
-            KeyCode::Char('x') => self.open_export(),
-            KeyCode::Char('R') => self.toggle_reveal(),
-            _ => {}
-        }
-    }
-
-    /// Opens the reader on the selected hit's session, at that hit (the prototype's
-    /// `openReader`).
-    fn open_reader(&mut self) {
-        let Some((g, s, h)) = self.current() else {
-            return;
-        };
-        self.reader = Some(self.reader_at(g, s, h, self.screen));
-        self.screen = Screen::Reader;
-    }
-
-    /// A reader on a result session at hit `h`, with every hit of the session for `n`/`N`
-    /// (a capped query keeps only the first few).
-    pub(crate) fn reader_at(&self, g: usize, s: usize, h: usize, prev: Screen) -> Reader {
-        let sr = &self.outcome.groups()[g].sessions[s];
-        let transcript = self.core.transcript(&sr.session.key).unwrap_or_default();
-        if sr.hits.len() >= sr.hit_count {
-            return Reader::new(sr, h, transcript, prev);
-        }
-        let mut full = sr.clone();
-        full.hits = self
-            .core
-            .session_hits(&sr.session.key, &self.search_query())
-            .unwrap_or_else(|_| sr.hits.clone());
-        Reader::new(&full, h, transcript, prev)
-    }
-
     /// The query as last run.
     fn search_query(&self) -> Query {
         Query::new(self.query.clone(), self.mode)
@@ -818,17 +688,6 @@ impl App {
                 r.groups[g].sessions[s].hits = hits;
             }
         }
-    }
-
-    /// `esc`: back to the layout the reader was opened from.
-    fn close_reader(&mut self) {
-        if let Some(r) = self.reader.take() {
-            self.screen = r.prev;
-        }
-    }
-
-    pub fn reader(&self) -> Option<&Reader> {
-        self.reader.as_ref()
     }
 
     // ---------- actions ----------
@@ -1211,72 +1070,6 @@ fn toggle_facet(query: &str, key: &str, value: &str) -> String {
     split::toggle_value(query, key, value)
 }
 
-pub(crate) fn sort_name(s: Sort) -> &'static str {
-    match s {
-        Sort::Relevance => "relevance",
-        Sort::Newest => "newest",
-        Sort::Oldest => "oldest",
-    }
-}
-
-pub(crate) fn grouping_name(g: Grouping) -> &'static str {
-    match g {
-        Grouping::Harness => "harness",
-        Grouping::Project => "project",
-        Grouping::Day => "day",
-        Grouping::None => "none",
-    }
-}
-
-/// `1 hit`, `1,284 hits`.
-pub fn plural(n: usize, word: &str) -> String {
-    format!("{} {word}{}", thousands(n), if n == 1 { "" } else { "s" })
-}
-
-/// A result count: `4,812`, or `≥4,812` when the search was `partial` (a lower bound).
-pub fn count(n: usize, partial: bool) -> String {
-    if partial {
-        format!("≥{}", thousands(n))
-    } else {
-        thousands(n)
-    }
-}
-
-/// `4,812`.
-pub fn thousands(n: usize) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
-}
-
-/// `2h`, `yday`, `3d` (recent searches).
-pub(crate) fn ago_short(now: DateTime<Utc>, t: DateTime<Utc>) -> String {
-    let mins = (now - t).num_minutes().max(0);
-    match mins {
-        0..=59 => format!("{mins}m"),
-        60..=1439 => format!("{}h", mins / 60),
-        1440..=2879 => "yday".into(),
-        _ => format!("{}d", mins / 1440),
-    }
-}
-
-/// `just now`, `2m ago`, `3h ago`, `5d ago` (index freshness).
-pub(crate) fn ago(now: DateTime<Utc>, t: DateTime<Utc>) -> String {
-    let mins = (now - t).num_minutes().max(0);
-    match mins {
-        0 => "just now".into(),
-        1..=59 => format!("{mins}m ago"),
-        60..=1439 => format!("{}h ago", mins / 60),
-        _ => format!("{}d ago", mins / 1440),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1301,13 +1094,5 @@ mod tests {
     fn regex_errors_keep_the_reason_line() {
         let e = "regex parse error:\n    (\n    ^\nerror: unclosed group";
         assert_eq!(regex_error(e), "invalid regex · unclosed group");
-    }
-
-    #[test]
-    fn numbers_get_thousands_separators() {
-        assert_eq!(thousands(4812), "4,812");
-        assert_eq!(thousands(1284000), "1,284,000");
-        assert_eq!(plural(1, "hit"), "1 hit");
-        assert_eq!(plural(1284, "hit"), "1,284 hits");
     }
 }

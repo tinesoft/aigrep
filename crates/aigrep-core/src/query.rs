@@ -31,6 +31,16 @@ pub enum Sort {
     Oldest,
 }
 
+impl Sort {
+    pub fn name(self) -> &'static str {
+        match self {
+            Sort::Relevance => "relevance",
+            Sort::Newest => "newest",
+            Sort::Oldest => "oldest",
+        }
+    }
+}
+
 /// How sessions are grouped. Groups are ordered by hit count.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,6 +51,17 @@ pub enum Grouping {
     /// By the local day a session was last updated.
     Day,
     None,
+}
+
+impl Grouping {
+    pub fn name(self) -> &'static str {
+        match self {
+            Grouping::Harness => "harness",
+            Grouping::Project => "project",
+            Grouping::Day => "day",
+            Grouping::None => "none",
+        }
+    }
 }
 
 /// What the user searches for, and how the results are shaped.

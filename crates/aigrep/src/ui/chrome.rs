@@ -7,10 +7,9 @@ use ratatui::crossterm::event::KeyCode;
 
 use super::canvas::{clip, width, Canvas, Rect32};
 use super::text;
-use crate::app::{
-    count, plural, thousands, App, Click, Modal, Outcome, Screen, SplitFocus, ToastKind,
-};
+use crate::app::{App, Click, Modal, Outcome, Screen, SplitFocus, ToastKind};
 use crate::theme::ThemeMode;
+use crate::ui::text::{count, plural, thousands};
 
 /// `(◉)╲`, the inline mark.
 fn inline_mark(c: &mut Canvas, x: i32, y: i32) {
@@ -549,7 +548,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
     let fresh = format!(
         "{}% · {}",
         (fraction * 100.0).floor() as u32,
-        crate::app::ago(app.now(), app.indexed_at)
+        crate::ui::text::ago(app.now(), app.indexed_at)
     );
     if x + 19 + width(&fresh) >= rx - 1 {
         return;

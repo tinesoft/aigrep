@@ -7,6 +7,9 @@ use std::ops::Range;
 use aigrep_core::{SessionResult, SessionSummary, Transcript};
 
 use super::Screen;
+use ratatui::crossterm::event::KeyCode;
+
+use super::{App, Modal};
 
 /// Lines `PageDown`/`space` scroll by (the prototype's 15).
 pub const PAGE: usize = 15;
@@ -88,5 +91,77 @@ impl Reader {
     pub fn scroll_by(&mut self, d: isize) {
         let max = self.lines.saturating_sub(self.height) as isize;
         self.scroll = Some((self.top as isize + d).clamp(0, max) as usize);
+    }
+}
+
+impl App {
+    pub(super) fn reader_key(&mut self, code: KeyCode) {
+        let Some(r) = &mut self.reader else {
+            self.screen = Screen::Results;
+            return;
+        };
+        let page = PAGE as isize;
+        match code {
+            KeyCode::Char('n') => r.step_hit(1),
+            KeyCode::Char('N') => r.step_hit(-1),
+            KeyCode::Down | KeyCode::Char('j') => r.scroll_by(1),
+            KeyCode::Up | KeyCode::Char('k') => r.scroll_by(-1),
+            KeyCode::PageDown | KeyCode::Char(' ') => r.scroll_by(page),
+            KeyCode::PageUp => r.scroll_by(-page),
+            KeyCode::Home => r.scroll_by(isize::MIN / 2),
+            KeyCode::End => r.scroll_by(isize::MAX / 2),
+            KeyCode::Esc => self.close_reader(),
+            KeyCode::Enter => self.cd(),
+            KeyCode::Char('r') => self.resume(),
+            KeyCode::Char('e') => self.open_editor(),
+            KeyCode::Char('o') => self.open_pane(),
+            KeyCode::Char('t') => self.toggle_theme(),
+            KeyCode::Char('T') => self.cycle_accent(),
+            KeyCode::Char('?') => self.modals.push(Modal::Help),
+            KeyCode::Char('q') => self.modals.push(Modal::Quit),
+            KeyCode::Char('y') => self.copy_path(),
+            KeyCode::Char('c') => self.copy_code(),
+            KeyCode::Char('p') => self.copy_prompt(),
+            KeyCode::Char('x') => self.open_export(),
+            KeyCode::Char('R') => self.toggle_reveal(),
+            _ => {}
+        }
+    }
+
+    /// Opens the reader on the selected hit's session, at that hit (the prototype's
+    /// `openReader`).
+    pub(super) fn open_reader(&mut self) {
+        let Some((g, s, h)) = self.current() else {
+            return;
+        };
+        self.reader = Some(self.reader_at(g, s, h, self.screen));
+        self.screen = Screen::Reader;
+    }
+
+    /// A reader on a result session at hit `h`, with every hit of the session for `n`/`N`
+    /// (a capped query keeps only the first few).
+    pub(crate) fn reader_at(&self, g: usize, s: usize, h: usize, prev: Screen) -> Reader {
+        let sr = &self.outcome.groups()[g].sessions[s];
+        let transcript = self.core.transcript(&sr.session.key).unwrap_or_default();
+        if sr.hits.len() >= sr.hit_count {
+            return Reader::new(sr, h, transcript, prev);
+        }
+        let mut full = sr.clone();
+        full.hits = self
+            .core
+            .session_hits(&sr.session.key, &self.search_query())
+            .unwrap_or_else(|_| sr.hits.clone());
+        Reader::new(&full, h, transcript, prev)
+    }
+
+    /// `esc`: back to the layout the reader was opened from.
+    pub(super) fn close_reader(&mut self) {
+        if let Some(r) = self.reader.take() {
+            self.screen = r.prev;
+        }
+    }
+
+    pub fn reader(&self) -> Option<&Reader> {
+        self.reader.as_ref()
     }
 }
