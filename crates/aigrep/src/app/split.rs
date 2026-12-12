@@ -396,6 +396,7 @@ impl App {
             }
         };
         live.go_to_hit(h);
+        self.reveal_live(&mut live);
         Some(live)
     }
 }

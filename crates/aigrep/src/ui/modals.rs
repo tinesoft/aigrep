@@ -3,16 +3,28 @@
 
 use ratatui::crossterm::event::KeyCode;
 
-use super::canvas::{Canvas, Rect32};
+use super::canvas::{clip, Canvas, Rect32};
 use aigrep_core::hook::{BEGIN, END};
 
 use aigrep_core::actions;
 
-use super::canvas::clip;
 use crate::app::{harness_name, plural, App, Click, Modal};
 
 /// Dims the frame, registers the backdrop and body clicks, and draws the box (`centeredBox`).
 fn centered(c: &mut Canvas, app: &mut App, w: i32, h: i32, title: &str) -> Rect32 {
+    let accent = c.p.accent;
+    centered_in(c, app, w, h, title, accent)
+}
+
+/// [`centered`] with another border colour (the reveal modal's warn).
+fn centered_in(
+    c: &mut Canvas,
+    app: &mut App,
+    w: i32,
+    h: i32,
+    title: &str,
+    border: ratatui::style::Color,
+) -> Rect32 {
     let p = c.p;
     let (cols, rows) = (c.cols(), c.rows());
     let (x, y) = ((cols - w) / 2, (rows - h) / 2);
@@ -22,7 +34,7 @@ fn centered(c: &mut Canvas, app: &mut App, w: i32, h: i32, title: &str) -> Rect3
     app.hits.reg(x, y, w, h, Click::Nothing);
     c.fill(x, y, w, h, p.panel);
     let b = Rect32::new(x, y, w, h);
-    c.boxed(b, Some(title), p.accent, p.accent, true);
+    c.boxed(b, Some(title), border, border, true);
     b
 }
 
@@ -231,6 +243,8 @@ pub fn draw(c: &mut Canvas, app: &mut App, modal: Modal) {
         Modal::Hook => hook(c, app),
         Modal::Resume => resume(c, app),
         Modal::Orphan => orphan(c, app),
+        Modal::Export => export(c, app),
+        Modal::Reveal => reveal(c, app),
     }
 }
 
@@ -400,6 +414,166 @@ fn hook(c: &mut Canvas, app: &mut App) {
             ("c", "copy line", KeyCode::Char('c')),
             ("tab", "shell", KeyCode::Tab),
             ("esc", "not now", KeyCode::Esc),
+        ],
+    );
+}
+
+/// `x`: the session, the file, the options and a preview of the first message.
+fn export(c: &mut Canvas, app: &mut App) {
+    let b = centered(c, app, 84, 17, "Export session to Markdown");
+    let p = c.p;
+    let panel = Some(p.panel);
+    let ex = app.export_state().clone();
+    let Some(s) = ex.session() else { return };
+    c.text(b.x + 3, b.y + 2, "session", p.dim, panel, false);
+    let x = b.x + 14 + c.chip(b.x + 14, b.y + 2, s.key.harness) + 1;
+    let project = s
+        .project
+        .as_deref()
+        .map_or_else(|| "(no project)".into(), |d| app.display_path(d));
+    let line = format!(
+        "{project} · {} · {}",
+        plural(ex.message_count(), "message"),
+        plural(ex.hit_count(), "hit")
+    );
+    c.text(
+        x,
+        b.y + 2,
+        &clip(&line, b.x + b.w - 3 - x),
+        p.fg,
+        panel,
+        false,
+    );
+    c.text(b.x + 3, b.y + 3, "file", p.dim, panel, false);
+    let file = app
+        .export_path()
+        .map(|f| app.display_path(&f))
+        .unwrap_or_default();
+    c.text(
+        b.x + 14,
+        b.y + 3,
+        &clip(&file, b.w - 17),
+        p.info,
+        panel,
+        true,
+    );
+    let hits = format!("bold every hit for \"{}\"", app.export_query());
+    let labels = [
+        "include tool calls (collapsed to one line)",
+        "include shell output",
+        "keep secrets redacted",
+        hits.as_str(),
+        "add YAML front matter (harness, model, branch)",
+    ];
+    for (i, label) in labels.iter().enumerate() {
+        let y = b.y + 5 + i as i32;
+        let (on, v) = (i == ex.sel, ex.get(i));
+        let bg = if on { p.sel } else { p.panel };
+        if on {
+            c.fill(b.x + 1, y, b.w - 2, 1, p.sel);
+            c.put(b.x + 1, y, '▸', p.accent, Some(p.sel), true);
+        }
+        let (mark, col) = if v {
+            ("[✓]", p.accent)
+        } else {
+            ("[ ]", p.faint)
+        };
+        c.text(b.x + 3, y, mark, col, Some(bg), v);
+        let clear = i == 2 && !v;
+        let label = clip(label, b.w - 10);
+        let w = c.text(
+            b.x + 7,
+            y,
+            &label,
+            if clear { p.warn } else { p.fg },
+            Some(bg),
+            false,
+        );
+        if clear {
+            let warn = "⚠ secrets will be written in clear text";
+            c.text(b.x + 8 + w, y, warn, p.warn, Some(bg), false);
+        }
+        app.hits.reg(b.x + 1, y, b.w - 2, 1, Click::ExportOption(i));
+    }
+    c.text(b.x + 3, b.y + 11, "preview  ", p.dim, panel, false);
+    let (head, body) = &ex.preview;
+    c.text(b.x + 12, b.y + 11, &clip(head, b.w - 15), p.fg, panel, true);
+    c.text(
+        b.x + 12,
+        b.y + 12,
+        &clip(body, b.w - 15),
+        p.dim,
+        panel,
+        false,
+    );
+    keys(
+        c,
+        app,
+        b.x + 3,
+        b.y + 14,
+        &[
+            ("enter", "export", KeyCode::Enter),
+            ("space", "toggle", KeyCode::Char(' ')),
+            ("esc", "cancel", KeyCode::Esc),
+        ],
+    );
+}
+
+/// `R`: which message holds the secret, the redacted value, and the scrollback warning.
+fn reveal(c: &mut Canvas, app: &mut App) {
+    let warn = c.p.warn;
+    let b = centered_in(c, app, 84, 14, "Reveal redacted secret?", warn);
+    let p = c.p;
+    let panel = Some(p.panel);
+    let Some(rv) = app.reveal_preview().cloned() else {
+        return;
+    };
+    c.text(b.x + 3, b.y + 2, "⚠", p.warn, panel, true);
+    let what = if rv.values > 0 {
+        let value = if rv.values == 1 { "value" } else { "values" };
+        format!("this session holds {} redacted {value}", rv.values)
+    } else {
+        format!(
+            "this session has {} cut at 64 KB",
+            plural(rv.truncated, "message")
+        )
+    };
+    c.text(b.x + 5, b.y + 2, &what, p.warn, panel, true);
+    let x = b.x + 3 + c.chip(b.x + 3, b.y + 4, rv.harness) + 1;
+    let at = format!("{} · {}", rv.project, rv.at);
+    c.text(
+        x,
+        b.y + 4,
+        &clip(&at, b.x + b.w - 3 - x),
+        p.dim,
+        panel,
+        false,
+    );
+    if let Some((var, value)) = &rv.token {
+        let alt = Some(p.panel_alt);
+        c.fill(b.x + 3, b.y + 5, b.w - 6, 1, p.panel_alt);
+        let w = c.text(b.x + 4, b.y + 5, var, p.fg, alt, false);
+        c.text(
+            b.x + 4 + w,
+            b.y + 5,
+            &clip(value, b.w - 10 - w),
+            p.warn,
+            alt,
+            false,
+        );
+    }
+    let scrollback = "Revealing shows it on screen and in your terminal scrollback.";
+    c.text(b.x + 3, b.y + 7, scrollback, p.fg, panel, false);
+    let never = "aig never writes it anywhere; redaction returns when you leave the session.";
+    c.text(b.x + 3, b.y + 8, never, p.dim, panel, false);
+    keys(
+        c,
+        app,
+        b.x + 3,
+        b.y + 11,
+        &[
+            ("enter", "reveal", KeyCode::Enter),
+            ("esc", "keep hidden", KeyCode::Esc),
         ],
     );
 }

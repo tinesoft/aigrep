@@ -264,6 +264,13 @@ fn hints_for(app: &App) -> Vec<Hint> {
                     hint("esc", "not now"),
                 ]
             }
+            Modal::Export => vec![
+                hint("↑↓", "option"),
+                hint("space", "toggle"),
+                hint("enter", "export"),
+                hint("esc", "cancel"),
+            ],
+            Modal::Reveal => vec![hint("enter", "reveal"), hint("esc", "keep hidden")],
         };
     }
     if app.screen() == Screen::Start {
@@ -299,7 +306,14 @@ fn hints_for(app: &App) -> Vec<Hint> {
             hint("c", "copy code"),
             hint("p", "copy prompt"),
             hint("x", "export"),
-            hint("R", "reveal"),
+            hint(
+                "R",
+                if app.revealed() {
+                    "hide secret"
+                } else {
+                    "reveal"
+                },
+            ),
             ("r", "resume".to_string(), resume_off(&r.session)),
             hint("esc", "back"),
         ];
@@ -504,7 +518,11 @@ pub fn status(c: &mut Canvas, app: &mut App) {
         ],
     };
     // Right side first: the stats and the index meter give way on narrow terminals.
-    let rx = c.rtext(cols - 4, y, "redaction on", p.faint, panel, false);
+    let rx = if app.revealed() {
+        c.rtext(cols - 4, y, "redaction off", p.warn, panel, true)
+    } else {
+        c.rtext(cols - 4, y, "redaction on", p.faint, panel, false)
+    };
     let rx = c.rtext(rx - 1, y, "read-only · ", p.faint, panel, false);
     let mut x = 3;
     for (icon, n, label, go) in stats {

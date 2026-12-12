@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use aigrep::app::{ActionEnv, App, AppOptions, Control, HookEnv};
+use aigrep::app::{ActionEnv, App, AppOptions, Clipboard, Control, HookEnv};
 use aigrep::config::Config;
 use aigrep_core::{Aigrep, Env, Indexer, LiveOptions};
 use chrono::{DateTime, TimeZone, Utc};
@@ -94,6 +94,19 @@ impl Harness {
         })
     }
 
+    /// The fixtures plus the core's `secrets` fixture (session 5555…, project /tmp/vault, with
+    /// planted tokens), and these extra environment variables.
+    pub fn with_secrets(vars: &[(&str, &str)]) -> Self {
+        Self::build_with(
+            Config::default(),
+            W,
+            H,
+            &|home: &Path| copy_tree(&fixture_home("secrets"), home),
+            vars,
+            false,
+        )
+    }
+
     /// The fixtures plus whatever `extra` writes into the home before indexing.
     pub fn with_home(extra: &dyn Fn(&Path)) -> Self {
         Self::build(Config::default(), W, H, extra)
@@ -175,6 +188,8 @@ impl Harness {
             }),
             hook: HookEnv::detect(&env, aigrep_core::hook::Platform::Linux),
             actions: ActionEnv::detect(&env, aigrep_core::hook::Platform::Linux),
+            // arboard unless the test sets SSH_CONNECTION (macOS has no display rule).
+            clipboard: Clipboard::detect(&env, aigrep_core::hook::Platform::MacOs),
         };
         let app = if live {
             let mut app = App::new(core.reader().unwrap(), options);

@@ -1,0 +1,53 @@
+---
+source: crates/aigrep-core/tests/reveal.rs
+expression: "export::markdown(&sr.session, &t.messages, &hits, &bare)"
+---
+# /tmp/demo · cla · 2026-11-02 14:03
+
+## you · 14:03
+
+Why does the API client keep failing with a Rate Limit error?
+
+## claude · 14:04
+
+Let me look at the client.
+
+## claude · 14:05
+
+The client retries without backoff, so the rate limit trips.
+
+## code · 14:05
+
+```rust
+let delay = backoff(attempt);
+```
+
+## claude · 14:05
+
+That spaces out the requests.
+
+## diff · 14:06
+
+```diff
+/tmp/demo/src/client.rs
+ fn send() {
+-    retry();
++    sleep(backoff(attempt));
+ }
+```
+
+## shell · 14:07
+
+```sh
+$ cargo test
+```
+
+## shell · 14:08
+
+```sh
+$ cargo clippy
+```
+
+## you · 14:09
+
+/compact keep rate limit notes

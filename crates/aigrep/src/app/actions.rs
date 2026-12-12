@@ -1,359 +1,615 @@
-//! `r` resume, `o` pane, `e` editor, and the orphan modal (the prototype's `act` for those
-//! keys). The commands come from `aigrep_core::actions`; the App only returns [`Effect`]s.
+//! Copy (`y` `c` `p`), export (`x`) and reveal (`R`) on a hit, from Results or the reader (the
+//! prototype's `act`). Copies and the export file are [`Effect`]s; reveal re-reads the session
+//! from its store through the core and lasts until the user leaves the session.
 
-use std::path::{Path, PathBuf};
+use std::ops::Range;
+use std::path::PathBuf;
 
-use aigrep_core::actions::{self, Editor, Pane, Resume};
+use aigrep_core::export::{self, ExportOptions};
 use aigrep_core::hook::Platform;
-use aigrep_core::{Env, ProjectInfo, SessionSummary};
+use aigrep_core::{
+    Env, HarnessId, Message, Role, SessionKey, SessionSummary, Transcript, REDACTION_MARK,
+};
+use chrono::Local;
 use ratatui::crossterm::event::KeyCode;
 
-use super::{App, Control, Effect, Modal, Screen, ToastKind};
+use super::{App, Effect, Modal, Screen, ToastKind};
 
-/// What `r`, `o` and `e` need from the outside world, detected once at startup.
-#[derive(Debug, Clone)]
-pub struct ActionEnv {
-    /// `$PATH`, to check the harness binary before leaving the TUI.
-    pub path: String,
-    pub pane: Option<Pane>,
-    pub editor: Editor,
+/// `(msg idx, ranges)` of a session's hits.
+pub(crate) type Hits = Vec<(u32, Vec<Range<usize>>)>;
+
+/// How a copy reaches the clipboard (decided in 05-exit-actions).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Clipboard {
+    /// OSC 52 only: over SSH, or on Linux with no display (devcontainers).
+    Terminal,
+    /// arboard, falling back to OSC 52 when it fails. On Linux OSC 52 is sent as well, since
+    /// arboard's contents can vanish when aig exits without a clipboard manager.
+    System { also_terminal: bool },
 }
 
-impl ActionEnv {
-    pub fn detect(env: &Env, platform: Platform) -> ActionEnv {
-        let configured = aigrep_core::config::editor(env);
-        ActionEnv {
-            path: env.var("PATH").unwrap_or_default().to_string(),
-            pane: Pane::detect(env),
-            editor: Editor::lookup(configured.as_deref(), env, platform),
+impl Clipboard {
+    pub fn detect(env: &Env, platform: Platform) -> Clipboard {
+        let ssh = env.var("SSH_CONNECTION").is_some() || env.var("SSH_TTY").is_some();
+        let linux = platform == Platform::Linux;
+        let display = env.var("DISPLAY").is_some() || env.var("WAYLAND_DISPLAY").is_some();
+        if ssh || (linux && !display) {
+            Clipboard::Terminal
+        } else {
+            Clipboard::System {
+                also_terminal: linux,
+            }
         }
     }
 }
 
-/// A resume picked in a modal, run after the TUI closes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PendingResume {
-    pub dir: PathBuf,
-    pub argv: Vec<String>,
-    /// Whether the folder goes to the hook's cd file first (not for `resume in ~`).
-    pub cd: bool,
-    /// `aigrep · resuming <session> in <harness> · <dir>`.
-    pub line: String,
-}
-
-/// The session a modal acts on, picked when it opened.
+/// The session an action applies to and where in it: the reader's current hit, else the
+/// selected Results hit.
 #[derive(Debug, Clone)]
 pub(crate) struct Target {
     pub session: SessionSummary,
-    /// The orphan modal's project: its sessions, harnesses and when it was last seen.
-    pub project: Option<ProjectInfo>,
+    /// The hit's message `idx`.
+    pub hit: Option<u32>,
+    /// Every hit of the session, `(msg idx, ranges)` into the indexed text.
+    pub hits: Hits,
 }
 
-impl App {
-    /// The session the hit actions apply to: the reader's, else the selected hit's.
-    pub(crate) fn acted_session(&self) -> Option<SessionSummary> {
-        if self.screen == Screen::Reader {
-            if let Some(r) = &self.reader {
-                return Some(r.session.clone());
-            }
-        }
-        let (g, s, _) = self.current()?;
-        Some(self.outcome.groups()[g].sessions[s].session.clone())
+/// A session shown unredacted, until the user leaves it.
+#[derive(Debug, Clone)]
+pub(crate) struct Revealed {
+    pub key: SessionKey,
+    /// The screen it was revealed on; leaving it hides the secrets again.
+    pub screen: Screen,
+    pub transcript: Transcript,
+    /// The reader's indexed transcript and hits, restored when redaction returns.
+    pub reader: Option<(Transcript, Hits)>,
+}
+
+/// What the reveal modal shows.
+#[derive(Debug, Clone)]
+pub struct RevealPreview {
+    pub harness: HarnessId,
+    pub project: String,
+    /// Redaction marks in the session.
+    pub values: usize,
+    /// Messages cut at the index's cap.
+    pub truncated: usize,
+    /// `msg <n> · <HH:MM>` of the first message holding a mark.
+    pub at: String,
+    /// The redacted token, split into `VAR=` and the value.
+    pub token: Option<(String, String)>,
+}
+
+/// The export modal's state; the options persist between exports.
+#[derive(Debug, Clone, Default)]
+pub struct ExportState {
+    pub sel: usize,
+    pub opts: ExportOptions,
+    pub(crate) target: Option<Target>,
+    /// The session's indexed (redacted) messages.
+    pub(crate) messages: Vec<Message>,
+    /// The first heading and line of the export.
+    pub preview: (String, String),
+}
+
+/// The export modal's rows: label and option.
+pub const EXPORT_ROWS: usize = 5;
+
+#[derive(Debug, Default)]
+pub(crate) struct ActionState {
+    pub export: ExportState,
+    pub reveal: Option<RevealPreview>,
+    pub revealed: Option<Revealed>,
+}
+
+impl ExportState {
+    pub fn get(&self, i: usize) -> bool {
+        let o = &self.opts;
+        [
+            o.tools,
+            o.shell_output,
+            o.redact,
+            o.bold_hits,
+            o.front_matter,
+        ][i]
     }
 
-    /// The session's project when its folder is gone (`(no project)` is never an orphan).
-    pub fn orphan_of(&self, s: &SessionSummary) -> Option<PathBuf> {
-        s.project
-            .as_deref()
-            .filter(|p| p.is_absolute() && !self.project_exists(p))
-            .map(Path::to_path_buf)
+    fn toggle(&mut self, i: usize) {
+        let o = &mut self.opts;
+        let v = match i {
+            0 => &mut o.tools,
+            1 => &mut o.shell_output,
+            2 => &mut o.redact,
+            3 => &mut o.bold_hits,
+            _ => &mut o.front_matter,
+        };
+        *v = !*v;
     }
 
-    /// Checks each indexed project folder not checked yet (orphans): at startup, and after the
-    /// indexer commits new sessions.
-    pub(crate) fn check_projects(&mut self) {
-        self.project_cache.take();
-        self.heads.borrow_mut().clear();
-        for p in self.core.projects().unwrap_or_default() {
-            self.project_exists(&p.path);
-        }
+    fn refresh_preview(&mut self) {
+        let Some(t) = &self.target else { return };
+        let opts = ExportOptions {
+            redact: true,
+            ..self.opts
+        };
+        let md = export::markdown(&t.session, &self.messages, &t.hits, &opts);
+        let mut lines = md.lines().skip_while(|l| !l.starts_with("## "));
+        let head = lines.next().unwrap_or("").to_string();
+        let body = lines
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("")
+            .to_string();
+        self.preview = (head, body);
     }
 
-    /// The session the resume or orphan modal is about.
-    pub fn target(&self) -> Option<&SessionSummary> {
+    pub fn session(&self) -> Option<&SessionSummary> {
         self.target.as_ref().map(|t| &t.session)
     }
 
-    pub(crate) fn target_project(&self) -> Option<&ProjectInfo> {
-        self.target.as_ref().and_then(|t| t.project.as_ref())
+    pub fn message_count(&self) -> usize {
+        self.messages.len()
     }
 
-    pub fn pane(&self) -> Option<Pane> {
-        self.opts.actions.pane
-    }
-
-    /// `r`, `e`, `o` (and `enter`, in `cd`): an orphan opens the orphan modal.
-    pub(crate) fn open_orphan(&mut self) {
-        let Some(session) = self.acted_session() else {
-            return;
-        };
-        let project = session.project.as_ref().and_then(|p| {
-            self.core
-                .projects()
-                .ok()?
-                .into_iter()
-                .find(|info| &info.path == p)
-        });
-        self.target = Some(Target { session, project });
-        self.modals.push(Modal::Orphan);
-    }
-
-    /// The hit's project folder for `e` and `o`, or why there is none (toast or orphan modal).
-    fn folder(&mut self) -> Option<PathBuf> {
-        let s = self.acted_session()?;
-        let Some(dir) = s.project.clone() else {
-            self.show_toast(
-                "no project recorded · cd, editor and pane are off",
-                ToastKind::Warn,
-            );
-            return None;
-        };
-        if self.orphan_of(&s).is_some() {
-            self.open_orphan();
-            return None;
-        }
-        Some(dir)
-    }
-
-    /// `r`: the resume modal, the orphan modal, or why it can't resume.
-    pub(crate) fn resume(&mut self) {
-        let Some(s) = self.acted_session() else {
-            return;
-        };
-        if self.orphan_of(&s).is_some() {
-            return self.open_orphan();
-        }
-        if let Resume::Off(why) = Resume::of(&s) {
-            let name = harness_name(&s);
-            let text = format!("{name} can't resume this session · {why}");
-            return self.show_toast(&text, ToastKind::Warn);
-        }
-        self.target = Some(Target {
-            session: s,
-            project: None,
-        });
-        self.modals.push(Modal::Resume);
-    }
-
-    /// `e`: the project in the editor.
-    pub(crate) fn open_editor(&mut self) {
-        let Some(dir) = self.folder() else {
-            return;
-        };
-        let editor = self.opts.actions.editor.clone();
-        if editor.gui {
-            let text = format!("opening {} in {}", self.display_path(&dir), editor.name());
-            self.show_toast(&text, ToastKind::Info);
-        }
-        self.exit.effects.push(Effect::OpenEditor {
-            argv: editor.open(&dir),
-            gui: editor.gui,
-        });
-    }
-
-    /// `o`: a new pane in the project.
-    pub(crate) fn open_pane(&mut self) {
-        let Some(dir) = self.folder() else {
-            return;
-        };
-        let Some(pane) = self.pane() else {
-            let text = format!("no pane · {}", actions::PANE_WHY);
-            return self.show_toast(&text, ToastKind::Warn);
-        };
-        self.exit
-            .effects
-            .push(Effect::OpenPane(pane.argv(&dir, &[])));
-        let text = format!(
-            "opened a new {} pane in {}",
-            pane.name(),
-            self.display_path(&dir)
-        );
-        self.show_toast(&text, ToastKind::Info);
-    }
-
-    /// The target's resume argv and folder (the project, else the home), or why not.
-    pub fn resume_plan(&self) -> Option<Result<(Vec<String>, PathBuf), String>> {
-        let s = self.target()?;
-        let Resume::Command { template, .. } = Resume::of(s) else {
-            return None;
-        };
-        let dir = s.project.clone().unwrap_or_else(|| self.opts.home.clone());
-        Some(actions::resume_argv(template, s).map(|argv| (argv, dir)))
-    }
-
-    /// The command as shown and copied.
-    pub fn resume_line(&self) -> Option<String> {
-        match self.resume_plan()? {
-            Ok((argv, _)) => Some(actions::command_line(&argv)),
-            Err(_) => None,
-        }
-    }
-
-    /// `argv[0]` is on `PATH`; otherwise the warn toast, and `false`.
-    fn on_path(&mut self, argv: &[String]) -> bool {
-        if actions::find_on_path(&argv[0], &self.opts.actions.path).is_some() {
-            return true;
-        }
-        let text = format!("{} isn't on PATH · c copies the command", argv[0]);
-        self.show_toast(&text, ToastKind::Warn);
-        false
-    }
-
-    /// The plan, or a warn toast when the template can't be split.
-    fn plan(&mut self) -> Option<(Vec<String>, PathBuf)> {
-        match self.resume_plan()? {
-            Ok(plan) => Some(plan),
-            Err(e) => {
-                self.show_toast(&format!("bad resume command · {e}"), ToastKind::Warn);
-                None
-            }
-        }
-    }
-
-    /// Leaves the TUI to resume in `dir`; `cd` writes it to the hook's cd file first.
-    fn start_resume(&mut self, argv: Vec<String>, dir: PathBuf, cd: bool) -> Control {
-        let s = self.target().expect("a target");
-        let id: String = s.key.id.chars().take(8).collect();
-        let line = format!(
-            "aigrep · resuming {id} in {} · {}",
-            harness_name(s),
-            self.display_path(&dir)
-        );
-        self.modals.pop();
-        self.exit.resume = Some(PendingResume {
-            dir,
-            argv,
-            cd,
-            line,
-        });
-        Control::Quit
-    }
-
-    /// The resume modal: `enter` resumes here, `o` in a new pane, `c` copies the command.
-    pub(crate) fn resume_key(&mut self, code: KeyCode) -> Control {
-        match code {
-            KeyCode::Enter => {
-                let Some((argv, dir)) = self.plan() else {
-                    return Control::Continue;
-                };
-                if !self.on_path(&argv) {
-                    return Control::Continue;
-                }
-                let cd = self.target().is_some_and(|s| s.project.is_some());
-                return self.start_resume(argv, dir, cd);
-            }
-            KeyCode::Char('o') => {
-                let Some(pane) = self.pane() else {
-                    return Control::Continue;
-                };
-                let Some((argv, dir)) = self.plan() else {
-                    return Control::Continue;
-                };
-                if !self.on_path(&argv) {
-                    return Control::Continue;
-                }
-                self.modals.pop();
-                self.exit
-                    .effects
-                    .push(Effect::OpenPane(pane.argv(&dir, &argv)));
-                let text = format!(
-                    "resuming in a new {} pane · {}",
-                    pane.name(),
-                    self.display_path(&dir)
-                );
-                self.show_toast(&text, ToastKind::Info);
-            }
-            KeyCode::Char('c') => {
-                if let Some(line) = self.resume_line() {
-                    self.exit.effects.push(Effect::Copy(line.clone()));
-                    self.show_toast(&format!("copied {line}"), ToastKind::Good);
-                }
-            }
-            _ => {}
-        }
-        Control::Continue
-    }
-
-    /// Whether the orphan modal's `resume in ~` is on, or why it is off.
-    pub fn resume_in_home(&self) -> Result<(), String> {
-        let s = self.target().ok_or_else(String::new)?;
-        match Resume::of(s) {
-            Resume::Command {
-                from_project: false,
-                ..
-            } => Ok(()),
-            Resume::Command { .. } => Err(format!(
-                "{} resumes only from the project folder",
-                harness_name(s)
-            )),
-            Resume::Off(why) => Err(format!("resume: {why}")),
-        }
-    }
-
-    /// The orphan modal: `a` copies `npx aikill`, `y` the path, `r` resumes in `~`.
-    pub(crate) fn orphan_key(&mut self, code: KeyCode) -> Control {
-        let Some(path) = self.target().and_then(|s| s.project.clone()) else {
-            return Control::Continue;
-        };
-        match code {
-            KeyCode::Char('a') => {
-                self.modals.pop();
-                self.exit.effects.push(Effect::Copy("npx aikill".into()));
-                self.show_toast("copied npx aikill", ToastKind::Good);
-            }
-            KeyCode::Char('y') => {
-                self.modals.pop();
-                let shown = self.display_path(&path);
-                self.exit
-                    .effects
-                    .push(Effect::Copy(path.display().to_string()));
-                self.show_toast(&format!("copied {shown} (folder deleted)"), ToastKind::Good);
-            }
-            KeyCode::Char('r') if self.resume_in_home().is_ok() => {
-                let Some((argv, _)) = self.plan() else {
-                    return Control::Continue;
-                };
-                if !self.on_path(&argv) {
-                    return Control::Continue;
-                }
-                let home = self.opts.home.clone();
-                return self.start_resume(argv, home, false);
-            }
-            _ => {}
-        }
-        Control::Continue
-    }
-
-    /// The exit effects of a picked resume: the cd file (when the hook is active), then the
-    /// resume itself.
-    pub(crate) fn resume_effects(&self, r: &PendingResume) -> Vec<Effect> {
-        let cd = match (&self.opts.hook.cd_file, r.cd) {
-            (Some(file), true) => Some(Effect::Cd {
-                file: file.clone(),
-                dir: r.dir.clone(),
-            }),
-            _ => None,
-        };
-        cd.into_iter()
-            .chain([Effect::Resume {
-                dir: r.dir.clone(),
-                argv: r.argv.clone(),
-            }])
-            .collect()
+    pub fn hit_count(&self) -> usize {
+        self.target.as_ref().map_or(0, |t| t.hits.len())
     }
 }
 
-/// `Claude Code`, from the adapter table.
-pub fn harness_name(s: &SessionSummary) -> &'static str {
-    actions::info(s).map_or("this harness", |i| i.name)
+impl App {
+    /// The session an action applies to (the prototype's `cur`).
+    pub(crate) fn hit_target(&self) -> Option<Target> {
+        if self.screen == Screen::Reader {
+            let r = self.reader.as_ref()?;
+            return Some(Target {
+                session: r.session.clone(),
+                hit: r.current(),
+                hits: self
+                    .acts
+                    .revealed
+                    .as_ref()
+                    .and_then(|rv| rv.reader.as_ref())
+                    .map_or_else(|| r.hits.clone(), |(_, hits)| hits.clone()),
+            });
+        }
+        let (g, s, h) = self.current()?;
+        let sr = &self.outcome.groups()[g].sessions[s];
+        Some(Target {
+            session: sr.session.clone(),
+            hit: sr.hits.get(h).map(|h| h.hit.msg_idx),
+            hits: sr
+                .hits
+                .iter()
+                .map(|h| (h.hit.msg_idx, h.hit.ranges.clone()))
+                .collect(),
+        })
+    }
+
+    /// The target's messages as shown: revealed when it is, else as indexed.
+    fn shown_messages(&self, t: &Target) -> Vec<Message> {
+        if let Some(rv) = self
+            .acts
+            .revealed
+            .as_ref()
+            .filter(|rv| rv.key == t.session.key)
+        {
+            return rv.transcript.messages.clone();
+        }
+        if let Some(r) = self
+            .reader
+            .as_ref()
+            .filter(|r| r.session.key == t.session.key)
+        {
+            return r.transcript.messages.clone();
+        }
+        self.core
+            .transcript(&t.session.key)
+            .unwrap_or_default()
+            .messages
+    }
+
+    /// Whether the session on screen is shown unredacted.
+    pub fn revealed(&self) -> bool {
+        self.acts.revealed.is_some()
+    }
+
+    pub fn export_state(&self) -> &ExportState {
+        &self.acts.export
+    }
+
+    pub fn reveal_preview(&self) -> Option<&RevealPreview> {
+        self.acts.reveal.as_ref()
+    }
+
+    /// Queues a copy and toasts `copied <what>`; OSC 52-only copies say so.
+    fn copied(&mut self, text: String, what: &str, kind: ToastKind) {
+        self.exit.effects.push(Effect::Copy(text));
+        let toast = match self.opts.clipboard {
+            Clipboard::Terminal => format!("copied · via terminal · {what}"),
+            Clipboard::System { .. } => format!("copied {what}"),
+        };
+        self.show_toast(&toast, kind);
+    }
+
+    /// `y`: the project path.
+    pub(crate) fn copy_path(&mut self) {
+        let Some(t) = self.hit_target() else { return };
+        let Some(dir) = t.session.project.clone() else {
+            return self.show_toast(
+                "no project recorded · cd, editor and pane are off",
+                ToastKind::Warn,
+            );
+        };
+        let mut what = self.display_path(&dir);
+        if !self.project_exists(&dir) {
+            what.push_str(" (folder deleted)");
+        }
+        self.copied(dir.display().to_string(), &what, ToastKind::Good);
+    }
+
+    /// `c`: the nearest code block or diff at or after the hit (within four messages).
+    pub(crate) fn copy_code(&mut self) {
+        let Some(t) = self.hit_target() else { return };
+        let messages = self.shown_messages(&t);
+        let from = position(&messages, t.hit);
+        let found = messages
+            .iter()
+            .skip(from)
+            .take(4)
+            .find(|m| matches!(m.role, Role::Code | Role::Diff));
+        let Some(m) = found else {
+            return self.show_toast("no code block near this hit", ToastKind::Warn);
+        };
+        let n = m.text.lines().count();
+        let kind = match m.role {
+            Role::Diff => "diff".to_string(),
+            _ => m.lang.clone().unwrap_or_else(|| "text".into()),
+        };
+        let mut what = format!("{} · {kind}", super::plural(n, "line"));
+        if let Some(name) = m.files.first().and_then(|f| f.file_name()) {
+            what.push_str(&format!(" from {}", name.to_string_lossy()));
+        }
+        let text = m.text.clone();
+        self.copied(text, &what, ToastKind::Good);
+    }
+
+    /// `p`: the nearest user prompt at or before the hit.
+    pub(crate) fn copy_prompt(&mut self) {
+        let Some(t) = self.hit_target() else { return };
+        let messages = self.shown_messages(&t);
+        let to = position(&messages, t.hit);
+        let found = messages
+            .iter()
+            .take(to + 1)
+            .rev()
+            .find(|m| m.role == Role::User);
+        let Some(m) = found else {
+            return self.show_toast("no prompt before this hit", ToastKind::Warn);
+        };
+        let line = m.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let what = format!("prompt · “{}”", crate::ui::canvas::clip(&line, 52));
+        let text = m.text.clone();
+        self.copied(text, &what, ToastKind::Good);
+    }
+
+    // ---------- export ----------
+
+    /// `x`: the export modal, on the target session.
+    pub(crate) fn open_export(&mut self) {
+        let Some(t) = self.hit_target() else { return };
+        let messages = self
+            .core
+            .transcript(&t.session.key)
+            .unwrap_or_default()
+            .messages;
+        let ex = &mut self.acts.export;
+        ex.sel = 0;
+        ex.target = Some(t);
+        ex.messages = messages;
+        ex.refresh_preview();
+        self.modals.push(Modal::Export);
+    }
+
+    /// The file the export writes: `~/Downloads/<date> <project> <harness> <id>.md`.
+    pub fn export_path(&self) -> Option<PathBuf> {
+        let s = self.acts.export.session()?;
+        Some(self.opts.home.join("Downloads").join(export::file_name(s)))
+    }
+
+    /// The bold-hits option's label: the query's free text.
+    pub fn export_query(&self) -> String {
+        aigrep_core::tokenize(&self.query, self.mode)
+            .iter()
+            .filter(|t| matches!(t.kind, aigrep_core::TokenKind::Text))
+            .filter_map(|t| self.query.get(t.span.clone()))
+            .map(|t| t.trim_matches('"').to_string())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    pub(crate) fn select_export_row(&mut self, i: usize) {
+        let ex = &mut self.acts.export;
+        ex.sel = i.min(EXPORT_ROWS - 1);
+        ex.toggle(ex.sel);
+        ex.refresh_preview();
+    }
+
+    pub(crate) fn export_key(&mut self, code: KeyCode) {
+        let ex = &mut self.acts.export;
+        match code {
+            KeyCode::Down | KeyCode::Char('j') => ex.sel = (ex.sel + 1).min(EXPORT_ROWS - 1),
+            KeyCode::Up | KeyCode::Char('k') => ex.sel = ex.sel.saturating_sub(1),
+            KeyCode::Char(' ') => {
+                ex.toggle(ex.sel);
+                ex.refresh_preview();
+            }
+            KeyCode::Enter => self.export(),
+            _ => {}
+        }
+    }
+
+    /// `enter` in the export modal: render the Markdown and queue the file write. Without
+    /// redaction the session is re-read from its store.
+    fn export(&mut self) {
+        self.modals.pop();
+        let Some(path) = self.export_path() else {
+            return;
+        };
+        let ex = &self.acts.export;
+        let Some(t) = ex.target.clone() else { return };
+        let opts = ex.opts;
+        let (messages, hits) = if opts.redact {
+            (ex.messages.clone(), t.hits.clone())
+        } else {
+            match self.core.reveal(&t.session) {
+                Ok(Some(full)) => {
+                    let hits = remap_hits(&ex.messages, &t.hits, &full.messages);
+                    (full.messages, hits)
+                }
+                _ => return self.show_toast("source gone · can't reveal", ToastKind::Warn),
+            }
+        };
+        let text = export::markdown(&t.session, &messages, &hits, &opts);
+        let project = t
+            .session
+            .project
+            .as_deref()
+            .and_then(|p| p.file_name())
+            .map_or_else(|| "no-project".into(), |n| n.to_string_lossy().into_owned());
+        let date = t.session.updated.with_timezone(&Local).format("%Y-%m-%d");
+        let toast = format!(
+            "wrote ~/Downloads/{date} {project}….md · {}{}",
+            super::plural(messages.len(), "message"),
+            if opts.redact { " · redacted" } else { "" }
+        );
+        self.exit.effects.push(Effect::Export { path, text });
+        self.show_toast(&toast, ToastKind::Good);
+    }
+
+    // ---------- reveal ----------
+
+    /// `R`: hide the revealed session again, or open the reveal modal when the session holds a
+    /// redacted value or a truncated message.
+    pub(crate) fn toggle_reveal(&mut self) {
+        let Some(t) = self.hit_target() else { return };
+        if self.acts.revealed.is_some() {
+            self.hide_revealed();
+            return self.show_toast("redaction back on", ToastKind::Good);
+        }
+        let indexed = self.core.transcript(&t.session.key).unwrap_or_default();
+        let values: usize = indexed
+            .messages
+            .iter()
+            .map(|m| m.text.matches(REDACTION_MARK).count())
+            .sum();
+        if values == 0 && indexed.truncated.is_empty() {
+            return self.show_toast("nothing redacted in this session", ToastKind::Info);
+        }
+        let (pos, m) = indexed
+            .messages
+            .iter()
+            .enumerate()
+            .find(|(_, m)| m.text.contains(REDACTION_MARK))
+            .or_else(|| {
+                indexed
+                    .messages
+                    .iter()
+                    .enumerate()
+                    .find(|(_, m)| indexed.is_truncated(m.idx))
+            })
+            .expect("a redacted or truncated message");
+        let time =
+            m.ts.map(|t| format!(" · {}", t.with_timezone(&Local).format("%H:%M")))
+                .unwrap_or_default();
+        self.acts.reveal = Some(RevealPreview {
+            harness: t.session.key.harness,
+            project: t
+                .session
+                .project
+                .as_deref()
+                .map_or_else(|| "(no project)".into(), |p| self.display_path(p)),
+            values,
+            truncated: indexed.truncated.len(),
+            at: format!("msg {}{time}", pos + 1),
+            token: token(&m.text),
+        });
+        self.modals.push(Modal::Reveal);
+    }
+
+    /// `enter` in the reveal modal: re-read the session from its store.
+    pub(crate) fn reveal_confirm(&mut self) {
+        self.modals.pop();
+        let Some(t) = self.hit_target() else { return };
+        let transcript = match self.core.reveal(&t.session) {
+            Ok(Some(full)) => full,
+            _ => return self.show_toast("source gone · can't reveal", ToastKind::Warn),
+        };
+        let mut reader = None;
+        if let Some(r) = self
+            .reader
+            .as_mut()
+            .filter(|r| self.screen == Screen::Reader && r.session.key == t.session.key)
+        {
+            let hits = remap_hits(&r.transcript.messages, &r.hits, &transcript.messages);
+            let old_hits = std::mem::replace(&mut r.hits, hits);
+            let old = std::mem::replace(&mut r.transcript, transcript.clone());
+            reader = Some((old, old_hits));
+        }
+        self.acts.revealed = Some(Revealed {
+            key: t.session.key,
+            screen: self.screen,
+            transcript,
+            reader,
+        });
+        self.show_toast("secret visible · R hides it again", ToastKind::Warn);
+    }
+
+    /// Split's live transcript shows the revealed text while its session is revealed.
+    pub(crate) fn reveal_live(&self, live: &mut super::Reader) {
+        let Some(rv) = self.acts.revealed.as_ref() else {
+            return;
+        };
+        if rv.key != live.session.key || live.transcript == rv.transcript {
+            return;
+        }
+        live.hits = remap_hits(
+            &live.transcript.messages,
+            &live.hits,
+            &rv.transcript.messages,
+        );
+        live.transcript = rv.transcript.clone();
+    }
+
+    /// Redaction returns: the reader gets its indexed transcript back, and Split's live
+    /// transcript is reloaded.
+    fn hide_revealed(&mut self) {
+        let Some(rv) = self.acts.revealed.take() else {
+            return;
+        };
+        self.split.live = None;
+        if let (Some(r), Some((transcript, hits))) = (self.reader.as_mut(), rv.reader) {
+            if r.session.key == rv.key {
+                r.transcript = transcript;
+                r.hits = hits;
+            }
+        }
+    }
+
+    /// After every event: leaving the revealed session (another session, another screen)
+    /// brings redaction back.
+    pub(crate) fn sync_reveal(&mut self) {
+        let Some(rv) = &self.acts.revealed else {
+            return;
+        };
+        let here = match self.screen {
+            Screen::Reader => self.reader.as_ref().map(|r| r.session.key.clone()),
+            _ => self.hit_target().map(|t| t.session.key),
+        };
+        if self.screen != rv.screen || here.as_ref() != Some(&rv.key) {
+            self.hide_revealed();
+        }
+    }
+}
+
+/// The position of the message with `idx` (0 when unknown).
+fn position(messages: &[Message], idx: Option<u32>) -> usize {
+    idx.and_then(|idx| messages.iter().position(|m| m.idx == idx))
+        .unwrap_or(0)
+}
+
+/// Hit ranges into `old` messages, found again in `new` ones.
+fn remap_hits(old: &[Message], hits: &[(u32, Vec<Range<usize>>)], new: &[Message]) -> Hits {
+    hits.iter()
+        .map(|(idx, ranges)| {
+            let text = |ms: &[Message]| ms.iter().find(|m| m.idx == *idx).map(|m| m.text.clone());
+            let ranges = match (text(old), text(new)) {
+                (Some(o), Some(n)) if o != n => export::remap_ranges(&o, ranges, &n),
+                _ => ranges.clone(),
+            };
+            (*idx, ranges)
+        })
+        .collect()
+}
+
+/// The whitespace-delimited token holding the first redaction mark, split after its last `=`
+/// (`DB_PASSWORD=` + `xxx…████████`).
+fn token(text: &str) -> Option<(String, String)> {
+    let word = text
+        .split_whitespace()
+        .find(|w| w.contains(REDACTION_MARK))?;
+    let word = word.trim_end_matches([',', '.', ';', ')', '"', '\'']);
+    let mark = word.find(REDACTION_MARK)?;
+    match word[..mark].rfind('=') {
+        Some(eq) => Some((word[..=eq].to_string(), word[eq + 1..].to_string())),
+        None => Some((String::new(), word.to_string())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(vars: &[(&str, &str)]) -> Env {
+        Env::new(
+            "/home/u".into(),
+            "/home/u/.local/share".into(),
+            vars.iter().map(|(k, v)| (k.to_string(), v.to_string())),
+        )
+    }
+
+    #[test]
+    fn the_clipboard_route_follows_the_decision() {
+        use Clipboard::*;
+        let mac = Platform::MacOs;
+        let linux = Platform::Linux;
+        let win = Platform::Windows;
+        let display = [("DISPLAY", ":0")];
+        let wayland = [("WAYLAND_DISPLAY", "wayland-0")];
+        assert_eq!(
+            Clipboard::detect(&env(&[]), mac),
+            System {
+                also_terminal: false
+            }
+        );
+        assert_eq!(
+            Clipboard::detect(&env(&[]), win),
+            System {
+                also_terminal: false
+            }
+        );
+        assert_eq!(
+            Clipboard::detect(&env(&[]), linux),
+            Terminal,
+            "devcontainer"
+        );
+        assert_eq!(
+            Clipboard::detect(&env(&display), linux),
+            System {
+                also_terminal: true
+            }
+        );
+        assert_eq!(
+            Clipboard::detect(&env(&wayland), linux),
+            System {
+                also_terminal: true
+            }
+        );
+        let ssh = [
+            ("SSH_CONNECTION", "1.2.3.4 5 6.7.8.9 22"),
+            ("DISPLAY", ":0"),
+        ];
+        assert_eq!(Clipboard::detect(&env(&ssh), linux), Terminal);
+        assert_eq!(
+            Clipboard::detect(&env(&[("SSH_TTY", "/dev/pts/1")]), mac),
+            Terminal
+        );
+    }
+
+    #[test]
+    fn the_reveal_token_splits_after_the_variable() {
+        let t = token("and DB_PASSWORD=xxx…████████ is in .env").unwrap();
+        assert_eq!(t, ("DB_PASSWORD=".into(), "xxx…████████".into()));
+        let t = token("The planted token ghp_…████████, stopped").unwrap();
+        assert_eq!(t, (String::new(), "ghp_…████████".into()));
+        assert_eq!(token("nothing here"), None);
+    }
 }

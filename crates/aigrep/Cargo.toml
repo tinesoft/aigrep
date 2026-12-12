@@ -22,6 +22,7 @@ path = 'src/bin/aig.rs'
 
 [dependencies]
 aigrep-core = { path = '../aigrep-core', version = '0.1.0' }
+arboard = { version = "3.7.0", default-features = false }
 chrono = { version = "0.4.46", default-features = false, features = ["std", "clock"] }
 clap = { version = '4', features = ['derive'] }
 ratatui = "0.29.0"

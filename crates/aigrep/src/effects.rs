@@ -6,14 +6,18 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use aigrep_core::{actions, hook};
+use aigrep_core::hook::{self, Platform};
+use aigrep_core::{actions, Env};
 
-use crate::app::Effect;
+use crate::app::{Clipboard, Effect};
 
 /// Performs one effect. `out` is the terminal, for OSC 52.
 pub fn perform(effect: &Effect, out: &mut impl Write) -> io::Result<()> {
     match effect {
-        Effect::Copy(text) => copy(text, out),
+        Effect::Copy(text) => {
+            let route = Clipboard::detect(&Env::from_process(), Platform::current());
+            copy(route, text, out, &mut SystemClipboard)
+        }
         Effect::AppendHook { rc, text } => append_hook(rc, text),
         Effect::Cd { file, dir } => write_cd(file, dir),
         Effect::Resume { dir, argv } => resume(dir, argv),
@@ -21,6 +25,7 @@ pub fn perform(effect: &Effect, out: &mut impl Write) -> io::Result<()> {
         Effect::OpenEditor { argv, gui: true } => spawn_detached(argv),
         // The caller suspends the TUI around this (see `tui::event_loop`).
         Effect::OpenEditor { argv, gui: false } => command(argv).status().map(|_| ()),
+        Effect::Export { path, text } => write_export(path, text),
     }
 }
 
@@ -72,10 +77,56 @@ fn spawn_detached(argv: &[String]) -> io::Result<()> {
     Ok(())
 }
 
-/// Copies through the terminal (OSC 52). Ticket 11 adds arboard and the fallback rules.
-fn copy(text: &str, out: &mut impl Write) -> io::Result<()> {
-    write!(out, "\x1b]52;c;{}\x07", base64(text.as_bytes()))?;
-    out.flush()
+/// The system clipboard, behind a trait so the routing is testable.
+trait System {
+    fn set(&mut self, text: &str) -> Result<(), String>;
+}
+
+/// arboard. The handle is kept for the whole run: on X11 the copied text lives only as long as
+/// its owner.
+struct SystemClipboard;
+
+impl System for SystemClipboard {
+    fn set(&mut self, text: &str) -> Result<(), String> {
+        use std::sync::{Mutex, OnceLock};
+        static HANDLE: OnceLock<Mutex<Option<arboard::Clipboard>>> = OnceLock::new();
+        let mut handle = HANDLE
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+            .map_err(|e| e.to_string())?;
+        if handle.is_none() {
+            *handle = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+        }
+        let cb = handle.as_mut().expect("just set");
+        cb.set_text(text).map_err(|e| e.to_string())
+    }
+}
+
+/// Copies along `route`: OSC 52 only, or arboard (falling back to OSC 52, and also sending it
+/// on Linux).
+fn copy(
+    route: Clipboard,
+    text: &str,
+    out: &mut impl Write,
+    system: &mut impl System,
+) -> io::Result<()> {
+    let osc52 = match route {
+        Clipboard::Terminal => true,
+        Clipboard::System { also_terminal } => system.set(text).is_err() || also_terminal,
+    };
+    if osc52 {
+        write!(out, "\x1b]52;c;{}\x07", base64(text.as_bytes()))?;
+        out.flush()?;
+    }
+    Ok(())
+}
+
+/// Writes an exported session, creating its folder (`~/Downloads`) when missing.
+fn write_export(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    fs::write(path, text)
 }
 
 /// Appends `text` to `rc` unless it already holds a hook; creates the file (and its folder)
@@ -135,8 +186,6 @@ mod tests {
     fn smoke() {
         let dir = tempfile::TempDir::new().unwrap();
         let mut term = vec![];
-        perform(&Effect::Copy("/tmp/demo".into()), &mut term).unwrap();
-        assert_eq!(term, b"\x1b]52;c;L3RtcC9kZW1v\x07");
         assert_eq!(base64(b"ab"), "YWI=");
 
         let rc = dir.path().join("cfg/fish/config.fish");
@@ -169,5 +218,57 @@ mod tests {
             gui: true,
         };
         assert!(perform(&missing, &mut term).is_err());
+
+        let path = dir.path().join("Downloads/2026-11-02 demo cla 11111111.md");
+        let export = Effect::Export {
+            path: path.clone(),
+            text: "# demo\n".into(),
+        };
+        perform(&export, &mut term).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "# demo\n");
+    }
+
+    /// Records what reached the system clipboard; fails when `broken`.
+    #[derive(Default)]
+    struct Fake {
+        got: Vec<String>,
+        broken: bool,
+    }
+
+    impl System for Fake {
+        fn set(&mut self, text: &str) -> Result<(), String> {
+            if self.broken {
+                return Err("no clipboard".into());
+            }
+            self.got.push(text.into());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn copies_follow_the_route_and_fall_back_to_osc52() {
+        const OSC: &[u8] = b"\x1b]52;c;L3RtcC9kZW1v\x07";
+        let run = |route, broken| {
+            let (mut term, mut sys) = (
+                vec![],
+                Fake {
+                    broken,
+                    ..Fake::default()
+                },
+            );
+            copy(route, "/tmp/demo", &mut term, &mut sys).unwrap();
+            (term, sys.got)
+        };
+        let demo = vec!["/tmp/demo".to_string()];
+        assert_eq!(run(Clipboard::Terminal, false), (OSC.to_vec(), vec![]));
+        let mac = Clipboard::System {
+            also_terminal: false,
+        };
+        assert_eq!(run(mac, false), (vec![], demo.clone()));
+        assert_eq!(run(mac, true), (OSC.to_vec(), vec![]), "fallback");
+        let linux = Clipboard::System {
+            also_terminal: true,
+        };
+        assert_eq!(run(linux, false), (OSC.to_vec(), demo));
     }
 }
