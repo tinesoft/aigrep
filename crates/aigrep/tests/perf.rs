@@ -39,12 +39,10 @@ fn ms(d: Duration) -> f64 {
 fn app(env: &Env) -> App {
     let core = Aigrep::open(env.clone()).unwrap();
     let options = AppOptions {
-        config_path: aigrep::config::path_in(&env.config_dir()),
-        home: env.home().clone(),
-        now: None,
         truecolor: true,
         project_exists: Box::new(|_: &Path| true),
         hook: HookEnv::detect(env, aigrep_core::hook::Platform::Linux),
+        ..AppOptions::from_env(env)
     };
     // The TUI reads through a second connection; the indexer thread it then spawns (a thread
     // start, rescanning in the background) isn't part of the budget.
@@ -88,24 +86,40 @@ fn warm_startup_and_typing_meet_the_budgets() {
     let startup = startups[startups.len() / 2];
     eprintln!("warm startup to first frame {:.1} ms", ms(startup));
 
-    let mut app = app(&env);
-    term.draw(|f| app.draw(f)).unwrap();
+    // Each keystroke's median over 3 typing runs, each in a fresh App: one cold or noisy
+    // run doesn't fail the budget.
+    const TYPED: &str = "error the deadlock";
+    let runs: Vec<(Vec<Duration>, Duration)> = (0..3)
+        .map(|_| {
+            let mut app = app(&env);
+            term.draw(|f| app.draw(f)).unwrap();
+            let keys = TYPED
+                .chars()
+                .map(|c| {
+                    let at = Instant::now();
+                    app.key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+                    term.draw(|f| app.draw(f)).unwrap();
+                    at.elapsed()
+                })
+                .collect();
+            let at = Instant::now();
+            app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            term.draw(|f| app.draw(f)).unwrap();
+            (keys, at.elapsed())
+        })
+        .collect();
+    let median = |mut v: Vec<Duration>| {
+        v.sort();
+        v[v.len() / 2]
+    };
     let mut slowest = (Duration::ZERO, String::new());
-    let mut typed = String::new();
-    for c in "error the deadlock".chars() {
-        typed.push(c);
-        let at = Instant::now();
-        app.key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
-        term.draw(|f| app.draw(f)).unwrap();
-        let took = at.elapsed();
+    for i in 0..TYPED.len() {
+        let took = median(runs.iter().map(|(keys, _)| keys[i]).collect());
         if took > slowest.0 {
-            slowest = (took, typed.clone());
+            slowest = (took, TYPED[..=i].to_string());
         }
     }
-    let at = Instant::now();
-    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    term.draw(|f| app.draw(f)).unwrap();
-    let enter = at.elapsed();
+    let enter = median(runs.iter().map(|(_, enter)| *enter).collect());
     eprintln!(
         "slowest keystroke {:.1} ms (after `{}`) · enter {:.1} ms",
         ms(slowest.0),

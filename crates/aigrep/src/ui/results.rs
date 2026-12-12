@@ -250,7 +250,7 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
                     .as_deref()
                     .is_some_and(|p| !app.project_exists(p));
                 // Right side first, so the project and branch give way on narrow terminals.
-                let hl = plural(sr.hits.len(), "hit");
+                let hl = plural(sr.hit_count, "hit");
                 let hx = c.rtext(re, y, &hl, p.dim, bg, false);
                 let rx = if orphan {
                     c.rtext(hx - 3, y, "✗ folder deleted", p.bad, bg, false)
@@ -477,7 +477,7 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
     let mut per: HashMap<HarnessId, usize> = HashMap::new();
     for g in app.outcome().groups() {
         for s in &g.sessions {
-            *per.entry(s.session.key.harness).or_default() += s.hits.len();
+            *per.entry(s.session.key.harness).or_default() += s.hit_count;
         }
     }
     let mut top: Vec<(HarnessId, usize)> = per.into_iter().collect();

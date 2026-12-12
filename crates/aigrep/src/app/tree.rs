@@ -113,7 +113,7 @@ pub fn rows(groups: &[ResultGroup], sort: Sort, open: &HashMap<String, bool>) ->
             }
         };
         let entry = &mut harnesses[i];
-        entry.1 += s.hits.len();
+        entry.1 += s.hit_count;
         match entry.2.iter_mut().find(|p| p.0 == s.session.project) {
             Some(p) => p.1.push(k),
             None => entry.2.push((s.session.project.clone(), vec![k])),
