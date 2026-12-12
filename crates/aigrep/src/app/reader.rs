@@ -1,6 +1,7 @@
 //! The transcript reader's state (the prototype's `rid`/`rHit`/`rScroll`): one session's
 //! messages, its hits in message order, the current hit and the scroll position.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use aigrep_core::{SessionResult, SessionSummary, Transcript};
@@ -22,6 +23,8 @@ pub struct Reader {
     pub scroll: Option<usize>,
     /// The layout `esc` returns to.
     pub prev: Screen,
+    /// Secret ranges by message `idx`, while the transcript shows revealed text.
+    pub secrets: HashMap<u32, Vec<Range<usize>>>,
     /// Written by the draw pass: the first line shown, the line count and the body height.
     pub top: usize,
     pub lines: usize,
@@ -41,10 +44,22 @@ impl Reader {
             hit: hit.min(sr.hits.len().saturating_sub(1)),
             scroll: None,
             prev,
+            secrets: HashMap::new(),
             top: 0,
             lines: 0,
             height: 0,
         }
+    }
+
+    /// Shows `transcript` (revealed text), with its secrets marked.
+    pub fn show_revealed(&mut self, transcript: Transcript) {
+        self.secrets = transcript
+            .messages
+            .iter()
+            .map(|m| (m.idx, aigrep_core::secrets(&m.text)))
+            .filter(|(_, r)| !r.is_empty())
+            .collect();
+        self.transcript = transcript;
     }
 
     /// The `idx` of the message the current hit points at.

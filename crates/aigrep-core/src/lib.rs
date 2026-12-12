@@ -33,7 +33,7 @@ pub use query::{
     Grouping, HitResult, ProjectInfo, Query, ResultGroup, SearchResults, SessionResult,
     SessionSummary, Sort, HITS_PER_SESSION,
 };
-pub use redact::{redact, MARK as REDACTION_MARK};
+pub use redact::{redact, secrets, MARK as REDACTION_MARK};
 pub use sources::{note, reads, Source};
 
 /// The core facade: an index opened on an `Env`.

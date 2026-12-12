@@ -336,3 +336,13 @@ fn text_without_secrets_is_unchanged() {
     keeps("");
     keeps("ключ = значение, 日本語のテキスト");
 }
+
+#[test]
+fn secrets_are_the_ranges_redaction_replaces() {
+    let token = "ghp_eJGSSuZoaI0pNbmzNeN6vtVu8JfWJ7pq3wET";
+    let text = format!("export GITHUB_TOKEN={token} and more");
+    let ranges = aigrep_core::secrets(&text);
+    assert_eq!(ranges.len(), 1);
+    assert_eq!(&text[ranges[0].clone()], token);
+    assert!(aigrep_core::secrets("nothing to see").is_empty());
+}

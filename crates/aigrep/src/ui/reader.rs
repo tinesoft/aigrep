@@ -59,13 +59,17 @@ fn agent_name(h: HarnessId) -> &'static str {
 enum Kind {
     Plain,
     Match,
+    /// A redaction mark.
     Secret,
+    /// A secret shown in clear text (the prototype's `S` cells).
+    Revealed,
 }
 
 type Cell = (char, Kind);
 
-/// A message's text as cells split into lines, with matches and redaction marks tagged.
-fn cell_lines(text: &str, ranges: &[Range<usize>]) -> Vec<Vec<Cell>> {
+/// A message's text as cells split into lines, with matches, redaction marks and revealed
+/// `secrets` tagged.
+fn cell_lines(text: &str, ranges: &[Range<usize>], secrets: &[Range<usize>]) -> Vec<Vec<Cell>> {
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let mut lines = vec![vec![]];
     for (i, &(b, ch)) in chars.iter().enumerate() {
@@ -73,7 +77,9 @@ fn cell_lines(text: &str, ranges: &[Range<usize>]) -> Vec<Vec<Cell>> {
             lines.push(vec![]);
             continue;
         }
-        let kind = if ranges.iter().any(|r| r.contains(&b)) {
+        let kind = if secrets.iter().any(|r| r.contains(&b)) {
+            Kind::Revealed
+        } else if ranges.iter().any(|r| r.contains(&b)) {
             Kind::Match
         } else if ch == '█' || (ch == '…' && chars.get(i + 1).is_some_and(|(_, n)| *n == '█'))
         {
@@ -168,7 +174,8 @@ fn layout(c: &Canvas, r: &Reader, w: usize) -> Vec<Line> {
             .iter()
             .find(|h| h.0 == m.idx)
             .map_or(&[][..], |h| &h.1[..]);
-        let mut lines = cell_lines(&m.text, ranges);
+        let secrets = r.secrets.get(&m.idx).map_or(&[][..], |s| &s[..]);
+        let mut lines = cell_lines(&m.text, ranges, secrets);
         let line = |style, cells, fg, bold| Line {
             mi: Some(mi),
             style,
@@ -267,6 +274,7 @@ fn cells(
         let (col, b) = match kind {
             Kind::Match => (p.accent, true),
             Kind::Secret => (p.warn, false),
+            Kind::Revealed => (p.bad, true),
             Kind::Plain => (fg, bold),
         };
         c.put(x + i as i32, y, ch, col, bg, b);
@@ -528,10 +536,13 @@ mod tests {
 
     #[test]
     fn cell_lines_tag_matches_and_secrets() {
-        let lines = cell_lines("a rate\nkey …██", std::slice::from_ref(&(2..6)));
+        let lines = cell_lines("a rate\nkey …██", std::slice::from_ref(&(2..6)), &[]);
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0][2].1, Kind::Match);
         assert_eq!(lines[0][0].1, Kind::Plain);
         assert_eq!(lines[1][4].1, Kind::Secret);
+        let lines = cell_lines("key sk-123 ok", &[], std::slice::from_ref(&(4..10)));
+        assert_eq!(lines[0][4].1, Kind::Revealed);
+        assert_eq!(lines[0][11].1, Kind::Plain);
     }
 }
