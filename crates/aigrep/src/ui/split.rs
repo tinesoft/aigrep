@@ -7,7 +7,8 @@ use chrono::Local;
 use super::canvas::{clip, Canvas, Rect32};
 use super::reader::{glyph, short, transcript};
 use super::text;
-use crate::app::{thousands, App, Click, FacetRow, Outcome, PickLabel, SplitFocus};
+use crate::app::{App, Click, FacetRow, Outcome, PickLabel, SplitFocus};
+use crate::ui::text::thousands;
 
 /// The facet sidebar's width.
 const SW: i32 = 30;

@@ -4,6 +4,7 @@
 use std::ops::Range;
 
 use aigrep_core::{tokenize, MatchMode, TokenKind};
+use chrono::{DateTime, Utc};
 use ratatui::style::Color;
 
 use super::canvas::Canvas;
@@ -179,9 +180,66 @@ pub fn rich(
     n
 }
 
+/// `1 hit`, `1,284 hits`.
+pub fn plural(n: usize, word: &str) -> String {
+    format!("{} {word}{}", thousands(n), if n == 1 { "" } else { "s" })
+}
+
+/// A result count: `4,812`, or `≥4,812` when the search was `partial` (a lower bound).
+pub fn count(n: usize, partial: bool) -> String {
+    if partial {
+        format!("≥{}", thousands(n))
+    } else {
+        thousands(n)
+    }
+}
+
+/// `4,812`.
+pub fn thousands(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// `2h`, `yday`, `3d` (recent searches).
+pub fn ago_short(now: DateTime<Utc>, t: DateTime<Utc>) -> String {
+    let mins = (now - t).num_minutes().max(0);
+    match mins {
+        0..=59 => format!("{mins}m"),
+        60..=1439 => format!("{}h", mins / 60),
+        1440..=2879 => "yday".into(),
+        _ => format!("{}d", mins / 1440),
+    }
+}
+
+/// `just now`, `2m ago`, `3h ago`, `5d ago` (index freshness).
+pub fn ago(now: DateTime<Utc>, t: DateTime<Utc>) -> String {
+    let mins = (now - t).num_minutes().max(0);
+    match mins {
+        0 => "just now".into(),
+        1..=59 => format!("{mins}m ago"),
+        60..=1439 => format!("{}h ago", mins / 60),
+        _ => format!("{}d ago", mins / 1440),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_get_thousands_separators() {
+        assert_eq!(thousands(4812), "4,812");
+        assert_eq!(thousands(1284000), "1,284,000");
+        assert_eq!(plural(1, "hit"), "1 hit");
+        assert_eq!(plural(1284, "hit"), "1,284 hits");
+    }
 
     #[test]
     fn one_line_picks_the_line_with_the_first_match() {

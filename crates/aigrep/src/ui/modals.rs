@@ -8,7 +8,8 @@ use aigrep_core::hook::{BEGIN, END};
 
 use aigrep_core::actions;
 
-use crate::app::{harness_name, plural, App, Click, Modal};
+use crate::app::{harness_name, App, Click, Modal};
+use crate::ui::text::plural;
 
 /// Dims the frame, registers the backdrop and body clicks, and draws the box (`centeredBox`).
 fn centered(c: &mut Canvas, app: &mut App, w: i32, h: i32, title: &str) -> Rect32 {

@@ -3,6 +3,9 @@
 
 use aigrep_core::ResultGroup;
 use chrono::{DateTime, Local, NaiveDate, Timelike, Utc};
+use ratatui::crossterm::event::KeyCode;
+
+use super::App;
 
 /// Days shown before the `older` row.
 pub const DAYS: usize = 40;
@@ -104,6 +107,21 @@ impl Timeline {
         let n = days.get(self.day).map_or(0, |day| day.sessions.len());
         let last = n.saturating_sub(1) as isize;
         self.blk = (self.blk.min(last as usize) as isize + d).clamp(0, last) as usize;
+    }
+}
+
+impl App {
+    /// `↑↓`/`j k` by day, `←→`/`h l` by session; the rest acts like Results.
+    pub(super) fn timeline_key(&mut self, code: KeyCode) {
+        let days = self.timeline_days();
+        match code {
+            KeyCode::Down | KeyCode::Char('j') => self.timeline.move_day(&days, 1),
+            KeyCode::Up | KeyCode::Char('k') => self.timeline.move_day(&days, -1),
+            KeyCode::Right | KeyCode::Char('l') => self.timeline.move_blk(&days, 1),
+            KeyCode::Left | KeyCode::Char('h') => self.timeline.move_blk(&days, -1),
+            KeyCode::Char('n' | 'N') => {}
+            _ => self.results_key(code),
+        }
     }
 }
 

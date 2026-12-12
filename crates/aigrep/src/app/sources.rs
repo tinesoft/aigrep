@@ -4,7 +4,8 @@
 use aigrep_core::{HarnessId, Source};
 use ratatui::crossterm::event::KeyCode;
 
-use super::{plural, App, Modal, Screen, ToastKind};
+use super::{App, Modal, Screen, ToastKind};
+use crate::ui::text::plural;
 
 /// How the index follows the stores while the TUI runs. Set by the watcher (ticket 08).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

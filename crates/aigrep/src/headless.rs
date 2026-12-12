@@ -220,7 +220,7 @@ pub fn print_sources(
         if s.found() {
             let indexed = s
                 .indexed
-                .map_or_else(|| "—".into(), |t| crate::app::ago(now, t));
+                .map_or_else(|| "—".into(), |t| crate::ui::text::ago(now, t));
             let status = if s.warnings.is_empty() {
                 "✓ ok"
             } else {
