@@ -72,6 +72,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # The back-merge opens a PR when develop has moved on since main.
+      pull-requests: write
     outputs:
       released: ${{ steps.release.outputs.released }}
       tag: ${{ steps.release.outputs.tag }}
@@ -118,6 +120,27 @@ jobs:
           HUSKY: 0
           FIRST_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.first_release }}
         run: tools/scripts/check-release.sh
+
+      # History is linear, so main is never merged into develop: develop is fast-forwarded to main
+      # when it can be, or else a PR brings main's release commit and tag over to rebase onto.
+      - name: Back-merge main into develop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch origin main develop
+          if git merge-base --is-ancestor origin/main origin/develop; then
+            echo "develop already contains main"
+            exit 0
+          fi
+          if git merge-base --is-ancestor origin/develop origin/main; then
+            git push origin origin/main:develop
+            exit 0
+          fi
+          git push origin origin/main:refs/heads/chore/back-merge-main --force
+          gh pr create --base develop --head chore/back-merge-main \
+            --title "chore(release): back-merge main into develop" \
+            --body "Brings the release commits and tags from main back into develop." \
+            || gh pr list --head chore/back-merge-main --base develop
 
   # ── 3. Build release binaries for all targets ─────────────────────────────────
   build:
