@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/timeline.rs
+assertion_line: 24
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                        4/4  Timeline   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+                                                                                                                                    
+   ╭─┤ Timeline · 3 sessions by day, all harnesses ├────────────────────────────────────────────────────────────────────────────╮   
+   │  day          00         03        06         09        12         15        18         21        00       sessions · hits │   
+   │  Sat 14 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Fri 13 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Thu 12 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Wed 11 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Tue 10 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Mon 09 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Sun 08 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Sat 07 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Fri 06 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Thu 05 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Wed 04 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Tue 03 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │▌ Mon 02 Nov   ·          ·         ·          ·         ·      ██  cla  14:03 /tmp/demo ·                            2 · 4 │   
+   ╰──█ Anthropic ─█ OpenAI ─█ Google ─█ GitHub ─█ xAI ─█ Mistral ─█ Editors ─█ Open-source ────────────────────────────────────╯   
+   ╭─┤ Session · Mon 02 Nov 14:03 ├─────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │   cla  Claude Code  /tmp/demo  ⎇ main  · 6m · claude-opus-5-5 · 11111111                                            3 hits │   
+   │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
+   │   ▸  Why does the API client keep failing with a Rate Limit error?                                         14:03  ▰▰▰▰▰▰▰▰ │   
+   │   ◇  The client retries without backoff, so the rate limit trips.                                          14:05  ▰▰▰▰▰▰▰▰ │   
+   │   ▸  /compact keep rate limit notes                                                                        14:09  ▰▰▰▰▰▰▰▰ │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │  [enter] cd   [r] resume   [v] read   [e] editor   [o] pane   [y] copy path                                                │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   / search  ·  ↑↓ day  ·  ←→ h/l session  ·  enter cd  ·  r resume  ·  v read  ·  y copy path                             ? help   
+                                                                                                                                    
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

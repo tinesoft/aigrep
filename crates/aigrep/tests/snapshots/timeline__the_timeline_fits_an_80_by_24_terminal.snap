@@ -1,0 +1,29 @@
+---
+source: crates/aigrep/tests/timeline.rs
+assertion_line: 210
+expression: h.screen()
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 …  4/4  Timeline   ◖ dark  ◆ teal   
+                                                                                
+   ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
+   │                                                                        │   
+   │   ⌕  rate limit   literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                        │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────╯   
+                                                                                
+   ╭─┤ Timeline · 3 sessions by day, all harnesses ├────────────────────────╮   
+   │  day          00  03  06  09  12  15  18  21  00       sessions · hits │   
+   │  Tue 03 Nov   ·   ·   ·   ·   ·   ·   ·   ·                          — │   
+   │▌ Mon 02 Nov   ·   ·   ·   ·   · ██· cla  14:03 …                 2 · 4 │   
+   ╰──█ Anthropic ─█ OpenAI ─█ Google ─█ GitHub ─█ xAI ─█ Mistral ──────────╯   
+   ╭─┤ Session · Mon 02 Nov 14:03 ├─────────────────────────────────────────╮   
+   │   cla  Claude Code  /tmp/demo  ⎇ main  · 6m · claude-opus-5-5…  3 hits │   
+   │────────────────────────────────────────────────────────────────────────│   
+   │   ▸  …PI client keep failing with a Rate Limit error?  14:03  ▰▰▰▰▰▰▰▰ │   
+   │                                                                        │   
+   │  [enter] cd   [r] resume   [v] read   [e] editor   [o] pane   [y] co…  │   
+   ╰────────────────────────────────────────────────────────────────────────╯   
+                                                                                
+   / search  ·  ↑↓ day  ·  ←→ h/l session  ·  enter cd  ·  r resume    ? help   
+                                                                                
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects            read-only · redaction on

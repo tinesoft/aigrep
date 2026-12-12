@@ -38,6 +38,7 @@ pub fn header(c: &mut Canvas, app: &mut App) {
         Screen::Split => "2/4  Split".to_string(),
         Screen::Sources => "◫ Sources".to_string(),
         Screen::Reader => "≣ Transcript".to_string(),
+        Screen::Timeline => "4/4  Timeline".to_string(),
     };
     let theme = match app.theme_mode() {
         ThemeMode::Dark => "◖ dark",
@@ -304,17 +305,29 @@ fn hints_for(app: &App) -> Vec<Hint> {
     let orphan = cur
         .and_then(|s| s.project.as_deref())
         .is_some_and(|p| !app.project_exists(p));
-    let mut hints = vec![
-        hint("/", "search"),
-        hint("↑↓", "move"),
-        hint("h/l", "fold"),
-        hint("g", "group"),
-        hint("s", "sort"),
-        hint("enter", "cd"),
-        resume,
-        hint("e", "editor"),
-        hint("v", "read"),
-    ];
+    let mut hints = if app.screen() == Screen::Timeline {
+        vec![
+            hint("/", "search"),
+            hint("↑↓", "day"),
+            hint("←→ h/l", "session"),
+            hint("enter", "cd"),
+            resume,
+            hint("v", "read"),
+            hint("y", "copy path"),
+        ]
+    } else {
+        vec![
+            hint("/", "search"),
+            hint("↑↓", "move"),
+            hint("h/l", "fold"),
+            hint("g", "group"),
+            hint("s", "sort"),
+            hint("enter", "cd"),
+            resume,
+            hint("e", "editor"),
+            hint("v", "read"),
+        ]
+    };
     if orphan {
         for h in &mut hints {
             if h.0 == "enter" {
@@ -412,7 +425,10 @@ pub fn status(c: &mut Canvas, app: &mut App) {
     c.fill(0, y, cols, 1, p.panel);
     let total = HarnessId::ALL.len();
     let stats: Vec<(&str, String, &str, char)> = match (app.screen(), app.outcome().results()) {
-        (Screen::Results | Screen::Split | Screen::Sources | Screen::Reader, Some(r)) => {
+        (
+            Screen::Results | Screen::Split | Screen::Sources | Screen::Reader | Screen::Timeline,
+            Some(r),
+        ) => {
             let sessions = r.groups.iter().flat_map(|g| &g.sessions);
             let projects: HashSet<_> = sessions
                 .clone()
@@ -431,7 +447,10 @@ pub fn status(c: &mut Canvas, app: &mut App) {
                 ),
             ]
         }
-        (Screen::Results | Screen::Split | Screen::Sources | Screen::Reader, None) => vec![
+        (
+            Screen::Results | Screen::Split | Screen::Sources | Screen::Reader | Screen::Timeline,
+            None,
+        ) => vec![
             ("⌕", "0".into(), "hits", '1'),
             ("≣", "0".into(), "sessions", '4'),
             ("◫", "0".into(), "projects", '3'),
