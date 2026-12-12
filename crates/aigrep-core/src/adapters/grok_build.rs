@@ -16,8 +16,8 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, mtime, parse_ts, read_jsonl, sorted_dirs, sorted_entries, split_fences, str_at,
-    ParseErrors, SUBAGENT_RESUME_OFF,
+    append, mtime, parse_ts, percent_decode, read_jsonl, sorted_dirs, sorted_entries, split_fences,
+    str_at, ParseErrors, SUBAGENT_RESUME_OFF,
 };
 use super::{Adapter, AdapterWarning, Sink, StoreFile};
 use crate::model::{
@@ -213,29 +213,6 @@ fn project_of_folder(folder: &Path) -> Option<PathBuf> {
     let name = folder.file_name()?.to_string_lossy();
     name.contains('%')
         .then(|| PathBuf::from(percent_decode(&name)))
-}
-
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = bytes
-            .get(i + 1..i + 3)
-            .and_then(|h| std::str::from_utf8(h).ok())
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
-        match (bytes[i], hex) {
-            (b'%', Some(b)) => {
-                out.push(b);
-                i += 3;
-            }
-            (b, _) => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// The transcript as read from `updates.jsonl`.

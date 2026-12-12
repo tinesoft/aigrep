@@ -6,14 +6,13 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::sync::Arc;
 
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::Value;
 
-use crate::adapters::common::str_at;
+use crate::adapters::common::{percent_decode, stamp, str_at, StampCache};
 use crate::adapters::snapshot::{sidecar, Snapshot};
 use crate::adapters::{AdapterWarning, Sink};
 use crate::Env;
@@ -114,25 +113,6 @@ impl UriLike for &Value {
     }
 }
 
-fn percent_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        let hex = |c: u8| (c as char).to_digit(16);
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
-                out.push((h * 16 + l) as u8);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// One `ItemTable` value of a `state.vscdb`, as JSON.
 pub(in crate::adapters) fn item(conn: &Connection, key: &str) -> rusqlite::Result<Option<Value>> {
     let text: Option<String> = conn
@@ -152,31 +132,17 @@ pub(in crate::adapters) fn text_of(v: ValueRef<'_>) -> Option<String> {
     }
 }
 
-/// What makes a cached database read stale: path, then (mtime, size) of the db and its `-wal`.
-type Stamp = [(Option<SystemTime>, u64); 2];
-
-fn stamp(db: &Path) -> Option<Stamp> {
-    let meta = |p: &Path| fs::metadata(p).ok().map(|m| (m.modified().ok(), m.len()));
-    Some([meta(db)?, meta(&sidecar(db, "-wal")).unwrap_or((None, 0))])
-}
-
 const CACHED_DBS: usize = 256;
-
-/// A database's path, its stamp when loaded, and what was loaded (`None`: unreadable).
-type Cached<T> = (PathBuf, Stamp, Option<Arc<T>>);
 
 /// What an adapter loaded from auxiliary databases (`state.vscdb`), by path. A rescan reads many
 /// session files against the same few databases, which can be large (Cursor's reach gigabytes),
-/// so each one is snapshot-copied and loaded once per change, not once per session file.
-pub(in crate::adapters) struct DbCache<T> {
-    entries: Mutex<Vec<Cached<T>>>,
-}
+/// so each one is snapshot-copied and loaded once per change (of the db or its `-wal`), not once
+/// per session file.
+pub(in crate::adapters) struct DbCache<T>(StampCache<T>);
 
 impl<T> DbCache<T> {
     pub(in crate::adapters) const fn new() -> Self {
-        DbCache {
-            entries: Mutex::new(Vec::new()),
-        }
+        DbCache(StampCache::new(CACHED_DBS))
     }
 
     /// `load` run on a snapshot copy of `db`, or the cached result while `db` is unchanged.
@@ -188,25 +154,17 @@ impl<T> DbCache<T> {
         out: &mut dyn Sink,
         load: impl FnOnce(&Connection) -> rusqlite::Result<T>,
     ) -> Option<Arc<T>> {
-        let stamp = stamp(db)?;
-        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, _, cached)) = entries.iter().find(|(p, s, _)| p == db && *s == stamp) {
-            return cached.clone();
-        }
-        let loaded = read_snapshot(db, env, load);
-        if let Err(why) = &loaded {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: db.to_path_buf(),
-                why: why.clone(),
-            });
-        }
-        let loaded = loaded.ok().map(Arc::new);
-        entries.retain(|(p, _, _)| p != db);
-        if entries.len() >= CACHED_DBS {
-            entries.remove(0);
-        }
-        entries.push((db.to_path_buf(), stamp, loaded.clone()));
-        loaded
+        let stamp = stamp(db, Some(&sidecar(db, "-wal")))?;
+        self.0.get(db, stamp, || {
+            read_snapshot(db, env, load)
+                .map_err(|why| {
+                    out.warning(AdapterWarning::StoreUnreadable {
+                        path: db.to_path_buf(),
+                        why,
+                    })
+                })
+                .ok()
+        })
     }
 }
 

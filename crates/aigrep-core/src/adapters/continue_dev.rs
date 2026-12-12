@@ -14,7 +14,8 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, by_use, mtime, sorted_entries, split_fences, str_at, tool_text, ParseErrors,
+    append, by_use, mtime, percent_decode, sorted_entries, split_fences, str_at, tool_text,
+    ParseErrors,
 };
 use super::{Adapter, AdapterWarning, Sink, StoreFile};
 use crate::model::{
@@ -200,29 +201,6 @@ fn workspace_path(dir: &str) -> Option<PathBuf> {
         return None;
     }
     Some(PathBuf::from(dir))
-}
-
-fn percent_decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = bytes
-            .get(i + 1..i + 3)
-            .and_then(|h| std::str::from_utf8(h).ok())
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
-        match (bytes[i], hex) {
-            (b'%', Some(b)) => {
-                out.push(b);
-                i += 3;
-            }
-            (b, _) => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[derive(Default)]

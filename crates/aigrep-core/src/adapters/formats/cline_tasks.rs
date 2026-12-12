@@ -11,15 +11,16 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::SystemTime;
+use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use crate::adapters::common::{
-    append, by_use, mtime, sorted_dirs, split_fences, str_at, ParseErrors,
+    append, by_use, dedup_paths, mtime, sorted_dirs, split_fences, stamp, str_at, ParseErrors,
+    StampCache,
 };
+use crate::adapters::formats::vscode;
 use crate::adapters::{AdapterWarning, Sink, StoreFile};
 use crate::model::{HarnessId, Message, Role, Session, SessionKey, SessionKind};
 use crate::Env;
@@ -27,8 +28,8 @@ use crate::Env;
 const UI: &str = "ui_messages.json";
 const API: &str = "api_conversation_history.json";
 
-/// The `User` folders of VS Code-family editors, on every OS (macOS `Library/Application
-/// Support`, Linux `$XDG_CONFIG_HOME`, Windows `%APPDATA%`) and their remote servers.
+/// The existing `User` folders of VS Code-family editors, on every OS (through
+/// [`vscode::user_dirs`], so `VSCODE_APPDATA` counts too), then their remote servers'.
 pub(in crate::adapters) fn editor_user_dirs(env: &Env) -> Vec<PathBuf> {
     const EDITORS: [&str; 6] = [
         "Code",
@@ -44,24 +45,16 @@ pub(in crate::adapters) fn editor_user_dirs(env: &Env) -> Vec<PathBuf> {
         ".cursor-server",
         ".windsurf-server",
     ];
-    let home = env.home();
-    let mut bases = vec![
-        env.var("APPDATA")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join("AppData/Roaming")),
-        home.join("Library/Application Support"),
-        env.var("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".config")),
-    ];
-    bases.dedup();
-    let mut out: Vec<PathBuf> = bases
+    let servers = SERVERS
         .iter()
-        .flat_map(|b| EDITORS.iter().map(move |e| b.join(e).join("User")))
-        .chain(SERVERS.iter().map(|s| home.join(s).join("data/User")))
-        .collect();
-    out.dedup();
-    out
+        .map(|s| env.home().join(s).join("data/User"))
+        .filter(|d| d.is_dir());
+    dedup_paths(
+        vscode::user_dirs(env, &EDITORS)
+            .into_iter()
+            .chain(servers)
+            .collect(),
+    )
 }
 
 /// One store file per task under `<root>/tasks/`: its UI messages, else its API history.
@@ -208,41 +201,29 @@ pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: 
 }
 
 type History = Arc<HashMap<String, Value>>;
-/// taskHistory.json path → (mtime, size, parsed items).
-type HistoryCache = Mutex<HashMap<PathBuf, (SystemTime, u64, History)>>;
 
-/// `<root>/state/taskHistory.json` by task id, parsed once per (path, mtime, size): every task of
-/// a store looks itself up in the same file.
+/// `<root>/state/taskHistory.json` by task id, parsed once per change: every task of a store
+/// looks itself up in the same file.
 fn history(root: &Path) -> History {
-    static CACHE: OnceLock<HistoryCache> = OnceLock::new();
+    static CACHE: StampCache<HashMap<String, Value>> = StampCache::new(64);
     let path = root.join("state/taskHistory.json");
-    let Ok(meta) = fs::metadata(&path) else {
+    let Some(stamp) = stamp(&path, None) else {
         return History::default();
     };
-    let key = (
-        meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-        meta.len(),
-    );
-    let cache = CACHE.get_or_init(Default::default);
-    if let Some((m, l, h)) = cache.lock().ok().and_then(|c| c.get(&path).cloned()) {
-        if (m, l) == key {
-            return h;
-        }
-    }
-    let items: Vec<Value> = fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
-    let map: History = Arc::new(
-        items
-            .into_iter()
-            .filter_map(|i| Some((str_at(&i, "id")?.to_owned(), i)))
-            .collect(),
-    );
-    if let Ok(mut c) = cache.lock() {
-        c.insert(path, (key.0, key.1, map.clone()));
-    }
-    map
+    CACHE
+        .get(&path, stamp, || {
+            let items: Vec<Value> = fs::read_to_string(&path)
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_default();
+            Some(
+                items
+                    .into_iter()
+                    .filter_map(|i| Some((str_at(&i, "id")?.to_owned(), i)))
+                    .collect(),
+            )
+        })
+        .unwrap_or_default()
 }
 
 /// The text of a message's content: a string, or its text blocks joined.

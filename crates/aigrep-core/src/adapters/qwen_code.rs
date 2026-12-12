@@ -55,23 +55,15 @@ static INFO: AdapterInfo = AdapterInfo {
 /// User records that are not prompts.
 const NOT_PROMPTS: &[&str] = &["agent_message", "agent_mention", "notification"];
 
-fn expand(env: &Env, value: &str) -> PathBuf {
-    match value.strip_prefix("~/").or(value.strip_prefix("~\\")) {
-        Some(rest) => env.home().join(rest),
-        None if value == "~" => env.home().clone(),
-        None => PathBuf::from(value),
-    }
-}
-
 /// The runtime base dirs that may hold sessions: the relocated one first, then the global one.
 fn roots(env: &Env) -> Vec<PathBuf> {
     let global = env
         .var("QWEN_HOME")
-        .map(|v| expand(env, v))
+        .map(|v| env.expand(v))
         .unwrap_or_else(|| env.home().join(".qwen"));
     let mut out: Vec<PathBuf> = env
         .var("QWEN_RUNTIME_DIR")
-        .map(|v| expand(env, v))
+        .map(|v| env.expand(v))
         .into_iter()
         .collect();
     if !out.contains(&global) {

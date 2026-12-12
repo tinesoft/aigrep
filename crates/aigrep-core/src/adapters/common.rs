@@ -3,6 +3,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -229,6 +231,77 @@ pub(super) fn base_dir(env: &Env, var: &str, fallback: &str) -> PathBuf {
         .unwrap_or_else(|| env.home().join(fallback))
 }
 
+/// Decodes the `%XX` escapes of a URI or file name; a `%` not followed by two hex digits stays.
+pub(super) fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let hex = |c: u8| (c as char).to_digit(16);
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// What makes a cached file read stale: (mtime, size) of the file and of one optional
+/// companion (a database's `-wal`).
+pub(super) type Stamp = [(Option<SystemTime>, u64); 2];
+
+/// The [`Stamp`] of `file` (and `companion`, when given and present); `None` when `file` is
+/// missing.
+pub(super) fn stamp(file: &Path, companion: Option<&Path>) -> Option<Stamp> {
+    let meta = |p: &Path| fs::metadata(p).ok().map(|m| (m.modified().ok(), m.len()));
+    Some([meta(file)?, companion.and_then(meta).unwrap_or((None, 0))])
+}
+
+/// A path, its stamp when loaded, and what was loaded (`None`: unreadable).
+type Stamped<T> = (PathBuf, Stamp, Option<Arc<T>>);
+
+/// Files an adapter loaded once per change rather than once per session file (a history
+/// index, an editor database), keyed by path and [`Stamp`]. Holds the last `capacity` paths.
+pub(super) struct StampCache<T> {
+    entries: Mutex<Vec<Stamped<T>>>,
+    capacity: usize,
+}
+
+impl<T> StampCache<T> {
+    pub(super) const fn new(capacity: usize) -> Self {
+        StampCache {
+            entries: Mutex::new(Vec::new()),
+            capacity,
+        }
+    }
+
+    /// What `load` gave for `path` while its stamp is still `stamp`, else `load` run again
+    /// (`None`: unreadable, cached too).
+    pub(super) fn get(
+        &self,
+        path: &Path,
+        stamp: Stamp,
+        load: impl FnOnce() -> Option<T>,
+    ) -> Option<Arc<T>> {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, _, cached)) = entries.iter().find(|(p, s, _)| p == path && *s == stamp) {
+            return cached.clone();
+        }
+        let loaded = load().map(Arc::new);
+        entries.retain(|(p, _, _)| p != path);
+        if entries.len() >= self.capacity {
+            entries.remove(0);
+        }
+        entries.push((path.to_path_buf(), stamp, loaded.clone()));
+        loaded
+    }
+}
+
 /// Paths, without duplicates, keeping the first of each.
 pub(super) fn dedup_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = vec![];
@@ -307,5 +380,23 @@ impl Transcript {
         if let Some(m) = self.messages.get_mut(i) {
             append(&mut m.text, more);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percent_decoding_keeps_what_is_not_an_escape() {
+        assert_eq!(percent_decode("my%20app"), "my app");
+        assert_eq!(percent_decode("trailing%41"), "trailingA");
+        assert_eq!(percent_decode("%2Fhome"), "/home");
+        assert_eq!(percent_decode("caf%C3%A9"), "café");
+        // Not two hex digits: kept as is (a sign is no digit).
+        assert_eq!(percent_decode("50%"), "50%");
+        assert_eq!(percent_decode("a%4"), "a%4");
+        assert_eq!(percent_decode("%+5x"), "%+5x");
+        assert_eq!(percent_decode("%zz"), "%zz");
     }
 }
