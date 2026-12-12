@@ -147,7 +147,7 @@ fn tree(c: &mut Canvas, app: &mut App, r: Rect32) {
                 let when = local(ss.started).format("%Y-%m-%d %H:%M").to_string();
                 c.text(r.x + 11, y, &when, p.dim, bg, false);
                 c.text(r.x + 29, y, &short(&ss.key.id), p.faint, bg, false);
-                let right = plural(sr.hits.len(), "hit");
+                let right = plural(sr.hit_count, "hit");
                 let rx = re - width(&right) - 2;
                 if let Some(br) = &ss.branch {
                     let w = (rx - (r.x + 39) - 2).min(20);

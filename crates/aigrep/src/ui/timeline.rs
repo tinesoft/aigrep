@@ -117,7 +117,7 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
         for (bi, &(g, s)) in dd.sessions.iter().enumerate() {
             let sr = &groups[g].sessions[s];
             let ss = &sr.session;
-            hits += sr.hits.len();
+            hits += sr.hit_count;
             let minutes = (ss.updated - ss.started).num_minutes();
             let (bx, bl) = crate::app::timeline::block(ss.started, minutes, gx0, gw);
             let is_sel = on && bi == blk;
@@ -215,7 +215,7 @@ fn selected(c: &mut Canvas, app: &mut App, groups: &[aigrep_core::ResultGroup], 
     c.boxed(r, Some(&title), p.border, p.fg, false);
     let y = r.y + 1;
     let re = r.x + r.w - 3;
-    let hl = plural(sr.hits.len(), "hit");
+    let hl = plural(sr.hit_count, "hit");
     let rx = c.rtext(re, y, &hl, p.accent, None, true);
     let room = |x: i32| rx - 2 - x;
     let mut x = r.x + 3;
