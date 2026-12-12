@@ -91,3 +91,26 @@ fn transcript_marks_messages_cut_at_the_index_cap() {
     assert!(t.is_truncated(t.messages[1].idx));
     assert!(t.messages[1].text.len() <= 64 * 1024);
 }
+
+#[test]
+fn projects_list_each_folder_once_with_its_sessions() {
+    let fx = Fixture::new("cla");
+    let projects = opened(&fx).projects().unwrap();
+    let summary: Vec<_> = projects
+        .iter()
+        .map(|p| {
+            (
+                p.path.display().to_string(),
+                p.sessions,
+                p.harnesses.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            ("/tmp/demo".into(), 2, vec![HarnessId::Cla]),
+            ("/tmp/gone".into(), 1, vec![HarnessId::Cla]),
+        ]
+    );
+}

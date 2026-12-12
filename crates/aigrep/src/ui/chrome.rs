@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use aigrep_core::{adapters, HarnessId, MatchMode, ResumeSpec, SessionKind, SessionSummary};
+use aigrep_core::{adapters, HarnessId, MatchMode, ResumeSpec, SessionSummary};
 use ratatui::crossterm::event::KeyCode;
 
 use super::canvas::{clip, width, Canvas, Rect32};
@@ -176,28 +176,9 @@ pub fn query(c: &mut Canvas, app: &mut App) {
 
 /// Why `r` is off for a session, or `None` when it can resume (the prototype's `resOf`).
 pub fn resume_off(s: &SessionSummary) -> Option<String> {
-    if s.kind == SessionKind::Subagent || s.parent.is_some() {
-        return Some("subagent · resume the parent session".into());
-    }
-    if let Some(why) = &s.resume_off {
-        return Some(why.clone());
-    }
-    let info = adapters::registry()
-        .iter()
-        .map(|a| a.info())
-        .find(|i| i.id == s.key.harness)?;
-    let store = info
-        .stores
-        .iter()
-        .find(|st| st.id == s.store)
-        .or(info.stores.first())?;
-    match &store.resume {
-        ResumeSpec::Unavailable { reason } => Some(reason.to_string()),
-        ResumeSpec::Command { from_project, .. } if *from_project && s.project.is_none() => {
-            Some("no project recorded".into())
-        }
-        ResumeSpec::Command { .. } => None,
-    }
+    aigrep_core::actions::Resume::of(s)
+        .off()
+        .map(str::to_string)
 }
 
 /// The resume command for the header, `{id}` shortened to 8 characters and `…` (the
@@ -246,6 +227,33 @@ fn hints_for(app: &App) -> Vec<Hint> {
         return match m {
             Modal::Quit => vec![hint("q", "quit"), hint("esc", "stay")],
             Modal::Help => vec![hint("esc", "close")],
+            Modal::Resume => vec![
+                hint("enter", "resume"),
+                (
+                    "o",
+                    "in a new pane".into(),
+                    app.pane()
+                        .is_none()
+                        .then(|| aigrep_core::actions::PANE_WHY.to_string()),
+                ),
+                hint("c", "copy command"),
+                hint("esc", "cancel"),
+            ],
+            Modal::Orphan => {
+                let home =
+                    app.resume_in_home()
+                        .err()
+                        .map(|why| match why.strip_prefix("resume: ") {
+                            Some(rest) => rest.to_string(),
+                            None => why,
+                        });
+                vec![
+                    hint("a", "copy aikill command"),
+                    ("r", "resume in ~".into(), home),
+                    hint("y", "copy path"),
+                    hint("esc", "close"),
+                ]
+            }
             Modal::Hook => {
                 let rc = app.display_path(app.hook_tab().1);
                 vec![

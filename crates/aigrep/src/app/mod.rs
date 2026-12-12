@@ -6,6 +6,7 @@
 //! dispatched from `ui::draw`, and its hints in `ui::chrome::hints`. Adding a modal: a [`Modal`]
 //! variant, its keys in [`App::modal_key`], and its body in `ui::modals`.
 
+mod actions;
 mod exit;
 mod live;
 mod reader;
@@ -14,6 +15,8 @@ mod sources;
 mod split;
 pub(crate) mod timeline;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -26,6 +29,7 @@ use ratatui::crossterm::event::{
 };
 use ratatui::Frame;
 
+pub use actions::{harness_name, ActionEnv, PendingResume};
 pub use exit::{Effect, HookEnv};
 pub use live::Live;
 pub use reader::Reader;
@@ -85,6 +89,10 @@ pub enum Modal {
     Quit,
     /// One-time setup of the shell hook, offered by `enter`.
     Hook,
+    /// `r`: the command and folder, then resume here or in a new pane.
+    Resume,
+    /// A hit whose project folder is gone: `npx aikill`, copy path, resume in `~`.
+    Orphan,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +174,7 @@ pub struct AppOptions {
     /// Whether a project folder still exists (orphans show `✗ folder deleted`).
     pub project_exists: Box<dyn Fn(&Path) -> bool>,
     pub hook: HookEnv,
+    pub actions: ActionEnv,
 }
 
 impl AppOptions {
@@ -178,6 +187,7 @@ impl AppOptions {
             truecolor: crate::theme::truecolor_supported(),
             project_exists: Box::new(|p: &Path| p.is_dir()),
             hook: HookEnv::detect(env, aigrep_core::hook::Platform::current()),
+            actions: ActionEnv::detect(env, aigrep_core::hook::Platform::current()),
         }
     }
 }
@@ -213,6 +223,10 @@ pub struct App {
     context: Option<(SessionKey, Vec<Message>)>,
     pub(crate) live: Live,
     exit: exit::ExitState,
+    /// The session the resume or orphan modal is about.
+    target: Option<actions::Target>,
+    /// Whether each project folder exists: every indexed project is checked once at startup.
+    exists: RefCell<HashMap<PathBuf, bool>>,
     pub(crate) src: sources::SourcesState,
 }
 
@@ -221,7 +235,7 @@ impl App {
         let config = Config::load(&opts.config_path);
         let stats = core.stats().unwrap_or_default();
         let indexed_at = opts.now.unwrap_or_else(Utc::now);
-        App {
+        let mut app = App {
             core,
             opts,
             config,
@@ -249,8 +263,12 @@ impl App {
             context: None,
             live: Live::default(),
             exit: Default::default(),
+            target: None,
+            exists: RefCell::default(),
             src: sources::SourcesState::default(),
-        }
+        };
+        app.check_projects();
+        app
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
@@ -299,6 +317,9 @@ impl App {
 
     /// The exit line printed after the TUI closes.
     pub fn summary(&self) -> String {
+        if let Some(r) = &self.exit.resume {
+            return r.line.clone();
+        }
         let (hits, sessions) = self
             .outcome
             .results()
@@ -311,8 +332,15 @@ impl App {
         )
     }
 
+    /// Whether a project folder exists, as checked at startup (a project first seen later is
+    /// checked once, then remembered).
     pub(crate) fn project_exists(&self, p: &Path) -> bool {
-        (self.opts.project_exists)(p)
+        if let Some(&e) = self.exists.borrow().get(p) {
+            return e;
+        }
+        let e = (self.opts.project_exists)(p);
+        self.exists.borrow_mut().insert(p.to_path_buf(), e);
+        e
     }
 
     /// `~/…` for paths under the home directory.
@@ -459,6 +487,8 @@ impl App {
             }
             (Modal::Quit, KeyCode::Char('q') | KeyCode::Enter) => return Control::Quit,
             (Modal::Hook, code) => self.hook_key(code),
+            (Modal::Resume, code) => return self.resume_key(code),
+            (Modal::Orphan, code) => return self.orphan_key(code),
             _ => {}
         }
         Control::Continue
@@ -535,6 +565,9 @@ impl App {
         match code {
             KeyCode::Char('/') => self.focus = true,
             KeyCode::Enter => self.cd(),
+            KeyCode::Char('r') => self.resume(),
+            KeyCode::Char('e') => self.open_editor(),
+            KeyCode::Char('o') => self.open_pane(),
             KeyCode::Tab => self.cycle_mode(),
             KeyCode::Char('t') => self.toggle_theme(),
             KeyCode::Char('T') => self.cycle_accent(),
@@ -611,6 +644,10 @@ impl App {
             KeyCode::Home => r.scroll_by(isize::MIN / 2),
             KeyCode::End => r.scroll_by(isize::MAX / 2),
             KeyCode::Esc => self.close_reader(),
+            KeyCode::Enter => self.cd(),
+            KeyCode::Char('r') => self.resume(),
+            KeyCode::Char('e') => self.open_editor(),
+            KeyCode::Char('o') => self.open_pane(),
             KeyCode::Char('t') => self.toggle_theme(),
             KeyCode::Char('T') => self.cycle_accent(),
             KeyCode::Char('?') => self.modals.push(Modal::Help),

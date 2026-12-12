@@ -13,7 +13,7 @@ use ratatui::crossterm::terminal::{
 };
 use ratatui::Terminal;
 
-use crate::app::{App, AppOptions, Control, TICK_MS};
+use crate::app::{App, AppOptions, Control, Effect, TICK_MS};
 use crate::Failure;
 
 /// Opens the index, runs the TUI over it while a background indexer rescans and follows the
@@ -38,14 +38,25 @@ pub(crate) fn run() -> Result<(), Failure> {
     )?;
     term.show_cursor()?;
     result?;
-    for effect in app.exit_effects() {
+    let (resume, effects): (Vec<_>, Vec<_>) = app
+        .exit_effects()
+        .into_iter()
+        .partition(|e| matches!(e, Effect::Resume { .. }));
+    for effect in effects {
         if let Err(e) = crate::effects::perform(&effect, &mut io::stdout()) {
             eprintln!("aigrep: {e}");
         }
     }
-    // The cd file is a separate channel: the summary only goes to a terminal.
+    // The cd file is a separate channel: the summary only goes to a terminal. On resume it is
+    // the `resuming …` line, printed just before the exec.
     if io::stdout().is_terminal() {
         println!("{}", app.summary());
+    }
+    for effect in resume {
+        if let Err(e) = crate::effects::perform(&effect, &mut io::stdout()) {
+            eprintln!("aigrep: couldn't resume · {e}");
+            std::process::exit(1);
+        }
     }
     Ok(())
 }
@@ -66,7 +77,12 @@ fn event_loop<B: ratatui::backend::Backend + io::Write>(
                 _ => Control::Continue,
             };
             for effect in app.take_effects() {
-                if let Err(e) = crate::effects::perform(&effect, term.backend_mut()) {
+                let done = if matches!(effect, Effect::OpenEditor { gui: false, .. }) {
+                    suspended(term, || crate::effects::perform(&effect, &mut io::sink()))
+                } else {
+                    crate::effects::perform(&effect, term.backend_mut())
+                };
+                if let Err(e) = done {
                     app.effect_failed(&effect, &e.to_string());
                 }
             }
@@ -79,4 +95,24 @@ fn event_loop<B: ratatui::backend::Backend + io::Write>(
             last = Instant::now();
         }
     }
+}
+
+/// Runs `f` with the terminal handed back (a terminal editor): leaves the alternate screen and
+/// raw mode, then restores both and redraws everything.
+fn suspended<B: ratatui::backend::Backend + io::Write>(
+    term: &mut Terminal<B>,
+    f: impl FnOnce() -> io::Result<()>,
+) -> io::Result<()> {
+    disable_raw_mode()?;
+    execute!(
+        term.backend_mut(),
+        DisableMouseCapture,
+        LeaveAlternateScreen
+    )?;
+    term.show_cursor()?;
+    let result = f();
+    enable_raw_mode()?;
+    execute!(term.backend_mut(), EnterAlternateScreen, EnableMouseCapture)?;
+    term.clear()?;
+    result
 }

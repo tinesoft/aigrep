@@ -230,7 +230,6 @@ fn enter_on_an_orphaned_session_does_not_cd() {
     h.search("rate limit");
     h.click_text("/tmp/gone");
     h.key(KeyCode::Enter);
-    assert_eq!(toast(&h).1, ToastKind::Warn);
-    assert!(toast(&h).0.contains("folder deleted"));
+    assert_eq!(h.app.modal(), Some(Modal::Orphan));
     assert_eq!(h.app.exit_effects(), vec![]);
 }

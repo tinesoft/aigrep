@@ -6,7 +6,10 @@ use ratatui::crossterm::event::KeyCode;
 use super::canvas::{Canvas, Rect32};
 use aigrep_core::hook::{BEGIN, END};
 
-use crate::app::{App, Click, Modal};
+use aigrep_core::actions;
+
+use super::canvas::clip;
+use crate::app::{harness_name, plural, App, Click, Modal};
 
 /// Dims the frame, registers the backdrop and body clicks, and draws the box (`centeredBox`).
 fn centered(c: &mut Canvas, app: &mut App, w: i32, h: i32, title: &str) -> Rect32 {
@@ -35,11 +38,199 @@ fn keys(c: &mut Canvas, app: &mut App, mut x: i32, y: i32, list: &[(&str, &str, 
     }
 }
 
+/// `[k] label` buttons; a disabled one is faint and not clickable.
+fn keys_off(
+    c: &mut Canvas,
+    app: &mut App,
+    mut x: i32,
+    y: i32,
+    list: &[(&str, &str, KeyCode, bool)],
+) {
+    let p = c.p;
+    let panel = Some(p.panel);
+    for (k, label, code, off) in list {
+        let x0 = x;
+        let (kc, lc) = if *off {
+            (p.faint, p.faint)
+        } else {
+            (p.accent, p.fg)
+        };
+        x += c.text(x, y, &format!("[{k}]"), kc, panel, !off) + 1;
+        x += c.text(x, y, label, lc, panel, false) + 3;
+        if !off {
+            app.hits.reg(x0, y, x - x0 - 3, 1, Click::Press(*code));
+        }
+    }
+}
+
+fn local(t: chrono::DateTime<chrono::Utc>) -> chrono::DateTime<chrono::Local> {
+    t.with_timezone(&chrono::Local)
+}
+
+/// `r`: the harness, the exact command, the folder and branch, where it runs.
+fn resume(c: &mut Canvas, app: &mut App) {
+    let Some(s) = app.target().cloned() else {
+        return;
+    };
+    let b = centered(c, app, 84, 14, "Resume session");
+    let p = c.p;
+    let (panel, alt) = (Some(p.panel), Some(p.panel_alt));
+    let messages = app.context_messages(&s.key).len();
+    let mut x = b.x + 3;
+    x += c.chip(x, b.y + 2, s.key.harness) + 1;
+    x += c.text(x, b.y + 2, harness_name(&s), p.fg, panel, true) + 2;
+    let when = local(s.updated).format("%Y-%m-%d %H:%M");
+    let about = format!("· {when} · {}", plural(messages, "message"));
+    c.text(x, b.y + 2, &about, p.dim, panel, false);
+
+    c.text(b.x + 3, b.y + 4, "command", p.dim, panel, false);
+    c.fill(b.x + 14, b.y + 4, b.w - 17, 1, p.panel_alt);
+    c.text(b.x + 15, b.y + 4, "$", p.good, alt, false);
+    let cmd = app.resume_line().unwrap_or_default();
+    c.text(b.x + 17, b.y + 4, &clip(&cmd, b.w - 21), p.fg, alt, true);
+
+    let dir = s.project.clone().unwrap_or_else(|| app.opts.home.clone());
+    let shown = app.display_path(&dir);
+    c.text(b.x + 3, b.y + 5, "in", p.dim, panel, false);
+    let w = c.text(b.x + 15, b.y + 5, &shown, p.info, panel, true);
+    if s.project.is_some() {
+        c.text(b.x + 17 + w - 1, b.y + 5, "● exists", p.good, panel, false);
+    } else {
+        c.text(
+            b.x + 17 + w - 1,
+            b.y + 5,
+            "no project recorded",
+            p.faint,
+            panel,
+            false,
+        );
+    }
+
+    c.text(b.x + 3, b.y + 6, "branch", p.dim, panel, false);
+    let (branch, col) = match (
+        &s.branch,
+        s.project.as_deref().and_then(actions::checked_out_branch),
+    ) {
+        (None, _) => ("—".to_string(), p.faint),
+        (Some(br), Some(cur)) if *br == cur => {
+            (format!("⎇ {br} · checked out, nothing to switch"), p.fg)
+        }
+        (Some(br), Some(cur)) => (format!("⎇ {br} · {cur} is checked out"), p.warn),
+        (Some(br), None) => (format!("⎇ {br}"), p.fg),
+    };
+    c.text(b.x + 15, b.y + 6, &branch, col, panel, false);
+    c.text(b.x + 3, b.y + 7, "runs in", p.dim, panel, false);
+    let runs = "this terminal · aig exits first";
+    c.text(b.x + 15, b.y + 7, runs, p.fg, panel, false);
+
+    let note = "aig only reads the store; the harness picks up where it stopped.";
+    c.text(b.x + 3, b.y + 9, note, p.dim, panel, false);
+    let no_pane = app.pane().is_none();
+    if no_pane {
+        let why = format!("o: {}", actions::PANE_WHY);
+        c.text(b.x + 3, b.y + 10, &why, p.faint, panel, false);
+    }
+    keys_off(
+        c,
+        app,
+        b.x + 3,
+        b.y + 11,
+        &[
+            ("enter", "resume", KeyCode::Enter, false),
+            ("o", "in a new pane", KeyCode::Char('o'), no_pane),
+            ("c", "copy command", KeyCode::Char('c'), false),
+            ("esc", "cancel", KeyCode::Esc, false),
+        ],
+    );
+}
+
+/// A hit whose project folder is gone: what is known, `npx aikill`, and `resume in ~` where
+/// the harness allows it.
+fn orphan(c: &mut Canvas, app: &mut App) {
+    let Some(s) = app.target().cloned() else {
+        return;
+    };
+    let path = s
+        .project
+        .as_deref()
+        .map(|d| app.display_path(d))
+        .unwrap_or_default();
+    let info = app.target_project().cloned();
+    let b = centered(c, app, 84, 17, "Project folder is gone");
+    let p = c.p;
+    let (panel, alt) = (Some(p.panel), Some(p.panel_alt));
+    let mut x = b.x + 3;
+    x += c.chip(x, b.y + 2, s.key.harness) + 1;
+    x += c.text(x, b.y + 2, &path, p.bad, panel, true) + 2;
+    c.text(x, b.y + 2, "✗ folder deleted", p.bad, panel, false);
+
+    let (last, branch, sessions, harnesses) = match &info {
+        Some(i) => (i.last_seen, i.branch.clone(), i.sessions, i.harnesses.len()),
+        None => (s.updated, s.branch.clone(), 1, 1),
+    };
+    let mut seen = local(last).format("%Y-%m-%d").to_string();
+    if let Some(br) = branch {
+        seen.push_str(&format!(" · ⎇ {br}"));
+    }
+    let count = format!(
+        "{} in {} · transcripts stay searchable",
+        plural(sessions, "session"),
+        plural(harnesses, "harness").replace("harnesss", "harnesses")
+    );
+    for (i, (k, v)) in [("last seen", seen), ("sessions", count)]
+        .iter()
+        .enumerate()
+    {
+        c.text(b.x + 3, b.y + 4 + i as i32, k, p.dim, panel, false);
+        c.text(b.x + 14, b.y + 4 + i as i32, v, p.fg, panel, false);
+    }
+    let off = "cd, editor and pane need the folder, so they are off for this project.";
+    c.text(b.x + 3, b.y + 7, off, p.dim, panel, false);
+    c.text(
+        b.x + 3,
+        b.y + 9,
+        "▍ clean up with aikill",
+        p.accent,
+        panel,
+        true,
+    );
+    c.fill(b.x + 5, b.y + 10, b.w - 8, 1, p.panel_alt);
+    c.text(b.x + 6, b.y + 10, "$", p.good, alt, false);
+    c.text(b.x + 8, b.y + 10, "npx aikill", p.fg, alt, true);
+    let scans = "scans every AI agent's leftovers; this project shows up among the orphans";
+    c.text(b.x + 5, b.y + 11, scans, p.dim, panel, false);
+    let home = app.resume_in_home();
+    if let Err(why) = &home {
+        c.text(
+            b.x + 3,
+            b.y + 13,
+            &clip(why, b.w - 6),
+            p.faint,
+            panel,
+            false,
+        );
+    }
+    keys_off(
+        c,
+        app,
+        b.x + 3,
+        b.y + 14,
+        &[
+            ("a", "copy aikill command", KeyCode::Char('a'), false),
+            ("r", "resume in ~", KeyCode::Char('r'), home.is_err()),
+            ("y", "copy path", KeyCode::Char('y'), false),
+            ("esc", "close", KeyCode::Esc, false),
+        ],
+    );
+}
+
 pub fn draw(c: &mut Canvas, app: &mut App, modal: Modal) {
     match modal {
         Modal::Help => help(c, app),
         Modal::Quit => quit(c, app),
         Modal::Hook => hook(c, app),
+        Modal::Resume => resume(c, app),
+        Modal::Orphan => orphan(c, app),
     }
 }
 
