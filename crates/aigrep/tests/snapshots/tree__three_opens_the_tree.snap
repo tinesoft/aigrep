@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/tree.rs
+assertion_line: 27
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                            3/4  Tree   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+                                                                                                                                    
+   ╭─┤ Tree · harness › project › session › hit ├─────────────────────────────╮  ╭─┤ Project ├──────────────────────────────────╮   
+   │                                                                          │  │                                              │   
+   │  ▾  cla  Claude Code ●                               5 hits · 3 sessions │  │  /tmp/demo                                   │   
+   │     ▾ /tmp/demo                                               2 sessions │  │                                              │   
+   │        ▾ 2026-11-02 14:03  11111111  ⎇ main                       3 hits │  │  status    ● exists                          │   
+   │▌         ├ ▸  …e API client keep failing with a Rate Limit error?  14:03 │  │  branch    ⎇ main                            │   
+   │          ├ ◇  … retries without backoff, so the rate limit trips.  14:05 │  │  last      2026-11-02 14:09 · 37d ago  cla   │   
+   │          ├ ▸  /compact keep rate limit notes                       14:09 │  │  sessions  2 across 1 harness                │   
+   │        ▸ 2026-11-02 14:05  agent-a1  ⎇ worktree-agent-a1b2…        1 hit │  │                                              │   
+   │     ▸ /tmp/gone ✗ orphaned                                     1 session │  │                                              │   
+   │                                                                          │  │  [enter] cd  [r] resume  [e] editor  [o] pane│   
+   │                                                                          │  │  $ claude --resume 11111111…                 │   
+   │                                                                          │  │  pane: needs tmux, zellij, Windows Termina…  │   
+   │                                                                          │  ╰──────────────────────────────────────────────╯   
+   │                                                                          │  ╭─┤ Saved & recent searches ├──────────────────╮   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │  ▍ saved                                     │   
+   │                                                                          │  │    none yet · ctrl-s saves a search          │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │  ▍ recent                                    │   
+   │                                                                          │  │  ◷ rate limit                   literal   0m │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │  click to load · ctrl-s save current         │   
+   ╰──────────────────────────────────────────────────────────────────────────╯  ╰──────────────────────────────────────────────╯   
+                                                                                                                                    
+   / search  ·  ↑↓ move  ·  h/l collapse/expand  ·  enter cd  ·  r resume  ·  e editor                                     ? help   
+                                                                                                                                    
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

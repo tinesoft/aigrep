@@ -1,0 +1,29 @@
+---
+source: crates/aigrep/tests/tree.rs
+assertion_line: 106
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harn…  3/4  Tree   ◖ dark  ◆ teal   
+                                                                                
+   ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
+   │                                                                        │   
+   │   ⌕  rate limit   literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                        │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────╯   
+                                                                                
+   ╭─┤ Tree · harness › project › session › hit ├───────────────────────────╮   
+   │                                                                        │   
+   │  ▾  cla  Claude Code ●                             5 hits · 3 sessions │   
+   │     ▾ /tmp/demo                                             2 sessions │   
+   │        ▾ 2026-11-02 14:03  11111111  ⎇ main                     3 hits │   
+   │▌         ├ ▸  …API client keep failing with a Rate Limit error?  14:03 │   
+   │          ├ ◇  …etries without backoff, so the rate limit trips.  14:05 │   
+   │          ├ ▸  /compact keep rate limit notes                     14:09 │   
+   │        ▸ 2026-11-02 14:05  agent-a1  ⎇ worktree-agent-a1b2…      1 hit │   
+   │     ▸ /tmp/gone ✗ orphaned                                   1 session │   
+   │                                                                        │   
+   ╰────────────────────────────────────────────────────────────────────────╯   
+                                                                                
+   / search  ·  ↑↓ move  ·  h/l collapse/expand  ·  enter cd           ? help   
+                                                                                
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects            read-only · redaction on

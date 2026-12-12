@@ -11,9 +11,11 @@ mod exit;
 mod live;
 mod reader;
 mod results;
+mod searches;
 mod sources;
 mod split;
 pub(crate) mod timeline;
+mod tree;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -37,6 +39,7 @@ pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
 pub use sources::Watch;
 pub use split::{FacetRow, Pick, PickLabel, Split, SplitFocus};
 pub use timeline::{Day, Timeline};
+pub use tree::{Tree, TreeRow};
 
 use crate::config::{Config, StoredSearch};
 use crate::theme::{Palette, ThemeMode};
@@ -79,6 +82,8 @@ pub enum Screen {
     Sources,
     /// The transcript reader (`v`/`space` on a hit).
     Reader,
+    /// Layout 3: harness › project › session › hit, the project panel, saved searches.
+    Tree,
     /// Layout 4.
     Timeline,
 }
@@ -137,6 +142,12 @@ pub enum Click {
     Facet(usize),
     /// A Split hit, by index into [`App::split_hits`].
     SplitHit(usize),
+    /// A Tree row, by index into [`App::tree_rows`].
+    TreeRow(usize),
+    /// A saved search (by index into the config's `saved`) to load.
+    LoadSaved(usize),
+    /// A recent search (by index into the config's `recent`) to load.
+    LoadRecent(usize),
     /// A Timeline block (day, session on that day); a day label is session 0.
     TimelineBlock(usize, usize),
     /// A shell tab of the hook modal, by index.
@@ -220,6 +231,7 @@ pub struct App {
     pub(crate) reader: Option<Reader>,
     pub(crate) split: Split,
     pub(crate) timeline: Timeline,
+    pub(crate) tree: Tree,
     context: Option<(SessionKey, Vec<Message>)>,
     pub(crate) live: Live,
     exit: exit::ExitState,
@@ -227,6 +239,10 @@ pub struct App {
     target: Option<actions::Target>,
     /// Whether each project folder exists: every indexed project is checked once at startup.
     exists: RefCell<HashMap<PathBuf, bool>>,
+    /// [`App::project_info`]'s cache, by path; cleared when the indexer commits.
+    project_cache: RefCell<Option<HashMap<PathBuf, aigrep_core::ProjectInfo>>>,
+    /// [`App::checked_out`]'s cache.
+    heads: RefCell<HashMap<PathBuf, Option<String>>>,
     pub(crate) src: sources::SourcesState,
 }
 
@@ -260,11 +276,14 @@ impl App {
             reader: None,
             split: Split::default(),
             timeline: Timeline::default(),
+            tree: Tree::default(),
             context: None,
             live: Live::default(),
             exit: Default::default(),
             target: None,
             exists: RefCell::default(),
+            project_cache: RefCell::default(),
+            heads: RefCell::default(),
             src: sources::SourcesState::default(),
         };
         app.check_projects();
@@ -431,6 +450,17 @@ impl App {
                 self.split.focus = SplitFocus::Hits;
                 self.split.sel = i;
             }
+            Click::TreeRow(i) => self.click_tree_row(i),
+            Click::LoadSaved(i) => {
+                if let Some(s) = self.config.saved.get(i).cloned() {
+                    self.load_query(&s);
+                }
+            }
+            Click::LoadRecent(i) => {
+                if let Some(s) = self.config.recent.get(i).cloned() {
+                    self.load_query(&s);
+                }
+            }
             Click::TimelineBlock(day, blk) => {
                 self.timeline.day = day;
                 self.timeline.blk = blk;
@@ -459,6 +489,10 @@ impl App {
         if let Some(modal) = self.modal() {
             return self.modal_key(modal, ev.code);
         }
+        if ctrl && ev.code == KeyCode::Char('s') {
+            self.save_search();
+            return Control::Continue;
+        }
         match self.screen {
             Screen::Start => self.start_key(ev.code, ctrl),
             Screen::Splash => {
@@ -470,6 +504,7 @@ impl App {
             _ if self.focus => self.query_key(ev.code, ctrl),
             Screen::Results => self.results_key(ev.code),
             Screen::Split => self.split_key(ev.code),
+            Screen::Tree => self.tree_key(ev.code),
             Screen::Timeline => self.timeline_key(ev.code),
             Screen::Sources => self.sources_key(ev.code),
         }
@@ -540,21 +575,28 @@ impl App {
     fn query_key(&mut self, code: KeyCode, ctrl: bool) {
         match code {
             KeyCode::Esc | KeyCode::Enter if self.query.trim().is_empty() => self.go_home(),
-            KeyCode::Esc | KeyCode::Enter | KeyCode::Down => self.focus = false,
+            KeyCode::Enter => {
+                self.focus = false;
+                self.remember_search();
+            }
+            KeyCode::Esc | KeyCode::Down => self.focus = false,
             KeyCode::Tab => self.cycle_mode(),
             KeyCode::Backspace => {
                 self.query.pop();
                 self.sel = None;
+                self.tree.sel = None;
                 self.run();
             }
             KeyCode::Char('u') if ctrl => {
                 self.query.clear();
                 self.sel = None;
+                self.tree.sel = None;
                 self.run();
             }
             KeyCode::Char(c) if !ctrl => {
                 self.query.push(c);
                 self.sel = None;
+                self.tree.sel = None;
                 self.run();
             }
             _ => {}
@@ -706,15 +748,21 @@ impl App {
         self.save_config();
     }
 
-    fn save_config(&mut self) {
-        if let Err(e) = self.config.save(&self.opts.config_path) {
-            self.show_toast(&format!("couldn't save config · {e}"), ToastKind::Warn);
+    /// Writes the config; a warn toast (and `false`) when it can't.
+    fn save_config(&mut self) -> bool {
+        match self.config.save(&self.opts.config_path) {
+            Ok(()) => true,
+            Err(e) => {
+                self.show_toast(&format!("couldn't save config · {e}"), ToastKind::Warn);
+                false
+            }
         }
     }
 
     fn set_mode(&mut self, mode: MatchMode) {
         self.mode = mode;
         self.sel = None;
+        self.tree.sel = None;
         self.run();
     }
 
@@ -748,7 +796,9 @@ impl App {
         self.sel = None;
         self.sug = None;
         self.split.sel = 0;
+        self.tree.sel = None;
         self.run();
+        self.remember_search();
     }
 
     /// `1`–`4`/`i` with an empty query: the default query in that layout.
@@ -757,16 +807,18 @@ impl App {
             self.query = self.default_query();
         }
         self.sel = None;
+        self.tree.sel = None;
         self.sug = None;
         self.run();
         self.open_layout(k);
     }
 
-    /// Opens a layout. Tree lands on Results until its ticket adds it.
+    /// Opens a layout (`1`–`4`) or Sources (`i`).
     fn open_layout(&mut self, k: char) {
         self.screen = match k {
             'i' => return self.open_sources(),
             '2' => Screen::Split,
+            '3' => Screen::Tree,
             '4' => {
                 self.select_top_session();
                 Screen::Timeline
@@ -844,6 +896,7 @@ impl App {
     fn toggle_facet(&mut self, key: &str, value: &str) {
         self.query = toggle_facet(&self.query, key, value);
         self.sel = None;
+        self.tree.sel = None;
         self.split.sel = 0;
         self.run();
     }
@@ -877,6 +930,10 @@ impl App {
         if self.screen == Screen::Timeline {
             let (g, s) = self.timeline.current(&self.timeline_days())?;
             return Some((g, s, 0));
+        }
+        if self.screen == Screen::Tree {
+            let rows = self.tree_rows();
+            return rows.get(self.tree.selected(&rows)?)?.session();
         }
         let rows = self.rows();
         let row = *rows.get(self.selected()?)?;
@@ -1078,7 +1135,7 @@ pub fn thousands(n: usize) -> String {
 }
 
 /// `2h`, `yday`, `3d` (recent searches).
-fn ago_short(now: DateTime<Utc>, t: DateTime<Utc>) -> String {
+pub(crate) fn ago_short(now: DateTime<Utc>, t: DateTime<Utc>) -> String {
     let mins = (now - t).num_minutes().max(0);
     match mins {
         0..=59 => format!("{mins}m"),

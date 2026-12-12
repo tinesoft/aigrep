@@ -6,8 +6,8 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** 10
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Tree and project panel as in `drawTree`, actions disabled when unavailable, with the resume command or reason or the aikill line
-- [ ] `ctrl-s` saves the current query to config; recent searches kept; both load on click and appear on the Start screen
-- [ ] Snapshot tests
+- [x] Tree and project panel as in `drawTree`, actions disabled when unavailable, with the resume command or reason or the aikill line
+- [x] `ctrl-s` saves the current query to config; recent searches kept; both load on click and appear on the Start screen
+- [x] Snapshot tests
