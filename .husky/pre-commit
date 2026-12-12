@@ -1,2 +1,7 @@
+# pre-merge-commit is skipped when a conflicted merge is concluded with `git commit`; refuse it here too.
+if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  echo "Merge commits are not allowed: history is linear. Rebase onto the target, then fast-forward (git merge --ff-only)." >&2
+  exit 1
+fi
 pnpm exec lint-staged
 pnpm exec nx affected -t test

@@ -1,5 +1,7 @@
 # aigrep
 
+History is linear: rebase onto the integration branch, then fast-forward it (`git merge --ff-only`). Never create a merge commit.
+
 ## Agent skills
 
 ### Issue tracker

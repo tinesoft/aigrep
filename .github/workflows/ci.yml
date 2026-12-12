@@ -15,6 +15,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check history is linear
+        env:
+          RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+        run: node tools/scripts/check-linear.mjs "$RANGE"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -57,7 +64,7 @@ jobs:
     env:
       # Shared runners are slower and noisier than a developer machine: every budget (50 ms
       # search, 150 ms warm startup, redaction floor) is multiplied by this.
-      AIGREP_PERF_TOLERANCE: "2"
+      AIGREP_PERF_TOLERANCE: '2'
     steps:
       - uses: actions/checkout@v4
 

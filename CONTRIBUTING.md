@@ -29,19 +29,19 @@ aigrep uses a **devcontainer** for a consistent, reproducible environment.
    or newer (`rust-version` in `Cargo.toml`).
 
 Without the devcontainer: install Rust (stable), Node 24 and pnpm 10, then run `pnpm install` once
-so the git hooks work.
+so the git hooks work. `pnpm install` also sets `merge.ff` and `pull.ff` to `only`.
 
 ### Layout
 
-| Path                      | What                                                                          |
-| ------------------------- | ----------------------------------------------------------------------------- |
-| `crates/aigrep-core`      | The library: adapters (one per harness), redaction, the SQLite index, queries |
-| `crates/aigrep`           | The `aigrep` and `aig` binaries: CLI, headless output, the ratatui TUI        |
-| `packages/aigrep`         | The npm shim behind `npx aigrep` (per-platform packages are built at release) |
-| `docs/design`             | The design: `Main.dc.html` (TUI prototype), `Logos.dc.html`, `plan.md`        |
-| `docs/adr`, `GLOSSARY.md` | Decisions and the domain vocabulary (harness, store, session, hit, …)         |
-| `assets`                  | Icons and README images (generated, see below)                                |
-| `tools/scripts`           | Release packaging, npm publishing, icon and README media export               |
+| Path                      | What                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| `crates/aigrep-core`      | The library: adapters (one per harness), redaction, the SQLite index, queries  |
+| `crates/aigrep`           | The `aigrep` and `aig` binaries: CLI, headless output, the ratatui TUI         |
+| `packages/aigrep`         | The npm shim behind `npx aigrep` (per-platform packages are built at release)  |
+| `docs/design`             | The design: `Main.dc.html` (TUI prototype), `Logos.dc.html`, `plan.md`         |
+| `docs/adr`, `GLOSSARY.md` | Decisions and the domain vocabulary (harness, store, session, hit, …)          |
+| `assets`                  | Icons and README images (generated, see below)                                 |
+| `tools/scripts`           | Release packaging, npm publishing, icon and README media export, history check |
 
 ---
 
@@ -49,12 +49,12 @@ so the git hooks work.
 
 This project follows a **develop-based git flow**:
 
-| Branch        | Purpose                                              |
-| ------------- | ---------------------------------------------------- |
-| `main`        | Release-ready code only. Never commit directly.      |
-| `develop`     | Integration branch. All feature branches merge here. |
-| `feat/<name>` | New features, branched from `develop`.               |
-| `fix/<name>`  | Bug fixes, branched from `develop`.                  |
+| Branch        | Purpose                                         |
+| ------------- | ----------------------------------------------- |
+| `main`        | Release-ready code only. Never commit directly. |
+| `develop`     | Integration branch. Feature branches land here. |
+| `feat/<name>` | New features, branched from `develop`.          |
+| `fix/<name>`  | Bug fixes, branched from `develop`.             |
 
 ```sh
 git checkout develop
@@ -67,13 +67,20 @@ git push -u origin feat/my-feature
 # Open a PR targeting develop
 ```
 
+History is linear: no merge commits, on any branch. Rebase your branch onto `develop`
+(`git rebase develop`), then fast-forward `develop` to it (`git merge --ff-only`), or rebase-merge
+the PR on GitHub. Fast-forward `main` to `develop` with `git push origin develop:main`, never a
+merge commit, so `main` keeps the same commits `nx release` reads. Merge commits are refused
+locally and checked in CI (`tools/scripts/check-linear.mjs`).
+
 ---
 
 ## Commit conventions
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/), enforced by
 [commitlint](https://commitlint.js.org/) in a husky `commit-msg` hook. The `pre-commit` hook
-formats staged files (rustfmt, prettier) and runs the tests of the affected projects.
+formats staged files (rustfmt, prettier), runs the tests of the affected projects and refuses to
+conclude a conflicted merge. The `pre-merge-commit` hook refuses merge commits.
 
 ```
 <type>(<scope>): <short description>
