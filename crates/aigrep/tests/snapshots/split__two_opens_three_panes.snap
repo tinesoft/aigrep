@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/split.rs
+assertion_line: 26
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                           2/4  Split   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+                                                                                                                                    
+   ╭─┤ Facets ├─────────────────╮  ╭─┤ Hits · 5 ├───────────────────────────────────╮  ╭─┤ Transcript · live ├──────────────────╮   
+   │                            │  │                                                │  │  cla  /tmp/demo  ⎇ main                │   
+   │ ▍ harness                  │  │▌  cla  ▸  …p failing with a Rate Limit error?  │  │ 11111111 · 2026-11-02 14:03 · 6m       │   
+   │  [ ]  cla  Claude C…     5 │  │   cla  ◇  … backoff, so the rate limit trips.  │  │────────────────────────────────────────│   
+   │                            │  │   cla  ▸  /compact keep rate limit notes       │  │▌▸  you  14:03 ◆ hit                    │   
+   │ ▍ role                     │  │   cla  ▸  …that handles the rate limit header  │  │▏   Why does the API client keep        │   
+   │  [ ] ▸  user             3 │  │   cla  ◇  …e is no limit on the rate of atte…  │  │▏   failing with a Rate Limit error?    │   
+   │  [ ] ◇  agent            2 │  │                                                │  │                                        │   
+   │  [ ] ⚙  tool             0 │  │                                                │  │ ◇  claude  14:04                       │   
+   │  [ ] $  shell            0 │  │                                                │  │    Let me look at the client.          │   
+   │  [ ] ±  diff             0 │  │                                                │  │                                        │   
+   │  [ ] ‹› code             0 │  │                                                │  │ ⚙  Grep /tmp/demo/src retry  …  14:04  │   
+   │                            │  │                                                │  │                                        │   
+   │ ▍ date                     │  │                                                │  │ ◇  claude  14:05 ◆ hit                 │   
+   │  ( ) last 7 days         0 │  │                                                │  │    The client retries without          │   
+   │  ( ) last 30 days        0 │  │                                                │  │    backoff, so the rate limit trips.   │   
+   │  ( ) last 90 days        5 │  │                                                │  │                                        │   
+   │                            │  │                                                │  │ ‹› code · rust  14:05                  │   
+   │ ▍ project                  │  │                                                │  │    let delay = backoff(attempt);       │   
+   │  [ ] demo                4 │  │                                                │  │                                        │   
+   │  [ ] gone                1 │  │                                                │  │ ◇  claude  14:05                       │   
+   │                            │  │                                                │  │    That spaces out the requests.       │   
+   │                            │  │                                                │  │                                        │   
+   │                            │  │                                                │  │ ±  /tmp/demo/src/clien…  14:06         │   
+   │                            │  │                                                │  │     fn send() {                        │   
+   │                            │  │                                                │  │    -    retry();                       │   
+   │                            │  │                                                │  │    +    sleep(backoff(attempt));       │   
+   ╰────────────────────────────╯  ╰────────────────────────────────────────────────╯  ╰────────────────────────────────────────╯   
+                                                                                                                                    
+   / search  ·  ↑↓ hit  ·  f facets  ·  enter cd  ·  r resume  ·  v read  ·  y copy path  ·  s sort                        ? help   
+                                                                                                                                    
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

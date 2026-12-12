@@ -6,9 +6,9 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Three panes as in `drawSplit`: facet sections with counts, hit list, live transcript with header
-- [ ] Toggling a checkbox or radio rewrites the query and re-runs it
-- [ ] `f` and `←`/`→` move focus; the focused pane gets the accent border
-- [ ] Snapshot tests
+- [x] Three panes as in `drawSplit`: facet sections with counts, hit list, live transcript with header
+- [x] Toggling a checkbox or radio rewrites the query and re-runs it
+- [x] `f` and `←`/`→` move focus; the focused pane gets the accent border
+- [x] Snapshot tests

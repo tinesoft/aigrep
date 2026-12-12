@@ -11,6 +11,7 @@ mod live;
 mod reader;
 mod results;
 mod sources;
+mod split;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -29,6 +30,7 @@ pub use live::Live;
 pub use reader::Reader;
 pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
 pub use sources::Watch;
+pub use split::{FacetRow, Pick, PickLabel, Split, SplitFocus};
 
 use crate::config::{Config, StoredSearch};
 use crate::theme::{Palette, ThemeMode};
@@ -65,6 +67,8 @@ pub enum Screen {
     Results,
     /// Indexing progress: first run, rebuild and `ctrl-r`.
     Splash,
+    /// Layout 2: facets, hits and a live transcript.
+    Split,
     /// The harness table (`i`).
     Sources,
     /// The transcript reader (`v`/`space` on a hit).
@@ -117,6 +121,10 @@ pub enum Click {
     SourceRow(usize),
     /// A hit in the reader's hit map, by index into [`Reader::hits`].
     ReaderHit(usize),
+    /// A Split facet, by index into [`App::facet_picks`].
+    Facet(usize),
+    /// A Split hit, by index into [`App::split_hits`].
+    SplitHit(usize),
     /// A shell tab of the hook modal, by index.
     HookShell(usize),
     CloseModal,
@@ -194,6 +202,7 @@ pub struct App {
     pub(crate) indexed_at: DateTime<Utc>,
     pub(crate) hits: HitRegistry,
     pub(crate) reader: Option<Reader>,
+    pub(crate) split: Split,
     context: Option<(SessionKey, Vec<Message>)>,
     pub(crate) live: Live,
     exit: exit::ExitState,
@@ -228,6 +237,7 @@ impl App {
             indexed_at,
             hits: HitRegistry::default(),
             reader: None,
+            split: Split::default(),
             context: None,
             live: Live::default(),
             exit: Default::default(),
@@ -376,6 +386,15 @@ impl App {
                     r.go_to_hit(i);
                 }
             }
+            Click::Facet(i) => {
+                self.split.focus = SplitFocus::Facets;
+                self.split.facet_sel = i;
+                self.apply_facet();
+            }
+            Click::SplitHit(i) => {
+                self.split.focus = SplitFocus::Hits;
+                self.split.sel = i;
+            }
             Click::HookShell(i) => self.select_hook_tab(i),
             Click::CloseModal => {
                 self.modals.pop();
@@ -410,6 +429,7 @@ impl App {
             Screen::Reader => self.reader_key(ev.code),
             _ if self.focus => self.query_key(ev.code, ctrl),
             Screen::Results => self.results_key(ev.code),
+            Screen::Split => self.split_key(ev.code),
             Screen::Sources => self.sources_key(ev.code),
         }
         Control::Continue
@@ -541,6 +561,10 @@ impl App {
             KeyCode::Left | KeyCode::Char('h') => self.fold_left(),
             KeyCode::Right | KeyCode::Char('l') => self.unfold_right(),
             KeyCode::Char('v' | ' ') => self.open_reader(),
+            KeyCode::Char('f') => {
+                self.screen = Screen::Split;
+                self.split.focus = SplitFocus::Facets;
+            }
             _ => {}
         }
     }
@@ -660,6 +684,7 @@ impl App {
         self.focus = false;
         self.sel = None;
         self.sug = None;
+        self.split.sel = 0;
         self.run();
     }
 
@@ -674,13 +699,15 @@ impl App {
         self.run();
     }
 
-    /// Opens a layout. Only Results exists so far; Split, Tree, Timeline and Sources land on it
-    /// until their tickets add them.
+    /// Opens a layout. Tree and Timeline land on Results until their tickets add them.
     fn open_layout(&mut self, k: char) {
         if k == 'i' {
             return self.open_sources();
         }
-        self.screen = Screen::Results;
+        self.screen = match k {
+            '2' => Screen::Split,
+            _ => Screen::Results,
+        };
     }
 
     fn go_home(&mut self) {
@@ -695,6 +722,7 @@ impl App {
     /// Re-runs the query after any change to its text, mode, sort or grouping.
     fn run(&mut self) {
         let started = Instant::now();
+        self.split.facets = None;
         let query = Query::new(self.query.clone(), self.mode)
             .with_sort(self.sort)
             .with_grouping(self.grouping);
@@ -718,6 +746,7 @@ impl App {
     fn toggle_facet(&mut self, key: &str, value: &str) {
         self.query = toggle_facet(&self.query, key, value);
         self.sel = None;
+        self.split.sel = 0;
         self.run();
     }
 
@@ -744,6 +773,9 @@ impl App {
 
     /// The hit the selection points at, as (group, session, hit) (the prototype's `cur`).
     pub fn current(&self) -> Option<(usize, usize, usize)> {
+        if self.screen == Screen::Split {
+            return self.split_current();
+        }
         let rows = self.rows();
         let row = *rows.get(self.selected()?)?;
         let groups = self.outcome.groups();
@@ -905,28 +937,7 @@ fn regex_error(e: &str) -> String {
 }
 
 fn toggle_facet(query: &str, key: &str, value: &str) -> String {
-    let prefix = format!("{key}:");
-    let mut parts = vec![];
-    let mut current: Vec<String> = vec![];
-    for part in query.split_whitespace() {
-        match part.to_lowercase().strip_prefix(&prefix) {
-            Some(vals) => current.extend(
-                vals.split(',')
-                    .filter(|v| !v.is_empty())
-                    .map(str::to_string),
-            ),
-            None => parts.push(part.to_string()),
-        }
-    }
-    if let Some(i) = current.iter().position(|v| v == value) {
-        current.remove(i);
-    } else {
-        current.push(value.to_string());
-    }
-    if !current.is_empty() {
-        parts.push(format!("{prefix}{}", current.join(",")));
-    }
-    parts.join(" ")
+    split::toggle_value(query, key, value)
 }
 
 pub(crate) fn sort_name(s: Sort) -> &'static str {
