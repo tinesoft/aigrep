@@ -9,6 +9,7 @@
 mod exit;
 mod reader;
 mod results;
+mod sources;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -25,6 +26,7 @@ use ratatui::Frame;
 pub use exit::{Effect, HookEnv};
 pub use reader::Reader;
 pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
+pub use sources::Watch;
 
 use crate::config::{Config, StoredSearch};
 use crate::theme::{Palette, ThemeMode};
@@ -59,6 +61,8 @@ pub enum Screen {
     Start,
     /// Layout 1.
     Results,
+    /// The harness table (`i`).
+    Sources,
     /// The transcript reader (`v`/`space` on a hit).
     Reader,
 }
@@ -105,6 +109,8 @@ pub enum Click {
     /// A status-bar stat: the layout (`1`–`4`) or `i` it opens.
     Stat(char),
     ToggleHarness(HarnessId),
+    /// A Sources row, by index into [`App::sources`].
+    SourceRow(usize),
     /// A hit in the reader's hit map, by index into [`Reader::hits`].
     ReaderHit(usize),
     /// A shell tab of the hook modal, by index.
@@ -186,6 +192,7 @@ pub struct App {
     pub(crate) reader: Option<Reader>,
     context: Option<(SessionKey, Vec<Message>)>,
     exit: exit::ExitState,
+    pub(crate) src: sources::SourcesState,
 }
 
 impl App {
@@ -218,6 +225,7 @@ impl App {
             reader: None,
             context: None,
             exit: Default::default(),
+            src: sources::SourcesState::default(),
         }
     }
 
@@ -296,6 +304,7 @@ impl App {
 
     pub fn tick(&mut self) {
         self.tick += 1;
+        self.sources_tick();
         if self.toast.as_ref().is_some_and(|t| self.tick >= t.until) {
             self.toast = None;
         }
@@ -354,6 +363,7 @@ impl App {
             Click::Browse(k) => self.browse(k),
             Click::Stat(k) => self.open_layout(k),
             Click::ToggleHarness(h) => self.toggle_facet("harness", h.code()),
+            Click::SourceRow(i) => self.src.sel = i,
             Click::ReaderHit(i) => {
                 if let Some(r) = &mut self.reader {
                     r.go_to_hit(i);
@@ -384,6 +394,7 @@ impl App {
             Screen::Reader => self.reader_key(ev.code),
             _ if self.focus => self.query_key(ev.code, ctrl),
             Screen::Results => self.results_key(ev.code),
+            Screen::Sources => self.sources_key(ev.code),
         }
         Control::Continue
     }
@@ -649,7 +660,10 @@ impl App {
 
     /// Opens a layout. Only Results exists so far; Split, Tree, Timeline and Sources land on it
     /// until their tickets add them.
-    fn open_layout(&mut self, _k: char) {
+    fn open_layout(&mut self, k: char) {
+        if k == 'i' {
+            return self.open_sources();
+        }
         self.screen = Screen::Results;
     }
 

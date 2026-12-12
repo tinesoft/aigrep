@@ -1,0 +1,29 @@
+---
+source: crates/aigrep/tests/sources.rs
+assertion_line: 167
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harn…  ◫ Sources   ◖ dark  ◆ teal   
+                                                                                
+   ╭─┤ Sources · 19 harness adapters · 4 found ├────────────────────────────╮   
+   │  harness                    support      sessions     size  status     │   
+   │▌  cla  Claude Code          ● full              3    10 KB  ⚠ adapter  │   
+   │   cdx  Codex CLI            ● full              4     9 KB  ⚠ adapter  │   
+   │   agy  Antigravity          ◐ partial           —        —  not found  │   
+   │   cpc  Copilot CLI          ● full              —        —  not found  │   
+   │   cpv  Copilot VS Code      ◐ partial           —        —  not found  │   
+   │   grk  Grok Build           ● full              —        —  not found  │   
+   │   vib  Vibe                 ◐ partial           —        —  not found  │   
+   │────────────────────────────────────────────────────────────────────────│   
+   │  ▍  cla  Claude Code  Anthropic · ● full support                       │   
+   │                                                                        │   
+   │    store     ~/.claude/projects                                        │   
+   │    reads     messages, tool calls, diffs, shell commands, model, cwd…  │   
+   │    resume    $ claude --resume <session-id> · from the project folde…  │   
+   │    warning   1 unreadable record · first: line 21: key must be a str…  │   
+   │    status    up to date · rescanned when aig starts                    │   
+   ╰─┤ 1–7 of 19 ├──────────────────────────────────────────────────────────╯   
+                                                                                
+   ↑↓ move  ·  enter reindex  ·  esc back                              ? help   
+                                                                                
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects            read-only · redaction on

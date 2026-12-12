@@ -396,3 +396,77 @@ fn the_wrapper_cds_into_the_path_aig_wrote_and_removes_the_file() {
         );
     }
 }
+
+#[test]
+fn sources_lists_every_harness_with_its_status() {
+    let (out, _home) = aig_on_fixture(&["sources"]);
+    assert!(out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    let cla = lines
+        .iter()
+        .position(|l| l.starts_with("cla  Claude Code"))
+        .unwrap();
+    assert!(lines[cla].contains("full"), "{stdout}");
+    assert!(lines[cla].contains("3 sessions"), "{stdout}");
+    assert!(lines[cla].contains("indexed just now"), "{stdout}");
+    assert!(lines[cla].ends_with("⚠ adapter"), "{stdout}");
+    assert_eq!(lines[cla + 1].trim(), "store   ~/.claude/projects");
+    assert!(
+        lines[cla + 2].contains("resume  claude --resume <session-id>"),
+        "{stdout}"
+    );
+    assert!(
+        lines[cla + 3]
+            .trim()
+            .starts_with("⚠ 1 unreadable record · first: line 21:"),
+        "{stdout}"
+    );
+    let cdx = lines
+        .iter()
+        .find(|l| l.starts_with("cdx  Codex CLI"))
+        .unwrap();
+    assert!(cdx.ends_with("not found"), "{stdout}");
+    let harnesses = aigrep_core::adapters::registry().len();
+    assert!(
+        stdout.ends_with(&format!("\n{harnesses} harnesses · 1 found · 3 sessions\n")),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn sources_json_prints_one_line_per_harness() {
+    let (out, _home) = aig_on_fixture(&["sources", "--json"]);
+    assert!(out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), aigrep_core::adapters::registry().len());
+    let cla = &lines[0];
+    assert_eq!(cla["harness"], "cla");
+    assert_eq!(cla["name"], "Claude Code");
+    assert_eq!(cla["support"], "full");
+    assert_eq!(cla["family"], "anthropic");
+    assert_eq!(cla["found"], true);
+    assert_eq!(cla["sessions"], 3);
+    assert!(cla["bytes"].as_u64().unwrap() > 0);
+    assert!(cla["indexed"].is_string());
+    assert_eq!(cla["status"], "warning");
+    assert_eq!(cla["stores"][0]["label"], "~/.claude/projects");
+    assert_eq!(
+        cla["resume"],
+        "claude --resume <session-id> · from the project folder only"
+    );
+    assert_eq!(cla["warnings"][0]["kind"], "parse_errors");
+    assert_eq!(cla["warnings"][0]["count"], 1);
+    assert!(cla["warnings"][0]["text"]
+        .as_str()
+        .unwrap()
+        .starts_with("1 unreadable record"));
+    let cdx = lines.iter().find(|l| l["harness"] == "cdx").unwrap();
+    assert_eq!(cdx["status"], "not found");
+    assert_eq!(cdx["found"], false);
+    assert!(cdx["indexed"].is_null());
+}

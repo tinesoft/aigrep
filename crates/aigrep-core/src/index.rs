@@ -23,7 +23,7 @@ use crate::{Env, Result};
 
 /// Bump on any change to the schema or to what gets indexed (including the redaction ruleset):
 /// a mismatch deletes the index and rebuilds it. The index is never migrated.
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 
 /// What `PRAGMA user_version` holds: the schema version and the redaction ruleset, so that a
 /// change to either rebuilds the index.
@@ -46,7 +46,14 @@ CREATE TABLE store_files (
     store TEXT NOT NULL,
     mtime INTEGER NOT NULL,
     size INTEGER NOT NULL,
+    -- the adapter warnings of the last read, as JSON (shown in Sources)
+    warnings TEXT NOT NULL DEFAULT '[]',
     UNIQUE (harness, path)
+);
+-- when each harness's stores were last checked (Sources' `indexed`), ms since the epoch
+CREATE TABLE harness_scans (
+    harness TEXT PRIMARY KEY,
+    scanned INTEGER NOT NULL
 );
 CREATE TABLE sessions (
     id INTEGER PRIMARY KEY,
@@ -130,7 +137,6 @@ struct FileRead {
     file: StoreFile,
     key: Option<Key>,
     sessions: Vec<Session>,
-    #[allow(dead_code)] // reported in Sources later
     warnings: Vec<AdapterWarning>,
 }
 
@@ -294,6 +300,14 @@ impl Index {
             return Err(e);
         }
         commit(conn, &mut touched)?;
+        let scanned = Utc::now().timestamp_millis();
+        for adapter in adapters {
+            conn.prepare_cached(
+                "INSERT INTO harness_scans (harness, scanned) VALUES (?1, ?2)
+                 ON CONFLICT (harness) DO UPDATE SET scanned = excluded.scanned",
+            )?
+            .execute(params![adapter.info().id.code(), scanned])?;
+        }
         if let Some(harness) = last_harness {
             on_progress(IndexProgress {
                 done,
@@ -430,6 +444,7 @@ fn write_file(
     let path = path_text(&read.file.path);
     // A file that can't be stat'ed is always re-read.
     let (mtime, size) = read.key.unwrap_or((-1, -1));
+    let warnings = serde_json::to_string(&read.warnings).expect("warnings serialise");
     let existing: Option<i64> = conn
         .prepare_cached("SELECT id FROM store_files WHERE harness = ?1 AND path = ?2")?
         .query_row(params![harness.code(), path], |r| r.get(0))
@@ -437,16 +452,17 @@ fn write_file(
     let file = match existing {
         Some(id) => {
             conn.execute(
-                "UPDATE store_files SET store = ?2, mtime = ?3, size = ?4 WHERE id = ?1",
-                params![id, read.file.store, mtime, size],
+                "UPDATE store_files SET store = ?2, mtime = ?3, size = ?4, warnings = ?5
+                 WHERE id = ?1",
+                params![id, read.file.store, mtime, size, warnings],
             )?;
             id
         }
         None => {
             conn.execute(
-                "INSERT INTO store_files (harness, path, store, mtime, size)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![harness.code(), path, read.file.store, mtime, size],
+                "INSERT INTO store_files (harness, path, store, mtime, size, warnings)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![harness.code(), path, read.file.store, mtime, size, warnings],
             )?;
             conn.last_insert_rowid()
         }

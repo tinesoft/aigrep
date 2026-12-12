@@ -34,6 +34,7 @@ pub fn header(c: &mut Canvas, app: &mut App) {
     let pos = match app.screen() {
         Screen::Start => "⌕ Search".to_string(),
         Screen::Results => "1/4  Results".to_string(),
+        Screen::Sources => "◫ Sources".to_string(),
         Screen::Reader => "≣ Transcript".to_string(),
     };
     let theme = match app.theme_mode() {
@@ -263,6 +264,13 @@ fn hints_for(app: &App) -> Vec<Hint> {
             hint("1–4", "browse without a query"),
         ];
     }
+    if app.screen() == Screen::Sources {
+        return vec![
+            hint("↑↓", "move"),
+            hint("enter", "reindex"),
+            hint("esc", "back"),
+        ];
+    }
     if app.focus {
         return vec![
             hint("type", "query"),
@@ -373,7 +381,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
     c.fill(0, y, cols, 1, p.panel);
     let total = HarnessId::ALL.len();
     let stats: Vec<(&str, String, &str, char)> = match (app.screen(), app.outcome().results()) {
-        (Screen::Results | Screen::Reader, Some(r)) => {
+        (Screen::Results | Screen::Sources | Screen::Reader, Some(r)) => {
             let sessions = r.groups.iter().flat_map(|g| &g.sessions);
             let projects: HashSet<_> = sessions
                 .clone()
@@ -392,7 +400,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
                 ),
             ]
         }
-        (Screen::Results | Screen::Reader, None) => vec![
+        (Screen::Results | Screen::Sources | Screen::Reader, None) => vec![
             ("⌕", "0".into(), "hits", '1'),
             ("≣", "0".into(), "sessions", '4'),
             ("◫", "0".into(), "projects", '3'),

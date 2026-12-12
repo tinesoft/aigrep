@@ -80,6 +80,12 @@ enum Command {
         /// zsh, bash, fish or pwsh.
         shell: String,
     },
+    /// List every harness: support, store, sessions, size, last indexed time and status.
+    Sources {
+        /// Print one JSON line per harness.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -117,6 +123,7 @@ pub fn run() -> ExitCode {
             }
             Command::Index { rebuild, .. } => index(*rebuild),
             Command::Init { shell } => init(shell),
+            Command::Sources { json } => sources(*json),
         }
     } else if let Some(path) = &cli.file {
         files(path, cli.json)
@@ -220,6 +227,18 @@ fn files(path: &std::path::Path, json: bool) -> Result<(), Failure> {
 fn init(shell: &str) -> Result<(), Failure> {
     let shell = Shell::from_name(shell).ok_or(hook::UNSUPPORTED)?;
     print!("{}", shell.wrapper());
+    Ok(())
+}
+
+fn sources(json: bool) -> Result<(), Failure> {
+    let sources = open()?.sources()?;
+    let mut out = io::stdout().lock();
+    if json {
+        headless::print_sources_json(&sources, &mut out)?;
+    } else {
+        headless::print_sources(&sources, chrono::Utc::now(), &mut out)?;
+    }
+    out.flush()?;
     Ok(())
 }
 

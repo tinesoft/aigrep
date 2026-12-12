@@ -13,6 +13,7 @@ pub mod model;
 mod parse;
 mod query;
 mod redact;
+mod sources;
 
 use std::path::Path;
 
@@ -28,6 +29,7 @@ pub use query::{
     Grouping, HitResult, Query, ResultGroup, SearchResults, SessionResult, SessionSummary, Sort,
 };
 pub use redact::{redact, MARK as REDACTION_MARK};
+pub use sources::{note, reads, Source};
 
 /// The core facade: an index opened on an `Env`.
 pub struct Aigrep {
@@ -60,6 +62,26 @@ impl Aigrep {
     /// removes what the stores no longer hold. Reports progress after each commit.
     pub fn rescan(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
         self.index.rescan(self.adapters, &self.env, on_progress)
+    }
+
+    /// Rescans only `harness`'s stores (Sources' `enter`).
+    pub fn rescan_harness(
+        &mut self,
+        harness: HarnessId,
+        on_progress: &mut dyn FnMut(IndexProgress),
+    ) -> Result<RescanSummary> {
+        let adapters: Vec<&dyn adapters::Adapter> = self
+            .adapters
+            .iter()
+            .copied()
+            .filter(|a| a.info().id == harness)
+            .collect();
+        self.index.rescan(&adapters, &self.env, on_progress)
+    }
+
+    /// Every registered harness in table order, with what the index holds for it.
+    pub fn sources(&self) -> Result<Vec<Source>> {
+        sources::sources(&self.index.conn, self.adapters)
     }
 
     /// Deletes the index and rebuilds it from every store.

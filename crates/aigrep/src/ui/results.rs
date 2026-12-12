@@ -22,7 +22,7 @@ fn hhmm(t: Option<DateTime<Utc>>) -> String {
 }
 
 /// `1.9 GB`, `84 MB`, `12 KB`.
-fn bytes(n: u64) -> String {
+pub(crate) fn bytes(n: u64) -> String {
     const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
     let mut v = n as f64;
     let mut u = 0;
