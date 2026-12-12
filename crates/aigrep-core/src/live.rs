@@ -25,15 +25,21 @@ pub struct LiveOptions {
     pub debounce: Duration,
     /// Rescan on this interval when a root can't be watched (or `watch` is off).
     pub poll: Option<Duration>,
+    /// While watching, look this often for the first store files of harnesses that have none
+    /// yet (nothing to watch): a harness installed while aig runs is followed from its first
+    /// session on.
+    pub discover: Option<Duration>,
 }
 
 impl Default for LiveOptions {
-    /// Watching, debounced ~500 ms, polling every 30 s where watching fails.
+    /// Watching, debounced ~500 ms, polling every 30 s where watching fails, looking for new
+    /// stores every 5 s.
     fn default() -> Self {
         LiveOptions {
             watch: true,
             debounce: Duration::from_millis(500),
             poll: Some(Duration::from_secs(30)),
+            discover: Some(Duration::from_secs(5)),
         }
     }
 }
@@ -201,9 +207,11 @@ impl Worker {
         let mut due: Option<Instant> = None;
         let poll = self.poll_every();
         let mut next_poll = poll.map(|p| Instant::now() + p);
+        let discover = self.options.discover.filter(|_| self.watcher.is_some());
+        let mut next_discover = discover.map(|d| Instant::now() + d);
         let index_dir = self.core.env.index_dir();
         loop {
-            let wake = [due, next_poll].into_iter().flatten().min();
+            let wake = [due, next_poll, next_discover].into_iter().flatten().min();
             let wait = wake.map_or(Duration::from_secs(3600), |w| {
                 w.saturating_duration_since(Instant::now())
             });
@@ -226,6 +234,16 @@ impl Worker {
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
+            }
+            if let (Some(d), Some(at)) = (discover, next_discover) {
+                if at <= Instant::now() {
+                    let found = self.new_stores();
+                    if !found.is_empty() {
+                        pending.extend(found);
+                        due = Some(Instant::now());
+                    }
+                    next_discover = Some(Instant::now() + d);
+                }
             }
             let now = Instant::now();
             if due.is_some_and(|d| d <= now) {
@@ -292,6 +310,17 @@ impl Worker {
                 }
             }
         }
+    }
+
+    /// Harnesses with no watched folder whose stores now hold files.
+    fn new_stores(&self) -> Vec<HarnessId> {
+        self.core
+            .adapters
+            .iter()
+            .filter(|a| !self.roots.iter().any(|r| r.harness == a.info().id))
+            .filter(|a| !a.discover(&self.core.env).is_empty())
+            .map(|a| a.info().id)
+            .collect()
     }
 
     fn rescan(&mut self, why: Trigger, harnesses: Option<&[HarnessId]>) {

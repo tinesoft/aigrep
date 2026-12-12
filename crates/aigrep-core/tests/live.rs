@@ -151,6 +151,50 @@ fn a_session_written_while_the_watcher_runs_is_indexed() {
 }
 
 #[test]
+fn a_harness_whose_store_appears_while_aig_runs_is_followed() {
+    // No Claude Code store at all when the indexer starts.
+    let fx = Fixture::new("cdx");
+    let core = Aigrep::open(fx.env()).unwrap();
+    let reader = core.reader().unwrap();
+    let ix = Indexer::spawn(
+        core,
+        LiveOptions {
+            discover: Some(Duration::from_millis(200)),
+            ..LiveOptions::default()
+        },
+    );
+    let mut events = vec![];
+    assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
+
+    add_session(fx.home.path(), "wombatcake");
+    assert!(
+        wait_for(&ix, 10, &mut events, |_| hits(&reader, "wombatcake") == 1),
+        "the first session never showed up: {events:?}"
+    );
+    // Its folder is watched from then on.
+    let more = fx
+        .home
+        .path()
+        .join(".claude/projects/-tmp-live/88888888-8888-4888-8888-888888888888.jsonl");
+    fs::write(
+        &more,
+        concat!(
+            r#"{"type":"user","cwd":"/tmp/live","sessionId":"88888888-8888-4888-8888-888888888888","#,
+            r#""timestamp":"2026-12-01T11:00:00.000Z","uuid":"u-more","#,
+            r#""message":{"role":"user","content":"platypie too"}}"#,
+            "\n"
+        ),
+    )
+    .unwrap();
+    assert!(wait_for(&ix, 10, &mut events, |_| hits(
+        &reader, "platypie"
+    ) == 1));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, IndexEvent::Watching(Watching::Live { roots }) if *roots > 1)));
+}
+
+#[test]
 fn polling_picks_up_new_sessions_when_watching_is_unavailable() {
     let fx = Fixture::new("cla");
     let core = Aigrep::open(fx.env()).unwrap();
