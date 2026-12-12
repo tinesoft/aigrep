@@ -31,7 +31,7 @@ pub use model::*;
 pub use parse::{tokenize, MatchMode, Token, TokenKind};
 pub use query::{
     Grouping, HitResult, ProjectInfo, Query, ResultGroup, SearchResults, SessionResult,
-    SessionSummary, Sort,
+    SessionSummary, Sort, HITS_PER_SESSION,
 };
 pub use redact::{redact, MARK as REDACTION_MARK};
 pub use sources::{note, reads, Source};
