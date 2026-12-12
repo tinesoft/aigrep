@@ -8,6 +8,7 @@
 
 mod actions;
 mod exit;
+mod launch;
 mod live;
 mod reader;
 mod results;
@@ -31,8 +32,9 @@ use ratatui::crossterm::event::{
 };
 use ratatui::Frame;
 
-pub use actions::{harness_name, ActionEnv, PendingResume};
+pub use actions::{Clipboard, ExportState, RevealPreview, EXPORT_ROWS};
 pub use exit::{Effect, HookEnv};
+pub use launch::{harness_name, ActionEnv, PendingResume};
 pub use live::Live;
 pub use reader::Reader;
 pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
@@ -98,6 +100,10 @@ pub enum Modal {
     Resume,
     /// A hit whose project folder is gone: `npx aikill`, copy path, resume in `~`.
     Orphan,
+    /// `x`: export the session to Markdown.
+    Export,
+    /// `R`: the warning before showing a redacted secret.
+    Reveal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +158,8 @@ pub enum Click {
     TimelineBlock(usize, usize),
     /// A shell tab of the hook modal, by index.
     HookShell(usize),
+    /// An export modal option, by row: selects and toggles it.
+    ExportOption(usize),
     CloseModal,
     /// Swallows the click (a modal's body).
     Nothing,
@@ -186,6 +194,8 @@ pub struct AppOptions {
     pub project_exists: Box<dyn Fn(&Path) -> bool>,
     pub hook: HookEnv,
     pub actions: ActionEnv,
+    /// How copies reach the clipboard.
+    pub clipboard: Clipboard,
 }
 
 impl AppOptions {
@@ -199,6 +209,7 @@ impl AppOptions {
             project_exists: Box::new(|p: &Path| p.is_dir()),
             hook: HookEnv::detect(env, aigrep_core::hook::Platform::current()),
             actions: ActionEnv::detect(env, aigrep_core::hook::Platform::current()),
+            clipboard: Clipboard::detect(env, aigrep_core::hook::Platform::current()),
         }
     }
 }
@@ -236,13 +247,14 @@ pub struct App {
     pub(crate) live: Live,
     exit: exit::ExitState,
     /// The session the resume or orphan modal is about.
-    target: Option<actions::Target>,
+    target: Option<launch::Target>,
     /// Whether each project folder exists: every indexed project is checked once at startup.
     exists: RefCell<HashMap<PathBuf, bool>>,
     /// [`App::project_info`]'s cache, by path; cleared when the indexer commits.
     project_cache: RefCell<Option<HashMap<PathBuf, aigrep_core::ProjectInfo>>>,
     /// [`App::checked_out`]'s cache.
     heads: RefCell<HashMap<PathBuf, Option<String>>>,
+    acts: actions::ActionState,
     pub(crate) src: sources::SourcesState,
 }
 
@@ -284,6 +296,7 @@ impl App {
             exists: RefCell::default(),
             project_cache: RefCell::default(),
             heads: RefCell::default(),
+            acts: Default::default(),
             src: sources::SourcesState::default(),
         };
         app.check_projects();
@@ -383,6 +396,12 @@ impl App {
     }
 
     pub fn mouse(&mut self, ev: MouseEvent) -> Control {
+        let control = self.mouse_event(ev);
+        self.sync_reveal();
+        control
+    }
+
+    fn mouse_event(&mut self, ev: MouseEvent) -> Control {
         match ev.kind {
             MouseEventKind::Down(MouseButton::Left) => {
                 match self.hits.hit(ev.column as i32, ev.row as i32) {
@@ -466,6 +485,7 @@ impl App {
                 self.timeline.blk = blk;
             }
             Click::HookShell(i) => self.select_hook_tab(i),
+            Click::ExportOption(i) => self.select_export_row(i),
             Click::CloseModal => {
                 self.modals.pop();
             }
@@ -475,6 +495,12 @@ impl App {
     }
 
     pub fn key(&mut self, ev: KeyEvent) -> Control {
+        let control = self.key_event(ev);
+        self.sync_reveal();
+        control
+    }
+
+    fn key_event(&mut self, ev: KeyEvent) -> Control {
         if ev.kind == KeyEventKind::Release {
             return Control::Continue;
         }
@@ -524,6 +550,8 @@ impl App {
             (Modal::Hook, code) => self.hook_key(code),
             (Modal::Resume, code) => return self.resume_key(code),
             (Modal::Orphan, code) => return self.orphan_key(code),
+            (Modal::Export, code) => self.export_key(code),
+            (Modal::Reveal, KeyCode::Enter) => self.reveal_confirm(),
             _ => {}
         }
         Control::Continue
@@ -649,6 +677,11 @@ impl App {
             KeyCode::Left | KeyCode::Char('h') => self.fold_left(),
             KeyCode::Right | KeyCode::Char('l') => self.unfold_right(),
             KeyCode::Char('v' | ' ') => self.open_reader(),
+            KeyCode::Char('y') => self.copy_path(),
+            KeyCode::Char('c') => self.copy_code(),
+            KeyCode::Char('p') => self.copy_prompt(),
+            KeyCode::Char('x') => self.open_export(),
+            KeyCode::Char('R') => self.toggle_reveal(),
             KeyCode::Char('f') => {
                 self.screen = Screen::Split;
                 self.split.focus = SplitFocus::Facets;
@@ -694,6 +727,11 @@ impl App {
             KeyCode::Char('T') => self.cycle_accent(),
             KeyCode::Char('?') => self.modals.push(Modal::Help),
             KeyCode::Char('q') => self.modals.push(Modal::Quit),
+            KeyCode::Char('y') => self.copy_path(),
+            KeyCode::Char('c') => self.copy_code(),
+            KeyCode::Char('p') => self.copy_prompt(),
+            KeyCode::Char('x') => self.open_export(),
+            KeyCode::Char('R') => self.toggle_reveal(),
             _ => {}
         }
     }

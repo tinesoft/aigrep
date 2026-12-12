@@ -1,0 +1,44 @@
+---
+source: crates/aigrep/tests/actions.rs
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 14 sessions · 0.00s                         ≣ Transcript   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ Transcript ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │   cla  Claude Code  /tmp/vault  ⎇ main  claude-sonnet-5  2026-11-05 10:00  · 1 min                                 hit 1/2 │   
+   │  55555555…  ·  2 messages  ·  resume: claude --resume 55555555…                                            n next   N prev │   
+   │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
+   │ ▌▸    you  10:00 ◆ hit                                                                                          hits       │   
+   │ ▏     The planted token ghp_…████████ stopped working, and DB_PASSWORD=xxx…████████ is in .env                  ◆ 10:00    │   
+   │                                                                                                                 ◇ 10:01    │   
+   │  ◇    claude  10:01 ◆ hit                                                                                                  │   
+   │       Revoke the planted token ghp_…████████ first, then rotate DB_PASSWORD.                                               │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                    ╭─┤ Reveal redacted secret? ├──────────────────────────────────────────────────────╮                    │   
+   │                    │                                                                                  │                    │   
+   │                    │  ⚠ this session holds 3 redacted values                                          │                    │   
+   │                    │                                                                                  │                    │   
+   │                    │   cla  /tmp/vault · msg 1 · 10:00                                                │                    │   
+   │                    │   ghp_…████████                                                                  │                    │   
+   │                    │                                                                                  │                    │   
+   │                    │  Revealing shows it on screen and in your terminal scrollback.                   │                    │   
+   │                    │  aig never writes it anywhere; redaction returns when you leave the session.     │                    │   
+   │                    │                                                                                  │                    │   
+   │                    │                                                                                  │                    │   
+   │                    │  [enter] reveal   [esc] keep hidden                                              │                    │   
+   │                    │                                                                                  │                    │   
+   │                    ╰──────────────────────────────────────────────────────────────────────────────────╯                    │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   enter reveal  ·  esc keep hidden                                                                                                 
+                                                                                                                                    
+   ⌕ 2 hits   ≣ 1 sessions   ◫ 1 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

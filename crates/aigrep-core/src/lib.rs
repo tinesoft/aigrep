@@ -8,6 +8,7 @@ mod browse;
 pub mod config;
 mod env;
 mod error;
+pub mod export;
 pub mod hook;
 mod index;
 mod live;
@@ -166,6 +167,36 @@ impl Aigrep {
     /// A session's messages for the reader, with the truncated ones marked.
     pub fn transcript(&self, key: &SessionKey) -> Result<Transcript> {
         browse::transcript(&self.index.conn, key)
+    }
+
+    /// Re-reads `session` from its store file, unredacted and uncapped (SQLite stores from a
+    /// fresh snapshot copy). `None` when the store file, or the session in it, is gone. Nothing
+    /// read here is written anywhere.
+    pub fn reveal(&self, session: &SessionSummary) -> Result<Option<Transcript>> {
+        let key = &session.key;
+        let Some(adapter) = self.adapters.iter().find(|a| a.info().id == key.harness) else {
+            return Ok(None);
+        };
+        if !session.source_path.exists() {
+            return Ok(None);
+        }
+        let Some(file) = adapter
+            .discover(&self.env)
+            .into_iter()
+            .find(|f| f.path == session.source_path)
+        else {
+            return Ok(None);
+        };
+        let mut sink = adapters::Collect::default();
+        adapters::read_store(*adapter, &file, &self.env, &mut sink);
+        Ok(sink
+            .sessions
+            .into_iter()
+            .find(|s| s.key == *key)
+            .map(|s| Transcript {
+                messages: s.messages,
+                truncated: Default::default(),
+            }))
     }
 
     /// The index database file.

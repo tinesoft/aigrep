@@ -25,6 +25,8 @@ pub enum Effect {
     OpenPane(Vec<String>),
     /// Open a folder in an editor: a GUI one detached, a terminal one with the TUI suspended.
     OpenEditor { argv: Vec<String>, gui: bool },
+    /// Write an exported session to `path`, creating its folder.
+    Export { path: PathBuf, text: String },
 }
 
 /// What the App knows about the shell hook, detected once at startup.
@@ -78,7 +80,7 @@ pub(crate) struct ExitState {
     /// The folder `enter` picked before the hook modal opened.
     pub picked: Option<PathBuf>,
     /// The resume to run once the TUI has closed (it replaces the pending cd).
-    pub resume: Option<super::actions::PendingResume>,
+    pub resume: Option<super::launch::PendingResume>,
 }
 
 impl App {
@@ -115,6 +117,9 @@ impl App {
             Effect::Resume { argv, .. } => format!("couldn't resume {} · {error}", argv[0]),
             Effect::OpenPane(argv) => format!("couldn't open a pane · {} · {error}", argv[0]),
             Effect::OpenEditor { argv, .. } => format!("couldn't run {} · {error}", argv[0]),
+            Effect::Export { path, .. } => {
+                format!("couldn't write {} · {error}", self.display_path(path))
+            }
         };
         self.show_toast(&text, ToastKind::Warn);
     }

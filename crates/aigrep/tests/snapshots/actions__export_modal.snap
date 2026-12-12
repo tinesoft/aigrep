@@ -1,0 +1,44 @@
+---
+source: crates/aigrep/tests/actions.rs
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         1/4  Results   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+                                                                                                                                    
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · s sort ├─╮   
+   │  harness  ›  session  ›  hit                                                                              time  relevance  │   
+   │  ▾  cla  Claude Code ● Anthropic                                                                      5 hits · 3 sessions  │   
+   │    ▾ 2026-11-02 14:╭─┤ Export session to Markdown ├───────────────────────────────────────────────────╮  11111111  3 hits  │   
+   │▌       ▸  Why does │                                                                                  │   14:03  ▰▰▰▰▰▰▰▰  │   
+   │        ◇  The clien│  session     cla  /tmp/demo · 10 messages · 3 hits                               │   14:05  ▰▰▰▰▰▰▰▰  │   
+   │        ▸  /compact │  file       ~/Downloads/2026-11-02 demo cla 11111111.md                          │   14:09  ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-02 14:│                                                                                  │   agent-a1  1 hit  │   
+   │        ▸  Find ever│▸ [✓] include tool calls (collapsed to one line)                                  │   14:05  ▰▰▰▰▰▰▰▱  │   
+   │    ▾ 2026-10-20 09:│  [✓] include shell output                                                        │der deleted  1 hit  │   
+   │────────────────────│  [✓] keep secrets redacted                                                       │────────────────────│   
+   │  ▍ context ±3 ·  cl│  [ ] bold every hit for "rate limit"                                             │ v open transcript  │   
+   │▌   14:03 ▸  Why doe│  [ ] add YAML front matter (harness, model, branch)                              │                    │   
+   │    14:04 ◇  Let me │                                                                                  │                    │   
+   │    14:04 ⚙  Grep /t│  preview  ## you · 14:03                                                         │                    │   
+   │    14:05 ◇  The cli│           Why does the API client keep failing with a Rate Limit error?          │                    │   
+   │    14:05 ‹› let del│                                                                                  │                    │   
+   │    14:05 ◇  That sp│  [enter] export   [space] toggle   [esc] cancel                                  │                    │   
+   │    14:06 ±  /tmp/de│                                                                                  │                    │   
+   ╰────────────────────╰──────────────────────────────────────────────────────────────────────────────────╯────────────────────╯   
+   ╭─┤ By harness ├─────────────────────╮  ╭─┤ Index ├──────────────────────────╮  ╭─┤ Same thing, headless ├───────────────────╮   
+   │                                    │  │                                    │  │                                            │   
+   │   cla  ███████████████████       5 │  │  sessions  13 in 5 stores          │  │  $ aig "rate limit" --harness cla --json   │   
+   │                                    │  │  on disk   22 KB · index ▒▒ KB     │  │    same hits as JSON                       │   
+   │                                    │  │  updated   just now · incremental  │  │  $ aig --file src/auth.rs                  │   
+   │                                    │  │  watching  off · rescans on start  │  │    every session that touched it           │   
+   │                                    │  │  semantic  off                     │  │  $ aig mcp   serve the index to agents     │   
+   ╰────────────────────────────────────╯  ╰────────────────────────────────────╯  ╰────────────────────────────────────────────╯   
+                                                                                                                                    
+   ↑↓ option  ·  space toggle  ·  enter export  ·  esc cancel                                                                       
+                                                                                                                                    
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on
