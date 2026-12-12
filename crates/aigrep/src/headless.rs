@@ -4,7 +4,7 @@ use std::io::{self, Write};
 
 use aigrep_core::adapters::AdapterWarning;
 use aigrep_core::{
-    HarnessId, HitResult, ResumeSpec, SearchResults, SessionKind, SessionSummary, Source, Support,
+    HarnessId, HitMessage, ResumeSpec, Search, SessionKind, SessionSummary, Source, Support,
 };
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 /// Longest snippet printed for one hit, in chars.
 const SNIPPET: usize = 120;
 
-pub fn print_results(results: &SearchResults, out: &mut impl Write) -> io::Result<()> {
+pub fn print_results(results: &Search, out: &mut impl Write) -> io::Result<()> {
     if results.hit_count == 0 {
         return writeln!(out, "0 hits");
     }
@@ -46,7 +46,7 @@ pub fn print_results(results: &SearchResults, out: &mut impl Write) -> io::Resul
 }
 
 /// One JSON line per hit, with the session's fields.
-pub fn print_json(results: &SearchResults, out: &mut impl Write) -> io::Result<()> {
+pub fn print_json(results: &Search, out: &mut impl Write) -> io::Result<()> {
     for group in &results.groups {
         for s in &group.sessions {
             for hit in &s.hits {
@@ -152,7 +152,7 @@ fn short(id: &str) -> &str {
 }
 
 /// The line holding the first match, whitespace collapsed, cut to `SNIPPET` chars around it.
-fn snippet(hit: &HitResult) -> String {
+fn snippet(hit: &HitMessage) -> String {
     let at = hit.hit.ranges.first().map_or(0, |r| r.start);
     let line_start = hit.text[..at].rfind('\n').map_or(0, |i| i + 1);
     let line_end = hit.text[at..].find('\n').map_or(hit.text.len(), |i| at + i);

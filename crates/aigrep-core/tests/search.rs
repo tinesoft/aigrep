@@ -2,17 +2,17 @@
 
 mod common;
 
-use aigrep_core::{Aigrep, HarnessId, Query, Role, SearchResults};
+use aigrep_core::{Aigrep, HarnessId, Query, Role, Search};
 use common::{manifest, Fixture};
 
-fn search(fx: &Fixture, text: &str) -> SearchResults {
+fn search(fx: &Fixture, text: &str) -> Search {
     let mut core = Aigrep::open(fx.env()).unwrap();
     core.rescan(&mut |_| {}).unwrap();
     core.search(&Query::literal(text)).unwrap()
 }
 
 /// (session id, role, hit text) for every hit, in result order.
-fn hits(results: &SearchResults) -> Vec<(String, Role, String)> {
+fn hits(results: &Search) -> Vec<(String, Role, String)> {
     results
         .groups
         .iter()
@@ -146,14 +146,14 @@ fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 12, 19, 9, 2, 0).unwrap()
 }
 
-fn run(fx: &Fixture, query: &Query) -> SearchResults {
+fn run(fx: &Fixture, query: &Query) -> Search {
     let mut core = Aigrep::open(fx.env()).unwrap();
     core.rescan(&mut |_| {}).unwrap();
     core.search_at(query, now()).unwrap()
 }
 
 /// Session ids in result order.
-fn sessions(results: &SearchResults) -> Vec<String> {
+fn sessions(results: &Search) -> Vec<String> {
     results
         .groups
         .iter()
@@ -162,14 +162,14 @@ fn sessions(results: &SearchResults) -> Vec<String> {
         .collect()
 }
 
-fn sorted_sessions(results: &SearchResults) -> Vec<String> {
+fn sorted_sessions(results: &Search) -> Vec<String> {
     let mut ids = sessions(results);
     ids.sort();
     ids
 }
 
 /// Every hit's marked text, per hit.
-fn marked(results: &SearchResults) -> Vec<Vec<String>> {
+fn marked(results: &Search) -> Vec<Vec<String>> {
     results
         .groups
         .iter()

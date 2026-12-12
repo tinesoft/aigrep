@@ -1,7 +1,7 @@
 //! Layout 4, Timeline: the search's sessions bucketed by local day (the prototype's `days`),
 //! and the day/session selection.
 
-use aigrep_core::ResultGroup;
+use aigrep_core::SessionGroup;
 use chrono::{DateTime, Local, NaiveDate, Timelike, Utc};
 use ratatui::crossterm::event::KeyCode;
 
@@ -32,7 +32,7 @@ pub(crate) fn local(t: DateTime<Utc>) -> DateTime<Local> {
 
 /// Today and the 39 days before it, newest first, then `older` when any session started
 /// before them. Sessions dated after today (clock skew) land on today.
-pub fn days(groups: &[ResultGroup], now: DateTime<Utc>) -> Vec<Day> {
+pub fn days(groups: &[SessionGroup], now: DateTime<Utc>) -> Vec<Day> {
     let today = local(now).date_naive();
     let mut out: Vec<Day> = (0..DAYS)
         .map(|i| Day {

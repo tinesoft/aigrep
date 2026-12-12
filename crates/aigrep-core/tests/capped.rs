@@ -6,7 +6,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use aigrep_core::{Aigrep, MatchMode, Query, SearchResults, HITS_PER_SESSION};
+use aigrep_core::{Aigrep, MatchMode, Query, Search, HITS_PER_SESSION};
 use common::Fixture;
 
 /// `sessions` Claude Code sessions of `messages` user messages each, all saying `text`. Session
@@ -44,7 +44,7 @@ fn indexed(sessions: usize, messages: usize, text: &str) -> (Fixture, Aigrep) {
     (fx, core)
 }
 
-fn shown(results: &SearchResults) -> usize {
+fn shown(results: &Search) -> usize {
     results
         .groups
         .iter()

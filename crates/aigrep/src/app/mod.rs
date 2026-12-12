@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use aigrep_core::{
-    Aigrep, Error, Grouping, HarnessId, IndexStats, MatchMode, Message, Query, SessionKey,
-    SessionResult, Sort,
+    Aigrep, Error, Grouping, HarnessId, IndexStats, MatchMode, Message, Query, SessionHits,
+    SessionKey, Sort,
 };
 use chrono::{DateTime, Utc};
 use ratatui::crossterm::event::{
@@ -932,7 +932,7 @@ impl App {
     }
 
     /// The result session at `pos`.
-    pub fn session_at(&self, pos: HitPos) -> &SessionResult {
+    pub fn session_at(&self, pos: HitPos) -> &SessionHits {
         &self.outcome.groups()[pos.group].sessions[pos.session]
     }
 

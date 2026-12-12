@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use aigrep_core::Sort;
-use aigrep_core::{Grouping, ResultGroup, SearchResults, SessionResult};
+use aigrep_core::{Grouping, Search, SessionGroup, SessionHits};
 use ratatui::crossterm::event::KeyCode;
 
 use super::{App, Modal, Screen, SplitFocus, ToastKind};
@@ -15,20 +15,20 @@ pub enum Outcome {
     /// No free text to search for.
     #[default]
     Empty,
-    Hits(SearchResults),
+    Hits(Search),
     /// An invalid regex, as shown in the query box (`invalid regex · …`).
     Error(String),
 }
 
 impl Outcome {
-    pub fn results(&self) -> Option<&SearchResults> {
+    pub fn results(&self) -> Option<&Search> {
         match self {
             Outcome::Hits(r) => Some(r),
             _ => None,
         }
     }
 
-    pub fn groups(&self) -> &[ResultGroup] {
+    pub fn groups(&self) -> &[SessionGroup] {
         self.results().map_or(&[], |r| &r.groups)
     }
 }
@@ -67,28 +67,28 @@ pub struct Shape {
     pub more: HashMap<String, usize>,
 }
 
-pub fn group_key(g: &ResultGroup) -> String {
+pub fn group_key(g: &SessionGroup) -> String {
     format!("g:{}", g.label)
 }
 
-pub fn session_key(s: &SessionResult) -> String {
+pub fn session_key(s: &SessionHits) -> String {
     format!("s:{}:{}", s.session.key.harness.code(), s.session.key.id)
 }
 
 impl Shape {
-    pub fn group_folded(&self, g: &ResultGroup, idx: usize) -> bool {
+    pub fn group_folded(&self, g: &SessionGroup, idx: usize) -> bool {
         self.fold
             .get(&group_key(g))
             .copied()
             .unwrap_or(idx >= OPEN_GROUPS)
     }
 
-    pub fn session_folded(&self, s: &SessionResult) -> bool {
+    pub fn session_folded(&self, s: &SessionHits) -> bool {
         self.fold.get(&session_key(s)).copied().unwrap_or(false)
     }
 
     /// How many sessions of a group are shown.
-    pub fn shown(&self, g: &ResultGroup, grouping: Grouping) -> usize {
+    pub fn shown(&self, g: &SessionGroup, grouping: Grouping) -> usize {
         let base = if grouping == Grouping::None {
             SHOWN_UNGROUPED
         } else {
@@ -98,7 +98,7 @@ impl Shape {
         g.sessions.len().min(base + extra)
     }
 
-    pub fn rows(&self, groups: &[ResultGroup], grouping: Grouping) -> Vec<Row> {
+    pub fn rows(&self, groups: &[SessionGroup], grouping: Grouping) -> Vec<Row> {
         let mut rows = vec![];
         let none = grouping == Grouping::None;
         for (gi, g) in groups.iter().enumerate() {

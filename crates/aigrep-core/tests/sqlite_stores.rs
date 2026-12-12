@@ -5,7 +5,7 @@ mod common;
 use std::fs;
 use std::time::{Duration, SystemTime};
 
-use aigrep_core::{Aigrep, Query, SearchResults};
+use aigrep_core::{Aigrep, Query, Search};
 use common::Fixture;
 
 fn opencode_db(fx: &Fixture) -> std::path::PathBuf {
@@ -13,7 +13,7 @@ fn opencode_db(fx: &Fixture) -> std::path::PathBuf {
 }
 
 /// (session id, hit text) for every opencode hit.
-fn opc_hits(results: &SearchResults) -> Vec<(String, String)> {
+fn opc_hits(results: &Search) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = results
         .groups
         .iter()

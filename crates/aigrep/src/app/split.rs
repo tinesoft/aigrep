@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use aigrep_core::{HarnessId, MatchMode, Query, Role, SearchResults, Sort};
+use aigrep_core::{HarnessId, MatchMode, Query, Role, Search, Sort};
 use chrono::{DateTime, Duration, Utc};
 use ratatui::crossterm::event::KeyCode;
 
@@ -161,8 +161,8 @@ pub fn hit_list(outcome: &Outcome, sort: Sort) -> Vec<(usize, usize, usize)> {
 /// Counts per value of a session-level facet key: a session adds its hits, or 1 when the query
 /// has no terms (it lists sessions, not hits).
 fn count_sessions<K: std::hash::Hash + Eq>(
-    r: &SearchResults,
-    mut key: impl FnMut(&aigrep_core::SessionResult) -> Option<K>,
+    r: &Search,
+    mut key: impl FnMut(&aigrep_core::SessionHits) -> Option<K>,
 ) -> HashMap<K, usize> {
     let mut out = HashMap::new();
     for s in r.groups.iter().flat_map(|g| &g.sessions) {
@@ -174,7 +174,7 @@ fn count_sessions<K: std::hash::Hash + Eq>(
 }
 
 /// Hit counts per role, over the hits loaded.
-fn count_roles(r: &SearchResults) -> HashMap<Role, usize> {
+fn count_roles(r: &Search) -> HashMap<Role, usize> {
     let mut out = HashMap::new();
     for h in r
         .groups
@@ -192,7 +192,7 @@ fn count_roles(r: &SearchResults) -> HashMap<Role, usize> {
 pub fn facet_rows(
     query: &str,
     now: DateTime<Utc>,
-    base: &mut dyn FnMut(&str) -> SearchResults,
+    base: &mut dyn FnMut(&str) -> Search,
 ) -> Vec<FacetRow> {
     let mut rows = vec![];
 
