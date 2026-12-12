@@ -60,6 +60,8 @@ pub enum Trigger {
     Poll,
     /// [`Indexer::reindex`]: every store file is re-read.
     Reindex,
+    /// [`Indexer::rescan_harness`]: one harness's stores.
+    Harness(HarnessId),
 }
 
 /// How the stores are followed.
@@ -85,6 +87,7 @@ pub enum IndexEvent {
 
 enum Cmd {
     Reindex,
+    Harness(HarnessId),
     Changed(Vec<PathBuf>),
     Stop,
 }
@@ -112,6 +115,11 @@ impl Indexer {
     /// Re-reads every store file (`ctrl-r`).
     pub fn reindex(&self) {
         let _ = self.cmds.send(Cmd::Reindex);
+    }
+
+    /// Rescans one harness's stores (Sources' `enter`).
+    pub fn rescan_harness(&self, harness: HarnessId) {
+        let _ = self.cmds.send(Cmd::Harness(harness));
     }
 
     /// The next event, if one is waiting.
@@ -202,6 +210,7 @@ impl Worker {
             match cmds.recv_timeout(wait) {
                 Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Cmd::Reindex) => self.rescan(Trigger::Reindex, None),
+                Ok(Cmd::Harness(h)) => self.rescan(Trigger::Harness(h), Some(&[h])),
                 Ok(Cmd::Changed(paths)) => {
                     let before = pending.len();
                     for path in paths.iter().filter(|p| !p.starts_with(&index_dir)) {

@@ -506,7 +506,20 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
     );
     let st = &app.stats;
     let stores = if st.stores == 1 { "store" } else { "stores" };
-    // `watching` gets its spinner when live indexing (ticket 08) adds the watcher.
+    let spin = crate::theme::SPINNER[(app.tick % 10) as usize];
+    let watching = match &app.live().watching {
+        aigrep_core::Watching::Live { roots } => (
+            format!(
+                "{spin} {roots} {} live",
+                if *roots == 1 { "store" } else { "stores" }
+            ),
+            p.good,
+        ),
+        aigrep_core::Watching::Polling { every, .. } => {
+            (format!("polling every {}s", every.as_secs()), p.warn)
+        }
+        aigrep_core::Watching::Off => ("off · rescans on start".to_string(), p.faint),
+    };
     let rows = [
         (
             "sessions",
@@ -530,7 +543,7 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
             ),
             p.fg,
         ),
-        ("watching", "off · rescans on start".to_string(), p.faint),
+        ("watching", watching.0, watching.1),
         ("semantic", "off".to_string(), p.faint),
     ];
     for (i, (k, v, col)) in rows.iter().enumerate() {

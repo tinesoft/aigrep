@@ -1,0 +1,171 @@
+//! Live indexing in the TUI: the [`Indexer`]'s events drive the splash, the status bar's index
+//! meter and freshness, the Index block's `watching` line, and a debounced re-run of the current
+//! query through the App's own read connection.
+
+use std::time::{Duration, Instant};
+
+use aigrep_core::{HarnessId, IndexEvent, IndexProgress, IndexState, Indexer, Trigger, Watching};
+
+use super::{App, Screen, ToastKind, Watch};
+
+/// Commits closer together than this re-run the query once.
+const RERUN_DEBOUNCE: Duration = Duration::from_millis(100);
+/// The splash moves on this many ticks (~700 ms) after indexing completes.
+const SPLASH_LINGER: u64 = 6;
+
+/// What the App knows about indexing.
+pub struct Live {
+    pub(crate) indexer: Option<Indexer>,
+    /// The latest progress of the rescan running (or last run).
+    pub(crate) progress: Option<IndexProgress>,
+    pub(crate) indexing: bool,
+    pub(crate) watching: Watching,
+    /// The splash says "index format changed · rebuilding".
+    pub(crate) rebuilding: bool,
+    /// The screen the splash returns to.
+    pub(crate) back_to: Screen,
+    /// The tick at which the splash moves on by itself.
+    pub(crate) leave_at: Option<u64>,
+    /// A Sources reindex sent to the indexer, until it finishes.
+    pub(crate) harness_pending: Option<HarnessId>,
+    /// The trigger of the rescan running.
+    running: Option<Trigger>,
+    /// When a commit last changed the index, until the query re-runs.
+    dirty: Option<Instant>,
+}
+
+impl Default for Live {
+    fn default() -> Self {
+        Live {
+            indexer: None,
+            progress: None,
+            indexing: false,
+            watching: Watching::Off,
+            rebuilding: false,
+            back_to: Screen::Start,
+            leave_at: None,
+            harness_pending: None,
+            running: None,
+            dirty: None,
+        }
+    }
+}
+
+impl App {
+    /// Hands the App the background indexer writing the index it reads.
+    pub fn attach(&mut self, indexer: Indexer) {
+        self.live.indexer = Some(indexer);
+    }
+
+    pub fn live(&self) -> &Live {
+        &self.live
+    }
+
+    /// The index meter: how far the running rescan is, else 1.
+    pub fn index_fraction(&self) -> f32 {
+        match &self.live.progress {
+            Some(p) if self.live.indexing && p.total > 0 => p.done as f32 / p.total as f32,
+            _ => 1.0,
+        }
+    }
+
+    /// Applies one indexer event.
+    pub fn index_event(&mut self, ev: IndexEvent) {
+        match ev {
+            IndexEvent::Started(why) => {
+                self.live.indexing = true;
+                self.live.running = Some(why);
+                match why {
+                    Trigger::Open(IndexState::Created) => self.show_splash(false),
+                    Trigger::Open(IndexState::Rebuilt) => self.show_splash(true),
+                    _ => {}
+                }
+            }
+            IndexEvent::Progress(p) => {
+                if p.done > 0 || self.live.progress.is_none() {
+                    self.indexed_at = self.now();
+                }
+                self.live.progress = Some(p);
+                self.live.dirty.get_or_insert_with(Instant::now);
+            }
+            IndexEvent::Finished(result) => {
+                self.live.indexing = false;
+                self.live.dirty.get_or_insert_with(Instant::now);
+                match self.live.running.take() {
+                    Some(Trigger::Harness(h)) if self.live.harness_pending == Some(h) => {
+                        self.live.harness_pending = None;
+                        self.harness_reindexed(h, result.map(|_| ()));
+                    }
+                    _ => {
+                        if let Err(e) = result {
+                            self.show_toast(&format!("indexing failed · {e}"), ToastKind::Warn);
+                        }
+                    }
+                }
+                if self.screen == Screen::Splash {
+                    self.live.leave_at = Some(self.tick + SPLASH_LINGER);
+                }
+            }
+            IndexEvent::Watching(w) => {
+                self.set_watch(match w {
+                    Watching::Off => Watch::Off,
+                    Watching::Live { .. } => Watch::Live,
+                    Watching::Polling { .. } => Watch::Polling,
+                });
+                self.live.watching = w;
+            }
+        }
+    }
+
+    /// Drains the indexer's events, re-runs the query once commits settle, and moves the splash
+    /// on when it is due. Called on every tick.
+    pub(crate) fn pump(&mut self) {
+        while let Some(ev) = self.live.indexer.as_ref().and_then(Indexer::try_recv) {
+            self.index_event(ev);
+        }
+        if self
+            .live
+            .dirty
+            .is_some_and(|t| t.elapsed() >= RERUN_DEBOUNCE)
+        {
+            self.live.dirty = None;
+            self.refresh();
+        }
+        if self.screen == Screen::Splash && self.live.leave_at.is_some_and(|t| self.tick >= t) {
+            self.leave_splash();
+        }
+    }
+
+    /// Re-reads what the index changed: totals, the selected session's messages and the query.
+    fn refresh(&mut self) {
+        self.stats = self.core.stats().unwrap_or_default();
+        self.context = None;
+        self.run();
+    }
+
+    fn show_splash(&mut self, rebuilding: bool) {
+        if self.screen != Screen::Splash {
+            self.live.back_to = self.screen;
+        }
+        self.live.rebuilding = rebuilding;
+        self.live.leave_at = None;
+        self.screen = Screen::Splash;
+    }
+
+    /// `ctrl-r`: the splash, and every store file read again.
+    pub(crate) fn replay_splash(&mut self) {
+        self.modals.clear();
+        self.show_splash(false);
+        match &self.live.indexer {
+            Some(ix) => ix.reindex(),
+            None => self.live.leave_at = Some(self.tick + SPLASH_LINGER),
+        }
+    }
+
+    /// `esc`: start searching now (indexing goes on in the background).
+    pub(crate) fn leave_splash(&mut self) {
+        self.screen = self.live.back_to;
+        self.live.leave_at = None;
+        self.live.rebuilding = false;
+    }
+}

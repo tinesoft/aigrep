@@ -6,11 +6,11 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** 03, 06
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The TUI opens the existing index immediately and rescans in the background
-- [ ] Splash as in the prototype (progress bar, counts, streaming log, `esc start searching now`), shown on first run, on rebuild ("index format changed · rebuilding") and on `ctrl-r`
-- [ ] The status bar's index meter and freshness follow `IndexProgress`
-- [ ] The TUI re-runs the current query on each commit, debounced ~100 ms, through its own read connection
-- [ ] A `notify` watcher on each store root, debounced ~500 ms; if a watch fails, polling the rescan keys every 30 s
-- [ ] Snapshot tests of the splash; a test that a session added to a fixture during a run appears
+- [x] The TUI opens the existing index immediately and rescans in the background
+- [x] Splash as in the prototype (progress bar, counts, streaming log, `esc start searching now`), shown on first run, on rebuild ("index format changed · rebuilding") and on `ctrl-r`
+- [x] The status bar's index meter and freshness follow `IndexProgress`
+- [x] The TUI re-runs the current query on each commit, debounced ~100 ms, through its own read connection
+- [x] A `notify` watcher on each store root, debounced ~500 ms; if a watch fails, polling the rescan keys every 30 s
+- [x] Snapshot tests of the splash; a test that a session added to a fixture during a run appears

@@ -109,12 +109,28 @@ impl App {
         }
     }
 
-    /// Runs a pending reindex once a frame has shown it.
+    /// Runs a pending reindex once a frame has shown it: on the background indexer when there
+    /// is one (it reports back through `harness_reindexed`), else right here.
     pub(super) fn sources_tick(&mut self) {
         let Some((h, true)) = self.src.reindex else {
             return;
         };
-        let result = self.core.rescan_harness(h, &mut |_| {});
+        if let Some(ix) = &self.live.indexer {
+            if self.live.harness_pending != Some(h) {
+                self.live.harness_pending = Some(h);
+                ix.rescan_harness(h);
+            }
+            return;
+        }
+        let result = self
+            .core
+            .rescan_harness(h, &mut |_| {})
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        self.harness_reindexed(h, result);
+    }
+
+    pub(super) fn harness_reindexed(&mut self, h: HarnessId, result: Result<(), String>) {
         self.src.reindex = None;
         self.load_sources();
         self.stats = self.core.stats().unwrap_or_default();

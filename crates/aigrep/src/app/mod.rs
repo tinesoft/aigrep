@@ -7,6 +7,7 @@
 //! variant, its keys in [`App::modal_key`], and its body in `ui::modals`.
 
 mod exit;
+mod live;
 mod reader;
 mod results;
 mod sources;
@@ -24,6 +25,7 @@ use ratatui::crossterm::event::{
 use ratatui::Frame;
 
 pub use exit::{Effect, HookEnv};
+pub use live::Live;
 pub use reader::Reader;
 pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
 pub use sources::Watch;
@@ -61,6 +63,8 @@ pub enum Screen {
     Start,
     /// Layout 1.
     Results,
+    /// Indexing progress: first run, rebuild and `ctrl-r`.
+    Splash,
     /// The harness table (`i`).
     Sources,
     /// The transcript reader (`v`/`space` on a hit).
@@ -191,6 +195,7 @@ pub struct App {
     pub(crate) hits: HitRegistry,
     pub(crate) reader: Option<Reader>,
     context: Option<(SessionKey, Vec<Message>)>,
+    pub(crate) live: Live,
     exit: exit::ExitState,
     pub(crate) src: sources::SourcesState,
 }
@@ -224,6 +229,7 @@ impl App {
             hits: HitRegistry::default(),
             reader: None,
             context: None,
+            live: Live::default(),
             exit: Default::default(),
             src: sources::SourcesState::default(),
         }
@@ -304,6 +310,7 @@ impl App {
 
     pub fn tick(&mut self) {
         self.tick += 1;
+        self.pump();
         self.sources_tick();
         if self.toast.as_ref().is_some_and(|t| self.tick >= t.until) {
             self.toast = None;
@@ -386,11 +393,20 @@ impl App {
         if ctrl && ev.code == KeyCode::Char('c') {
             return Control::Quit;
         }
+        if ctrl && ev.code == KeyCode::Char('r') {
+            self.replay_splash();
+            return Control::Continue;
+        }
         if let Some(modal) = self.modal() {
             return self.modal_key(modal, ev.code);
         }
         match self.screen {
             Screen::Start => self.start_key(ev.code, ctrl),
+            Screen::Splash => {
+                if matches!(ev.code, KeyCode::Esc | KeyCode::Enter) {
+                    self.leave_splash();
+                }
+            }
             Screen::Reader => self.reader_key(ev.code),
             _ if self.focus => self.query_key(ev.code, ctrl),
             Screen::Results => self.results_key(ev.code),
