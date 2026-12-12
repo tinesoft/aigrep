@@ -202,7 +202,7 @@ impl AppOptions {
     /// The real environment.
     pub fn from_env(env: &aigrep_core::Env) -> Self {
         AppOptions {
-            config_path: crate::config::path_in(&env.config_dir()),
+            config_path: crate::config::path(env),
             home: env.home().clone(),
             now: None,
             truecolor: crate::theme::truecolor_supported(),

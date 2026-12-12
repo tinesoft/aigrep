@@ -56,7 +56,7 @@ impl Adapter for Aider {
         let mut seen_roots = BTreeSet::new();
         let mut seen = BTreeSet::new();
         let mut out = vec![];
-        for root in config::project_roots(env) {
+        for root in config::Config::read(env).project_roots(env) {
             // `~/code` and `~/Code` are one folder on case-insensitive file systems.
             if !root.is_dir() || !seen_roots.insert(identity(&root)) {
                 continue;

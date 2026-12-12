@@ -165,7 +165,7 @@ impl Harness {
             .into_iter()
             .chain(vars.iter().map(|(k, v)| (k.to_string(), v.to_string()))),
         );
-        let config_path = aigrep::config::path_in(&env.config_dir());
+        let config_path = aigrep::config::path(&env);
         if config != Config::default() {
             config.save(&config_path).unwrap();
         }

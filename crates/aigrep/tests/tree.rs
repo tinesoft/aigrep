@@ -123,7 +123,7 @@ fn ctrl_s_saves_the_query_to_the_config_and_lists_it() {
     let mut h = tree();
     h.ctrl('s');
     assert_eq!(h.app.toast().unwrap().text, "saved search · rate limit");
-    let saved = aigrep::config::Config::load(&aigrep::config::path_in(h.aigrep_home.path())).saved;
+    let saved = aigrep::config::Config::load(&h.aigrep_home.path().join("config.toml")).saved;
     assert_eq!(saved.len(), 1);
     assert_eq!(
         (saved[0].query.as_str(), saved[0].mode.as_str()),
@@ -177,8 +177,7 @@ fn searches_are_kept_as_recent_newest_first_once_each() {
         .map(|s| s.query.as_str())
         .collect();
     assert_eq!(recent, ["rate limit", "retry"]);
-    let on_disk =
-        aigrep::config::Config::load(&aigrep::config::path_in(h.aigrep_home.path())).recent;
+    let on_disk = aigrep::config::Config::load(&h.aigrep_home.path().join("config.toml")).recent;
     assert_eq!(on_disk.len(), 2);
     assert_eq!(on_disk[0].at.as_deref(), Some("2026-12-10T12:00:00+00:00"));
     h.key(KeyCode::Char('3'));
