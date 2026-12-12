@@ -17,7 +17,7 @@ fn local(t: DateTime<Utc>) -> DateTime<Local> {
     t.with_timezone(&Local)
 }
 
-fn hhmm(t: Option<DateTime<Utc>>) -> String {
+pub(crate) fn hhmm(t: Option<DateTime<Utc>>) -> String {
     t.map_or_else(|| "—".into(), |t| local(t).format("%H:%M").to_string())
 }
 
@@ -354,7 +354,7 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
 }
 
 /// Shell hits read `$ cmd`.
-fn shell_prefix(
+pub(crate) fn shell_prefix(
     role: Role,
     line: String,
     ranges: Vec<Range<usize>>,

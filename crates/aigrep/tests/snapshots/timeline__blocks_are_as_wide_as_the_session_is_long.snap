@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/timeline.rs
+assertion_line: 129
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 15 sessions · 0.00s                        4/4  Timeline   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 8 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+                                                                                                                                    
+   ╭─┤ Timeline · 5 sessions by day, all harnesses ├────────────────────────────────────────────────────────────────────────────╮   
+   │  day          00         03        06         09        12         15        18         21        00       sessions · hits │   
+   │▌ Thu 10 Dec   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Wed 09 Dec   ·          ·         █████████████████████·          ·         ·          ·                            1 · 2 │   
+   │  Tue 08 Dec   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Mon 07 Dec   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Sun 06 Dec   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Sat 05 Dec   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Fri 04 Dec   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Thu 03 Dec   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Wed 02 Dec   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Tue 01 Dec   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Mon 30 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Sun 29 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   │  Sat 28 Nov   ·          ·         ·          ·         ·          ·         ·          ·                                — │   
+   ╰──█ Anthropic ─█ OpenAI ─█ Google ─█ GitHub ─█ xAI ─█ Mistral ─█ Editors ─█ Open-source ────────────────────────────────────╯   
+   ╭─┤ No sessions this day ├───────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │  pick another day with ↑↓                                                                                                  │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   / search  ·  ↑↓ day  ·  ←→ h/l session  ·  enter cd  ·  r resume  ·  v read  ·  y copy path                             ? help   
+                                                                                                                                    
+   ⌕ 8 hits   ≣ 5 sessions   ◫ 3 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

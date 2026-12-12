@@ -12,6 +12,7 @@ mod reader;
 mod results;
 mod sources;
 mod split;
+pub(crate) mod timeline;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -31,6 +32,7 @@ pub use reader::Reader;
 pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
 pub use sources::Watch;
 pub use split::{FacetRow, Pick, PickLabel, Split, SplitFocus};
+pub use timeline::{Day, Timeline};
 
 use crate::config::{Config, StoredSearch};
 use crate::theme::{Palette, ThemeMode};
@@ -73,6 +75,8 @@ pub enum Screen {
     Sources,
     /// The transcript reader (`v`/`space` on a hit).
     Reader,
+    /// Layout 4.
+    Timeline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +129,8 @@ pub enum Click {
     Facet(usize),
     /// A Split hit, by index into [`App::split_hits`].
     SplitHit(usize),
+    /// A Timeline block (day, session on that day); a day label is session 0.
+    TimelineBlock(usize, usize),
     /// A shell tab of the hook modal, by index.
     HookShell(usize),
     CloseModal,
@@ -203,6 +209,7 @@ pub struct App {
     pub(crate) hits: HitRegistry,
     pub(crate) reader: Option<Reader>,
     pub(crate) split: Split,
+    pub(crate) timeline: Timeline,
     context: Option<(SessionKey, Vec<Message>)>,
     pub(crate) live: Live,
     exit: exit::ExitState,
@@ -238,6 +245,7 @@ impl App {
             hits: HitRegistry::default(),
             reader: None,
             split: Split::default(),
+            timeline: Timeline::default(),
             context: None,
             live: Live::default(),
             exit: Default::default(),
@@ -395,6 +403,10 @@ impl App {
                 self.split.focus = SplitFocus::Hits;
                 self.split.sel = i;
             }
+            Click::TimelineBlock(day, blk) => {
+                self.timeline.day = day;
+                self.timeline.blk = blk;
+            }
             Click::HookShell(i) => self.select_hook_tab(i),
             Click::CloseModal => {
                 self.modals.pop();
@@ -430,6 +442,7 @@ impl App {
             _ if self.focus => self.query_key(ev.code, ctrl),
             Screen::Results => self.results_key(ev.code),
             Screen::Split => self.split_key(ev.code),
+            Screen::Timeline => self.timeline_key(ev.code),
             Screen::Sources => self.sources_key(ev.code),
         }
         Control::Continue
@@ -569,6 +582,19 @@ impl App {
         }
     }
 
+    /// `↑↓`/`j k` by day, `←→`/`h l` by session; the rest acts like Results.
+    fn timeline_key(&mut self, code: KeyCode) {
+        let days = self.timeline_days();
+        match code {
+            KeyCode::Down | KeyCode::Char('j') => self.timeline.move_day(&days, 1),
+            KeyCode::Up | KeyCode::Char('k') => self.timeline.move_day(&days, -1),
+            KeyCode::Right | KeyCode::Char('l') => self.timeline.move_blk(&days, 1),
+            KeyCode::Left | KeyCode::Char('h') => self.timeline.move_blk(&days, -1),
+            KeyCode::Char('n' | 'N') => {}
+            _ => self.results_key(code),
+        }
+    }
+
     fn reader_key(&mut self, code: KeyCode) {
         let Some(r) = &mut self.reader else {
             self.screen = Screen::Results;
@@ -695,19 +721,54 @@ impl App {
         }
         self.sel = None;
         self.sug = None;
-        self.open_layout(k);
         self.run();
+        self.open_layout(k);
     }
 
-    /// Opens a layout. Tree and Timeline land on Results until their tickets add them.
+    /// Opens a layout. Tree lands on Results until its ticket adds it.
     fn open_layout(&mut self, k: char) {
-        if k == 'i' {
-            return self.open_sources();
-        }
         self.screen = match k {
+            'i' => return self.open_sources(),
             '2' => Screen::Split,
+            '4' => {
+                self.select_top_session();
+                Screen::Timeline
+            }
             _ => Screen::Results,
         };
+    }
+
+    // ---------- Timeline ----------
+
+    /// The Timeline's day rows for the current results.
+    pub fn timeline_days(&self) -> Vec<Day> {
+        timeline::days(self.outcome.groups(), self.now())
+    }
+
+    /// Selects the most relevant session in the Timeline (the prototype opens on `DEF[0]`).
+    fn select_top_session(&mut self) {
+        let groups = self.outcome.groups();
+        let top = groups
+            .iter()
+            .enumerate()
+            .flat_map(|(g, gr)| {
+                gr.sessions
+                    .iter()
+                    .enumerate()
+                    .map(move |(s, sr)| (g, s, sr))
+            })
+            .fold(
+                None,
+                |best: Option<(usize, usize, f32)>, (g, s, sr)| match best {
+                    Some((_, _, r)) if r >= sr.relevance => best,
+                    _ => Some((g, s, sr.relevance)),
+                },
+            );
+        self.timeline = Timeline::default();
+        if let Some((g, s, _)) = top {
+            let days = self.timeline_days();
+            self.timeline.select(&days, g, s);
+        }
     }
 
     fn go_home(&mut self) {
@@ -775,6 +836,10 @@ impl App {
     pub fn current(&self) -> Option<(usize, usize, usize)> {
         if self.screen == Screen::Split {
             return self.split_current();
+        }
+        if self.screen == Screen::Timeline {
+            let (g, s) = self.timeline.current(&self.timeline_days())?;
+            return Some((g, s, 0));
         }
         let rows = self.rows();
         let row = *rows.get(self.selected()?)?;

@@ -6,8 +6,8 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] As in `drawTimeline`: block width proportional to duration (minimum 2 cells), weekends faint, family legend
-- [ ] `↑`/`↓` by day, `←`/`→`/`h`/`l` by session
-- [ ] Snapshot tests
+- [x] As in `drawTimeline`: block width proportional to duration (minimum 2 cells), weekends faint, family legend
+- [x] `↑`/`↓` by day, `←`/`→`/`h`/`l` by session
+- [x] Snapshot tests
