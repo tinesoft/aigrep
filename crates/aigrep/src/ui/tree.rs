@@ -2,7 +2,7 @@
 //! right the `Project` panel (folder status, branch, last session, actions) over the
 //! `Saved & recent searches` box. Narrow terminals drop the right column.
 
-use aigrep_core::{actions, adapters, SessionSummary};
+use aigrep_core::{actions, adapters, MatchMode, SessionSummary};
 use chrono::{DateTime, Local, Utc};
 
 use super::canvas::{clip, width, Canvas, Rect32};
@@ -350,8 +350,12 @@ fn searches(c: &mut Canvas, app: &mut App, r: Rect32) {
         }
         c.text(px + 3, yy, "◷", p.dim, None, false);
         c.text(px + 5, yy, &clip(&s.query, pw - 20), p.fg, None, false);
-        let mcol = if s.mode == "regex" { p.info } else { p.faint };
-        c.text(px + pw - 14, yy, &s.mode, mcol, None, false);
+        let mcol = if s.mode == MatchMode::Regex {
+            p.info
+        } else {
+            p.faint
+        };
+        c.text(px + pw - 14, yy, s.mode.name(), mcol, None, false);
         let when =
             s.at.as_deref()
                 .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
