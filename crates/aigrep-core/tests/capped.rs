@@ -173,3 +173,76 @@ fn session_hits_apply_the_role_facet() {
         .unwrap()
         .is_empty());
 }
+
+/// One Claude Code session `id` updated on `day` (`2026-MM-DD`), one user message per text.
+fn session(home: &Path, id: &str, day: &str, texts: &[String]) {
+    let dir = home.join(".claude/projects/-work-app");
+    fs::create_dir_all(&dir).unwrap();
+    let mut lines = String::new();
+    for (m, text) in texts.iter().enumerate() {
+        lines += &format!(
+            concat!(
+                r#"{{"type":"user","cwd":"/work/app","sessionId":"{id}","#,
+                r#""timestamp":"{day}T10:{m:02}:00.000Z","uuid":"u-{m}","#,
+                r#""message":{{"role":"user","content":"{text}"}}}}"#,
+                "\n"
+            ),
+            id = id,
+            day = day,
+            m = m,
+            text = text,
+        );
+    }
+    fs::write(dir.join(format!("{id}.jsonl")), lines).unwrap();
+}
+
+#[test]
+fn literal_relevance_stays_bm25_when_facets_narrow_a_huge_match() {
+    let fx = Fixture::empty();
+    // 10,100 old messages say zork: more than the bm25 cutoff before facets.
+    for i in 0..101 {
+        let texts: Vec<String> = (0..100).map(|m| format!("zork filler {m}")).collect();
+        let id = format!("{i:08}-0000-4000-8000-000000000000");
+        session(
+            fx.home.path(),
+            &id,
+            &format!("2026-0{}-{:02}", 1 + i / 28, 1 + i % 28),
+            &texts,
+        );
+    }
+    // Two recent sessions of the same age: one short message saying it thrice (the best bm25),
+    // and three long messages saying it once each (the most hits).
+    let best = "aaaaaaaa-0000-4000-8000-000000000000";
+    let most = "bbbbbbbb-0000-4000-8000-000000000000";
+    session(
+        fx.home.path(),
+        best,
+        "2026-12-01",
+        &["zork zork zork".into()],
+    );
+    let long = |m: usize| {
+        format!(
+            "zork {m} {}",
+            "and then some more words to pad it out ".repeat(8)
+        )
+    };
+    session(
+        fx.home.path(),
+        most,
+        "2026-12-01",
+        &[long(0), long(1), long(2)],
+    );
+    let mut core = Aigrep::open(fx.env()).unwrap();
+    core.rescan(&mut |_| {}).unwrap();
+
+    for text in ["zork after:2026-11-01", "zork zo after:2026-11-01"] {
+        let results = core.search(&Query::literal(text)).unwrap();
+        let ids: Vec<&str> = results.groups[0]
+            .sessions
+            .iter()
+            .map(|s| s.session.key.id.as_str())
+            .collect();
+        assert_eq!(ids, [best, most], "{text}");
+        assert!(results.groups[0].sessions[1].relevance < 1.0, "{text}");
+    }
+}
