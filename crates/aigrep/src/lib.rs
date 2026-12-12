@@ -1,7 +1,8 @@
 //! The `aigrep` program, shared by the `aigrep` and `aig` binaries.
 
 pub mod app;
-pub mod config;
+/// The one `config.toml`, owned by the core.
+pub use aigrep_core::config;
 mod effects;
 mod headless;
 pub mod theme;

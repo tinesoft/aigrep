@@ -286,7 +286,7 @@ fn theme_and_accent_toggle_and_are_remembered() {
     h.key(KeyCode::Char('t'));
     h.key(KeyCode::Char('T'));
     assert!(h.screen().contains("◗ light  ◆ indigo"));
-    let path = aigrep::config::path_in(h.aigrep_home.path());
+    let path = h.aigrep_home.path().join("config.toml");
     let cfg = aigrep::config::Config::load(&path);
     assert_eq!(cfg.ui.theme, aigrep::theme::ThemeMode::Light);
     assert_eq!(cfg.ui.accent, aigrep::theme::Accent::Indigo);

@@ -6,52 +6,8 @@
 
 use aigrep_core::{Family, HarnessId, Role, Support};
 use ratatui::style::Color;
-use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ThemeMode {
-    #[default]
-    Dark,
-    Light,
-}
-
-impl ThemeMode {
-    pub fn toggled(self) -> Self {
-        match self {
-            ThemeMode::Dark => ThemeMode::Light,
-            ThemeMode::Light => ThemeMode::Dark,
-        }
-    }
-}
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Accent {
-    #[default]
-    Teal,
-    Indigo,
-    Amber,
-}
-
-impl Accent {
-    /// `T` cycles teal → indigo → amber.
-    pub fn next(self) -> Self {
-        match self {
-            Accent::Teal => Accent::Indigo,
-            Accent::Indigo => Accent::Amber,
-            Accent::Amber => Accent::Teal,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Accent::Teal => "teal",
-            Accent::Indigo => "indigo",
-            Accent::Amber => "amber",
-        }
-    }
-}
+pub use aigrep_core::config::{Accent, ThemeMode};
 
 /// Whether the terminal advertises truecolor support.
 pub fn truecolor_supported() -> bool {

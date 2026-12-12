@@ -55,6 +55,21 @@ impl Env {
             .unwrap_or_else(|| self.data_dir.join("aigrep"))
     }
 
+    /// A path as the user wrote it: `~` and `~/…` are the home, a relative path is under the
+    /// home, an absolute path stays as it is.
+    pub fn expand(&self, value: &str) -> PathBuf {
+        if value == "~" {
+            return self.home.clone();
+        }
+        match value
+            .strip_prefix("~/")
+            .or_else(|| value.strip_prefix("~\\"))
+        {
+            Some(rest) => self.home.join(rest),
+            None => self.home.join(value), // an absolute path replaces the home
+        }
+    }
+
     /// Where `config.toml` lives: `AIGREP_HOME`, else `~/.aigrep`.
     pub fn config_dir(&self) -> PathBuf {
         self.aigrep_home()

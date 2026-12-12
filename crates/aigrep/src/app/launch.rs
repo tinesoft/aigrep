@@ -21,11 +21,11 @@ pub struct ActionEnv {
 
 impl ActionEnv {
     pub fn detect(env: &Env, platform: Platform) -> ActionEnv {
-        let configured = aigrep_core::config::editor(env);
+        let config = aigrep_core::config::Config::read(env);
         ActionEnv {
             path: env.var("PATH").unwrap_or_default().to_string(),
             pane: Pane::detect(env),
-            editor: Editor::lookup(configured.as_deref(), env, platform),
+            editor: Editor::lookup(config.editor(), env, platform),
         }
     }
 }
