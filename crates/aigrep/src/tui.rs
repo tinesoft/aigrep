@@ -4,7 +4,7 @@
 use std::io::{self, IsTerminal};
 use std::time::{Duration, Instant};
 
-use aigrep_core::{Aigrep, Env};
+use aigrep_core::{Aigrep, Env, Indexer, LiveOptions};
 use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::crossterm::execute;
@@ -16,13 +16,14 @@ use ratatui::Terminal;
 use crate::app::{App, AppOptions, Control, TICK_MS};
 use crate::Failure;
 
-/// Opens the index, rescans, runs the TUI, then prints the exit summary.
+/// Opens the index, runs the TUI over it while a background indexer rescans and follows the
+/// stores, then prints the exit summary.
 pub(crate) fn run() -> Result<(), Failure> {
     let env = Env::from_process();
-    let mut core = Aigrep::open(env.clone())?;
-    // Live, background indexing comes with the splash (ticket 08).
-    core.rescan(&mut |_| {})?;
-    let mut app = App::new(core, AppOptions::from_env(&env));
+    let core = Aigrep::open(env.clone())?;
+    let reader = core.reader()?;
+    let mut app = App::new(reader, AppOptions::from_env(&env));
+    app.attach(Indexer::spawn(core, LiveOptions::default()));
 
     enable_raw_mode()?;
     let mut out = io::stdout();

@@ -115,13 +115,7 @@ impl Aigrep {
         harness: HarnessId,
         on_progress: &mut dyn FnMut(IndexProgress),
     ) -> Result<RescanSummary> {
-        let adapters: Vec<&dyn adapters::Adapter> = self
-            .adapters
-            .iter()
-            .copied()
-            .filter(|a| a.info().id == harness)
-            .collect();
-        self.index.rescan(&adapters, &self.env, on_progress)
+        self.rescan_harnesses(&[harness], on_progress)
     }
 
     /// Every registered harness in table order, with what the index holds for it.

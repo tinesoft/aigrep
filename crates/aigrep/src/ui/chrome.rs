@@ -34,6 +34,7 @@ pub fn header(c: &mut Canvas, app: &mut App) {
     let pos = match app.screen() {
         Screen::Start => "⌕ Search".to_string(),
         Screen::Results => "1/4  Results".to_string(),
+        Screen::Splash => "Indexing".to_string(),
         Screen::Sources => "◫ Sources".to_string(),
         Screen::Reader => "≣ Transcript".to_string(),
     };
@@ -406,7 +407,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
             ("◫", "0".into(), "projects", '3'),
             ("◉", format!("0/{total}"), "harnesses", 'i'),
         ],
-        (Screen::Start, _) => vec![
+        (Screen::Start | Screen::Splash, _) => vec![
             ("≣", thousands(app.stats.sessions), "sessions", '4'),
             (
                 "◉",
@@ -434,13 +435,18 @@ pub fn status(c: &mut Canvas, app: &mut App) {
         app.hits.reg(x0, y, x - x0 - 2, 1, Click::Stat(go));
     }
     x += 1;
-    let fresh = format!("100% · {}", crate::app::ago(app.now(), app.indexed_at));
+    let fraction = app.index_fraction();
+    let fresh = format!(
+        "{}% · {}",
+        (fraction * 100.0).floor() as u32,
+        crate::app::ago(app.now(), app.indexed_at)
+    );
     if x + 19 + width(&fresh) >= rx - 1 {
         return;
     }
     c.text(x, y, "index", p.dim, panel, false);
     x += 6;
-    c.bar(x, y, 1.0, 12, p.accent, panel);
+    c.bar(x, y, fraction, 12, p.accent, panel);
     x += 13;
     c.text(x, y, &fresh, p.dim, panel, false);
 }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use aigrep::app::{App, AppOptions, Control, HookEnv};
 use aigrep::config::Config;
-use aigrep_core::{Aigrep, Env};
+use aigrep_core::{Aigrep, Env, Indexer, LiveOptions};
 use chrono::{DateTime, TimeZone, Utc};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -102,11 +102,16 @@ impl Harness {
     /// The fixtures, with these extra environment variables (`SHELL`, `PATH`,
     /// `AIGREP_CD_FILE`, …) seen by the App.
     pub fn with_vars(vars: &[(&str, &str)]) -> Self {
-        Self::build_with(Config::default(), W, H, &|_| {}, vars)
+        Self::build_with(Config::default(), W, H, &|_| {}, vars, false)
+    }
+
+    /// No index yet: the App reads while a background indexer (watching the stores) builds it.
+    pub fn live() -> Self {
+        Self::build_with(Config::default(), W, H, &|_| {}, &[], true)
     }
 
     fn build(config: Config, w: u16, h: u16, extra: &dyn Fn(&Path)) -> Self {
-        Self::build_with(config, w, h, extra, &[])
+        Self::build_with(config, w, h, extra, &[], false)
     }
 
     fn build_with(
@@ -115,6 +120,7 @@ impl Harness {
         h: u16,
         extra: &dyn Fn(&Path),
         vars: &[(&str, &str)],
+        live: bool,
     ) -> Self {
         // Day grouping and every time shown use the local zone.
         std::env::set_var("TZ", "UTC");
@@ -142,7 +148,9 @@ impl Harness {
             config.save(&config_path).unwrap();
         }
         let mut core = Aigrep::open(env.clone()).unwrap();
-        core.rescan(&mut |_| {}).unwrap();
+        if !live {
+            core.rescan(&mut |_| {}).unwrap();
+        }
         let options = AppOptions {
             config_path,
             home: env.home().clone(),
@@ -151,13 +159,34 @@ impl Harness {
             project_exists: Box::new(|p: &Path| p != Path::new("/tmp/gone")),
             hook: HookEnv::detect(&env, aigrep_core::hook::Platform::Linux),
         };
-        let app = App::new(core, options);
+        let app = if live {
+            let mut app = App::new(core.reader().unwrap(), options);
+            app.attach(Indexer::spawn(core, LiveOptions::default()));
+            app
+        } else {
+            App::new(core, options)
+        };
         Harness {
             app,
             home,
             aigrep_home,
             term: Terminal::new(TestBackend::new(w, h)).unwrap(),
         }
+    }
+
+    /// Draws and ticks (every 20 ms), like the event loop, until `done` holds; false after
+    /// `secs`.
+    pub fn tick_until(&mut self, secs: u64, mut done: impl FnMut(&mut Self) -> bool) -> bool {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+        while std::time::Instant::now() < deadline {
+            self.draw();
+            self.app.tick();
+            if done(self) {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        false
     }
 
     pub fn resize(&mut self, w: u16, h: u16) {
