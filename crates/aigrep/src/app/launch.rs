@@ -30,6 +30,13 @@ impl ActionEnv {
     }
 }
 
+/// How a session resumes: the command and the folder it runs in (the project, else the home).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResumePlan {
+    pub argv: Vec<String>,
+    pub dir: PathBuf,
+}
+
 /// A resume picked in a modal, run after the TUI closes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingResume {
@@ -57,8 +64,8 @@ impl App {
                 return Some(r.session.clone());
             }
         }
-        let (g, s, _) = self.current()?;
-        Some(self.outcome.groups()[g].sessions[s].session.clone())
+        let pos = self.current()?;
+        Some(self.session_at(pos).session.clone())
     }
 
     /// The session's project when its folder is gone (`(no project)` is never an orphan).
@@ -134,7 +141,7 @@ impl App {
             return self.open_orphan();
         }
         if let Resume::Off(why) = Resume::of(&s) {
-            let name = harness_name(&s);
+            let name = s.harness_name();
             let text = format!("{name} can't resume this session · {why}");
             return self.show_toast(&text, ToastKind::Warn);
         }
@@ -181,20 +188,20 @@ impl App {
         self.show_toast(&text, ToastKind::Info);
     }
 
-    /// The target's resume argv and folder (the project, else the home), or why not.
-    pub fn resume_plan(&self) -> Option<Result<(Vec<String>, PathBuf), String>> {
+    /// The target's resume command and folder, or why not.
+    pub fn resume_plan(&self) -> Option<Result<ResumePlan, String>> {
         let s = self.target()?;
         let Resume::Command { template, .. } = Resume::of(s) else {
             return None;
         };
         let dir = s.project.clone().unwrap_or_else(|| self.opts.home.clone());
-        Some(actions::resume_argv(template, s).map(|argv| (argv, dir)))
+        Some(actions::resume_argv(template, s).map(|argv| ResumePlan { argv, dir }))
     }
 
     /// The command as shown and copied.
     pub fn resume_line(&self) -> Option<String> {
         match self.resume_plan()? {
-            Ok((argv, _)) => Some(actions::command_line(&argv)),
+            Ok(plan) => Some(actions::command_line(&plan.argv)),
             Err(_) => None,
         }
     }
@@ -210,7 +217,7 @@ impl App {
     }
 
     /// The plan, or a warn toast when the template can't be split.
-    fn plan(&mut self) -> Option<(Vec<String>, PathBuf)> {
+    fn plan(&mut self) -> Option<ResumePlan> {
         match self.resume_plan()? {
             Ok(plan) => Some(plan),
             Err(e) => {
@@ -221,12 +228,12 @@ impl App {
     }
 
     /// Leaves the TUI to resume in `dir`; `cd` writes it to the hook's cd file first.
-    fn start_resume(&mut self, argv: Vec<String>, dir: PathBuf, cd: bool) -> Control {
+    fn start_resume(&mut self, ResumePlan { argv, dir }: ResumePlan, cd: bool) -> Control {
         let s = self.target().expect("a target");
         let id: String = s.key.id.chars().take(8).collect();
         let line = format!(
             "aigrep · resuming {id} in {} · {}",
-            harness_name(s),
+            s.harness_name(),
             self.display_path(&dir)
         );
         self.modals.pop();
@@ -243,20 +250,20 @@ impl App {
     pub(crate) fn resume_key(&mut self, code: KeyCode) -> Control {
         match code {
             KeyCode::Enter => {
-                let Some((argv, dir)) = self.plan() else {
+                let Some(plan) = self.plan() else {
                     return Control::Continue;
                 };
-                if !self.on_path(&argv) {
+                if !self.on_path(&plan.argv) {
                     return Control::Continue;
                 }
                 let cd = self.target().is_some_and(|s| s.project.is_some());
-                return self.start_resume(argv, dir, cd);
+                return self.start_resume(plan, cd);
             }
             KeyCode::Char('o') => {
                 let Some(pane) = self.pane() else {
                     return Control::Continue;
                 };
-                let Some((argv, dir)) = self.plan() else {
+                let Some(ResumePlan { argv, dir }) = self.plan() else {
                     return Control::Continue;
                 };
                 if !self.on_path(&argv) {
@@ -294,7 +301,7 @@ impl App {
             } => Ok(()),
             Resume::Command { .. } => Err(format!(
                 "{} resumes only from the project folder",
-                harness_name(s)
+                s.harness_name()
             )),
             Resume::Off(why) => Err(format!("resume: {why}")),
         }
@@ -320,14 +327,14 @@ impl App {
                 self.show_toast(&format!("copied {shown} (folder deleted)"), ToastKind::Good);
             }
             KeyCode::Char('r') if self.resume_in_home().is_ok() => {
-                let Some((argv, _)) = self.plan() else {
+                let Some(plan) = self.plan() else {
                     return Control::Continue;
                 };
-                if !self.on_path(&argv) {
+                if !self.on_path(&plan.argv) {
                     return Control::Continue;
                 }
-                let home = self.opts.home.clone();
-                return self.start_resume(argv, home, false);
+                let dir = self.opts.home.clone();
+                return self.start_resume(ResumePlan { dir, ..plan }, false);
             }
             _ => {}
         }
@@ -351,9 +358,4 @@ impl App {
             }])
             .collect()
     }
-}
-
-/// `Claude Code`, from the adapter table.
-pub fn harness_name(s: &SessionSummary) -> &'static str {
-    actions::info(s).map_or("this harness", |i| i.name)
 }

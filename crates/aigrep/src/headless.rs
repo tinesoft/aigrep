@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use aigrep_core::adapters::{registry, AdapterWarning};
+use aigrep_core::adapters::AdapterWarning;
 use aigrep_core::{
     HarnessId, HitResult, ResumeSpec, SearchResults, SessionKind, SessionSummary, Source, Support,
 };
@@ -17,7 +17,7 @@ pub fn print_results(results: &SearchResults, out: &mut impl Write) -> io::Resul
         return writeln!(out, "0 hits");
     }
     for group in &results.groups {
-        let name = group.harness.map_or("", harness_name);
+        let name = group.harness.map_or("", HarnessId::name);
         writeln!(
             out,
             "{} · {name} · {} · {}",
@@ -86,7 +86,7 @@ pub fn print_sessions(sessions: &[SessionSummary], out: &mut impl Write) -> io::
             out,
             "{} · {} · {}",
             harness.code(),
-            harness_name(harness),
+            harness.name(),
             count(group.len(), "session")
         )?;
         for s in group {
@@ -119,13 +119,6 @@ fn session_json(s: &SessionSummary) -> Value {
         "kind": match s.kind { SessionKind::Main => "main", SessionKind::Subagent => "subagent" },
         "parent": s.parent.as_ref().map(|p| &p.id),
     })
-}
-
-fn harness_name(id: HarnessId) -> &'static str {
-    registry()
-        .iter()
-        .find(|a| a.info().id == id)
-        .map_or("", |a| a.info().name)
 }
 
 /// `  <updated>  <project>  ⎇ <branch>  <short id>`

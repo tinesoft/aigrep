@@ -221,7 +221,7 @@ fn selected(c: &mut Canvas, app: &mut App, groups: &[aigrep_core::ResultGroup], 
     let room = |x: i32| rx - 2 - x;
     let mut x = r.x + 3;
     x += c.chip(x, y, ss.key.harness) + 1;
-    let name = info(ss.key.harness).map_or(ss.key.harness.code(), |i| i.name);
+    let name = ss.harness_name();
     x += c.text(x, y, &clip(name, room(x)), p.fg, None, true) + 2;
     let orphan = ss
         .project

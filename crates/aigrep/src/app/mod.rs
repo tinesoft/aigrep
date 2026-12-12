@@ -6,8 +6,8 @@
 //! dispatched from `ui::draw`, and its hints in `ui::chrome::hints`. Adding a modal: a [`Modal`]
 //! variant, its keys in [`App::modal_key`], and its body in `ui::modals`.
 
-mod actions;
 mod exit;
+mod hit_actions;
 mod launch;
 mod live;
 mod reader;
@@ -24,7 +24,8 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use aigrep_core::{
-    Aigrep, Error, Grouping, HarnessId, IndexStats, MatchMode, Message, Query, SessionKey, Sort,
+    Aigrep, Error, Grouping, HarnessId, IndexStats, MatchMode, Message, Query, SessionKey,
+    SessionResult, Sort,
 };
 use chrono::{DateTime, Utc};
 use ratatui::crossterm::event::{
@@ -32,9 +33,9 @@ use ratatui::crossterm::event::{
 };
 use ratatui::Frame;
 
-pub use actions::{Clipboard, ExportState, RevealPreview, EXPORT_ROWS};
 pub use exit::{Effect, HookEnv};
-pub use launch::{harness_name, ActionEnv, PendingResume};
+pub use hit_actions::{Clipboard, ExportState, RevealPreview, EXPORT_ROWS};
+pub use launch::{ActionEnv, PendingResume, ResumePlan};
 pub use live::Live;
 pub use reader::Reader;
 pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
@@ -63,6 +64,15 @@ const TRY: [(&str, MatchMode); 5] = [
 /// Ticks are 120 ms apart (the prototype's interval); a toast lasts ~2.6 s.
 pub const TICK_MS: u64 = 120;
 const TOAST_TICKS: u64 = 22;
+
+/// Where a hit is in the results: group, session in the group, hit in the session (a session
+/// without hits loaded points at hit 0).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HitPos {
+    pub group: usize,
+    pub session: usize,
+    pub hit: usize,
+}
 
 /// What the event loop does after an event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,7 +265,7 @@ pub struct App {
     project_cache: RefCell<Option<HashMap<PathBuf, aigrep_core::ProjectInfo>>>,
     /// [`App::checked_out`]'s cache.
     heads: RefCell<HashMap<PathBuf, Option<String>>>,
-    acts: actions::ActionState,
+    acts: hit_actions::ActionState,
     pub(crate) src: sources::SourcesState,
 }
 
@@ -671,7 +681,7 @@ impl App {
                 .collect(),
             _ => vec![],
         };
-        want.extend(self.current().map(|(g, s, _)| (g, s)));
+        want.extend(self.current().map(|p| (p.group, p.session)));
         want.retain(|&(g, s)| {
             let sr = &results.groups[g].sessions[s];
             sr.hits.is_empty() && sr.hit_count > 0
@@ -889,31 +899,41 @@ impl App {
         })
     }
 
-    /// The hit the selection points at, as (group, session, hit) (the prototype's `cur`).
-    pub fn current(&self) -> Option<(usize, usize, usize)> {
-        if self.screen == Screen::Split {
-            return self.split_current();
-        }
-        if self.screen == Screen::Timeline {
+    /// The hit the selection points at (the prototype's `cur`).
+    pub fn current(&self) -> Option<HitPos> {
+        let (g, s, h) = if self.screen == Screen::Split {
+            self.split_current()?
+        } else if self.screen == Screen::Timeline {
             let (g, s) = self.timeline.current(&self.timeline_days())?;
-            return Some((g, s, 0));
-        }
-        if self.screen == Screen::Tree {
+            (g, s, 0)
+        } else if self.screen == Screen::Tree {
             let rows = self.tree_rows();
-            return rows.get(self.tree.selected(&rows)?)?.session();
-        }
-        let rows = self.rows();
-        let row = *rows.get(self.selected()?)?;
-        let groups = self.outcome.groups();
-        match row {
-            Row::Hit { g, s, h } => Some((g, s, h)),
-            Row::Session { g, s, .. } => Some((g, s, 0)),
-            Row::Group { g, .. } => (!groups[g].sessions.is_empty()).then_some((g, 0, 0)),
-            Row::More { g, .. } => {
-                let shown = self.shape.shown(&groups[g], self.grouping);
-                Some((g, shown.saturating_sub(1), 0))
+            rows.get(self.tree.selected(&rows)?)?.session()?
+        } else {
+            let rows = self.rows();
+            let row = *rows.get(self.selected()?)?;
+            let groups = self.outcome.groups();
+            match row {
+                Row::Hit { g, s, h } => (g, s, h),
+                Row::Session { g, s, .. } => (g, s, 0),
+                Row::Group { g, .. } if groups[g].sessions.is_empty() => return None,
+                Row::Group { g, .. } => (g, 0, 0),
+                Row::More { g, .. } => {
+                    let shown = self.shape.shown(&groups[g], self.grouping);
+                    (g, shown.saturating_sub(1), 0)
+                }
             }
-        }
+        };
+        Some(HitPos {
+            group: g,
+            session: s,
+            hit: h,
+        })
+    }
+
+    /// The result session at `pos`.
+    pub fn session_at(&self, pos: HitPos) -> &SessionResult {
+        &self.outcome.groups()[pos.group].sessions[pos.session]
     }
 
     fn move_sel(&mut self, d: isize) {

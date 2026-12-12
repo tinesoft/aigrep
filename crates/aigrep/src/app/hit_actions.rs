@@ -171,8 +171,8 @@ impl App {
                     .map_or_else(|| r.hits.clone(), |(_, hits)| hits.clone()),
             });
         }
-        let (g, s, h) = self.current()?;
-        let sr = &self.outcome.groups()[g].sessions[s];
+        let pos = self.current()?;
+        let (sr, h) = (self.session_at(pos), pos.hit);
         Some(Target {
             session: sr.session.clone(),
             hit: sr.hits.get(h).map(|h| h.hit.msg_idx),
