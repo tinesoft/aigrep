@@ -3,7 +3,7 @@
 //! from its store through the core and lasts until the user leaves the session.
 
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use aigrep_core::export::{self, ExportOptions};
 use aigrep_core::hook::Platform;
@@ -309,10 +309,13 @@ impl App {
         self.modals.push(Modal::Export);
     }
 
-    /// The file the export writes: `~/Downloads/<date> <project> <harness> <id>.md`.
+    /// The file the export writes: `~/Downloads/<date> <project> <harness> <id>.md`, or the
+    /// first of `… (2).md`, `… (3).md`… that doesn't exist: an export never overwrites.
     pub fn export_path(&self) -> Option<PathBuf> {
         let s = self.acts.export.session()?;
-        Some(self.opts.home.join("Downloads").join(export::file_name(s)))
+        Some(free_path(
+            &self.opts.home.join("Downloads").join(export::file_name(s)),
+        ))
     }
 
     /// The bold-hits option's label: the query's free text.
@@ -369,15 +372,9 @@ impl App {
             }
         };
         let text = export::markdown(&t.session, &messages, &hits, &opts);
-        let project = t
-            .session
-            .project
-            .as_deref()
-            .and_then(|p| p.file_name())
-            .map_or_else(|| "no-project".into(), |n| n.to_string_lossy().into_owned());
-        let date = t.session.updated.with_timezone(&Local).format("%Y-%m-%d");
         let toast = format!(
-            "wrote ~/Downloads/{date} {project}….md · {}{}",
+            "wrote {} · {}{}",
+            self.display_path(&path),
             super::plural(messages.len(), "message"),
             if opts.redact { " · redacted" } else { "" }
         );
@@ -612,4 +609,21 @@ mod tests {
         assert_eq!(t, (String::new(), "ghp_…████████".into()));
         assert_eq!(token("nothing here"), None);
     }
+}
+
+/// `path`, or the first `<stem> (n).<ext>` (n = 2, 3, …) that doesn't exist.
+fn free_path(path: &Path) -> PathBuf {
+    if !path.exists() {
+        return path.to_path_buf();
+    }
+    let stem = path
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let ext = path
+        .extension()
+        .map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
+    (2..)
+        .map(|n| path.with_file_name(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists())
+        .expect("a free name")
 }
