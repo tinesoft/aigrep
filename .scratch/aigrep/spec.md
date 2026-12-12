@@ -333,6 +333,8 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
   reader and `--json`.
 - A session's relevance is its best hit's score × `0.5 + 0.5·2^(−age_days/30)`. Groups are ordered
   by hit count. The relevance bar is normalised against the best result.
+- Date facets use overlap semantics: `after:t` keeps sessions updated at or after t, `before:t`
+  sessions started before t (a session spanning t matches both).
 - A query with facets or `-term`s but no positive term lists every session they admit, without
   hits, ranked by recency alone (relevance = the recency weight).
 

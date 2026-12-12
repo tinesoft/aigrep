@@ -100,6 +100,12 @@ A `key:value` filter in a query (`harness:`, `role:`, `after:`, `before:`, `proj
 `model:`).
 _Avoid_: Filter, tag
 
+**Date facet**:
+`after:` or `before:`. Both keep the sessions whose span overlaps the window: `after:t` keeps
+sessions last updated at or after t, `before:t` sessions started before t, so a session running
+across t matches both.
+_Avoid_: Date filter, date range
+
 **Match mode**:
 How free text matches: literal, regex or fuzzy (semantic is planned).
 _Avoid_: Search type
