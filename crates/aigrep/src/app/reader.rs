@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use aigrep_core::{SessionResult, SessionSummary, Transcript};
+use aigrep_core::{SessionHits, SessionSummary, Transcript};
 
 use super::Screen;
 use ratatui::crossterm::event::KeyCode;
@@ -35,7 +35,7 @@ pub struct Reader {
 }
 
 impl Reader {
-    pub fn new(sr: &SessionResult, hit: usize, transcript: Transcript, prev: Screen) -> Self {
+    pub fn new(sr: &SessionHits, hit: usize, transcript: Transcript, prev: Screen) -> Self {
         Reader {
             session: sr.session.clone(),
             transcript,

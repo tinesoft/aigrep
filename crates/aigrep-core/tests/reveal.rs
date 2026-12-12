@@ -3,7 +3,7 @@
 mod common;
 
 use aigrep_core::export::{self, ExportOptions};
-use aigrep_core::{Aigrep, HarnessId, Query, SessionResult, REDACTION_MARK};
+use aigrep_core::{Aigrep, HarnessId, Query, SessionHits, REDACTION_MARK};
 use common::Fixture;
 
 /// The fake secrets planted in `fixtures/secrets` (random; not real credentials).
@@ -15,7 +15,7 @@ fn indexed(fx: &Fixture) -> Aigrep {
     core
 }
 
-fn first(core: &Aigrep, q: &str, h: HarnessId) -> SessionResult {
+fn first(core: &Aigrep, q: &str, h: HarnessId) -> SessionHits {
     let results = core.search(&Query::literal(q)).unwrap();
     results
         .groups

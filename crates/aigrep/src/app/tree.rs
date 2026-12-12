@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use aigrep_core::{HarnessId, ProjectInfo, ResultGroup, Sort};
+use aigrep_core::{HarnessId, ProjectInfo, SessionGroup, Sort};
 use ratatui::crossterm::event::KeyCode;
 
 /// One visible tree row. Sessions are (group, session) indexes into `outcome.groups()`.
@@ -67,7 +67,7 @@ pub struct Tree {
     pub open: HashMap<String, bool>,
 }
 
-fn row_key(groups: &[ResultGroup], row: &TreeRow) -> Option<String> {
+fn row_key(groups: &[SessionGroup], row: &TreeRow) -> Option<String> {
     Some(match row {
         TreeRow::Harness { h, .. } => format!("h:{}", h.code()),
         TreeRow::Project { h, path, .. } => format!(
@@ -87,7 +87,7 @@ fn row_key(groups: &[ResultGroup], row: &TreeRow) -> Option<String> {
 /// Sessions in the order of the sort, bucketed by harness (most hits first) then by project
 /// (first seen first). By default the first two harnesses are open, with their first project
 /// and its first session.
-pub fn rows(groups: &[ResultGroup], sort: Sort, open: &HashMap<String, bool>) -> Vec<TreeRow> {
+pub fn rows(groups: &[SessionGroup], sort: Sort, open: &HashMap<String, bool>) -> Vec<TreeRow> {
     let mut sessions: Vec<(usize, usize)> = groups
         .iter()
         .enumerate()
@@ -194,7 +194,7 @@ impl Tree {
     }
 
     /// Opens or closes a row (hits have nothing to fold).
-    pub fn toggle(&mut self, groups: &[ResultGroup], row: &TreeRow) {
+    pub fn toggle(&mut self, groups: &[SessionGroup], row: &TreeRow) {
         let open = match row {
             TreeRow::Harness { open, .. }
             | TreeRow::Project { open, .. }
@@ -207,7 +207,7 @@ impl Tree {
     }
 
     /// `h`/`←`: closes an open row, else selects its parent.
-    pub fn left(&mut self, groups: &[ResultGroup], rows: &[TreeRow]) {
+    pub fn left(&mut self, groups: &[SessionGroup], rows: &[TreeRow]) {
         let Some(sel) = self.selected(rows) else {
             return;
         };
@@ -222,7 +222,7 @@ impl Tree {
     }
 
     /// `l`/`→`: opens a closed row, else steps down.
-    pub fn right(&mut self, groups: &[ResultGroup], rows: &[TreeRow]) {
+    pub fn right(&mut self, groups: &[SessionGroup], rows: &[TreeRow]) {
         let Some(sel) = self.selected(rows) else {
             return;
         };

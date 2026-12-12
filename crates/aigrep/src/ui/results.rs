@@ -369,7 +369,7 @@ pub(crate) fn shell_prefix(
 fn context(
     c: &mut Canvas,
     app: &mut App,
-    groups: &[aigrep_core::ResultGroup],
+    groups: &[aigrep_core::SessionGroup],
     (g, s, h): (usize, usize, usize),
     r: Rect32,
     ix: i32,

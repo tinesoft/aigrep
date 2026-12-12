@@ -192,7 +192,7 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
 }
 
 /// The selected session: header, hits, actions.
-fn selected(c: &mut Canvas, app: &mut App, groups: &[aigrep_core::ResultGroup], r: Rect32) {
+fn selected(c: &mut Canvas, app: &mut App, groups: &[aigrep_core::SessionGroup], r: Rect32) {
     let p = c.p;
     let Some((g, s)) = app.timeline.current(&app.timeline_days()) else {
         c.boxed(r, Some("No sessions this day"), p.border, p.dim, false);

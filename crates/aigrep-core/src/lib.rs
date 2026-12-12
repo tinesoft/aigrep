@@ -30,8 +30,8 @@ pub use live::{IndexEvent, Indexer, LiveOptions, Trigger, Watching};
 pub use model::*;
 pub use parse::{tokenize, MatchMode, Token, TokenKind};
 pub use query::{
-    Grouping, HitResult, ProjectInfo, Query, ResultGroup, SearchResults, SessionResult,
-    SessionSummary, Sort, HITS_PER_SESSION,
+    Grouping, HitMessage, ProjectInfo, Query, Search, SessionGroup, SessionHits, SessionSummary,
+    Sort, HITS_PER_SESSION,
 };
 pub use redact::{redact, secrets, MARK as REDACTION_MARK};
 pub use sources::{note, reads, Source};
@@ -133,18 +133,18 @@ impl Aigrep {
     }
 
     /// Runs a query. Invalid tokens are ignored; only an invalid regex is an error.
-    pub fn search(&self, query: &Query) -> Result<SearchResults> {
+    pub fn search(&self, query: &Query) -> Result<Search> {
         self.search_at(query, Utc::now())
     }
 
     /// [`Aigrep::search`] as if it were `now`: recency and `after:7d`-style facets use it.
-    pub fn search_at(&self, query: &Query, now: DateTime<Utc>) -> Result<SearchResults> {
+    pub fn search_at(&self, query: &Query, now: DateTime<Utc>) -> Result<Search> {
         query::search(&self.index.conn, query, now)
     }
 
     /// Every hit `query` has in one session, uncapped, in message order: for a session listed
     /// past the query's hit budget (its `hits` empty), once it is opened.
-    pub fn session_hits(&self, key: &SessionKey, query: &Query) -> Result<Vec<HitResult>> {
+    pub fn session_hits(&self, key: &SessionKey, query: &Query) -> Result<Vec<HitMessage>> {
         query::session_hits(&self.index.conn, key, query)
     }
 

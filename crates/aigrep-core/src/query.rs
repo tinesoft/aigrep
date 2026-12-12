@@ -76,7 +76,7 @@ pub struct Query {
     /// How many hits come back with their text, at most [`HITS_PER_SESSION`] per session, in
     /// rank order; `None` returns every hit. This is what keeps a search under its 50 ms budget
     /// when a common word hits most messages. Counts still cover every hit, except in
-    /// [`SearchResults::partial`] results.
+    /// [`Search::partial`] results.
     pub max_hits: Option<usize>,
 }
 
@@ -148,7 +148,7 @@ impl SessionSummary {
 
 /// A hit together with the message it points at.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct HitResult {
+pub struct HitMessage {
     pub hit: Hit,
     pub role: Role,
     pub ts: Option<DateTime<Utc>>,
@@ -157,7 +157,7 @@ pub struct HitResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct SessionResult {
+pub struct SessionHits {
     pub session: SessionSummary,
     /// Normalised against the best session in the results: the best is `1.0`.
     pub relevance: f32,
@@ -165,24 +165,24 @@ pub struct SessionResult {
     pub hit_count: usize,
     /// In message order. A capped query (see [`Query::max_hits`]) keeps only the first few, and
     /// none past its budget, so this can be shorter than `hit_count`, even empty.
-    pub hits: Vec<HitResult>,
+    pub hits: Vec<HitMessage>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct ResultGroup {
+pub struct SessionGroup {
     /// Set when grouping by harness.
     pub harness: Option<HarnessId>,
     /// The harness code, the project path (or `(no project)`), the day, or `all`.
     pub label: String,
     pub hit_count: usize,
     /// In the query's sort order.
-    pub sessions: Vec<SessionResult>,
+    pub sessions: Vec<SessionHits>,
 }
 
 /// Groups ordered by hit count.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct SearchResults {
-    pub groups: Vec<ResultGroup>,
+pub struct Search {
+    pub groups: Vec<SessionGroup>,
     pub hit_count: usize,
     pub session_count: usize,
     /// A capped query that has to read message text (short terms, regex, fuzzy) stopped once it
@@ -415,11 +415,7 @@ pub const HITS_PER_SESSION: usize = 20;
 /// newest sessions first, before it settles for `partial` results.
 const SCAN_BYTES: usize = 8 << 20;
 
-pub(crate) fn search(
-    conn: &Connection,
-    query: &Query,
-    now: DateTime<Utc>,
-) -> Result<SearchResults> {
+pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Result<Search> {
     let parsed = parse(&query.text, query.mode);
     let plan = plan(&query.text, &parsed, query.mode)?;
     let spans = Spans::visible(conn)?;
@@ -428,7 +424,7 @@ pub(crate) fn search(
         None => literal_excludes(&query.text, &parsed, query.mode),
     };
     let excluded = excluded_sessions(conn, &spans, &excludes)?;
-    let filter = Filter {
+    let admission = Admission {
         session: parsed
             .facets
             .iter()
@@ -444,19 +440,19 @@ pub(crate) fn search(
     };
     let mut sessions = Sessions::default();
     let Some(mut plan) = plan else {
-        return browse(conn, &spans, &filter, &mut sessions, query, now);
+        return browse(conn, &spans, &admission, &mut sessions, query, now);
     };
     let found = if plan.exact {
         let expr = plan
             .fts
             .clone()
             .expect("an exact plan has an FTS expression");
-        find_exact(conn, &spans, &filter, &mut sessions, &expr)?
+        find_exact(conn, &spans, &admission, &mut sessions, &expr)?
     } else {
         find_verified(
             conn,
             &spans,
-            &filter,
+            &admission,
             &mut sessions,
             &mut plan,
             query.max_hits,
@@ -470,11 +466,11 @@ pub(crate) fn search(
     // Without bm25 scores (too many hits to score), sessions rank by hit count.
     let best_hit = plan.best_hit && scored;
 
-    let mut ranked: Vec<(SessionResult, Vec<Found>)> = Vec::with_capacity(found.len());
+    let mut ranked: Vec<(SessionHits, Vec<Found>)> = Vec::with_capacity(found.len());
     for (row, hits) in found {
         let summary = sessions.0.remove(&row).flatten().expect("admitted");
         ranked.push((
-            SessionResult {
+            SessionHits {
                 session: summary,
                 relevance: session_score(&hits, best_hit),
                 hit_count: hits.len(),
@@ -509,7 +505,7 @@ pub(crate) fn search(
                     }
                 }
             };
-            result.hits.push(HitResult {
+            result.hits.push(HitMessage {
                 hit: Hit {
                     session: result.session.key.clone(),
                     msg_idx: msg.idx,
@@ -535,7 +531,7 @@ pub(crate) fn session_hits(
     conn: &Connection,
     key: &SessionKey,
     query: &Query,
-) -> Result<Vec<HitResult>> {
+) -> Result<Vec<HitMessage>> {
     let parsed = parse(&query.text, query.mode);
     let Some(mut plan) = plan(&query.text, &parsed, query.mode)? else {
         return Ok(vec![]);
@@ -570,7 +566,7 @@ pub(crate) fn session_hits(
             continue;
         }
         if let Some((ranges, score)) = plan.matcher.find(&msg.text) {
-            out.push(HitResult {
+            out.push(HitMessage {
                 hit: Hit {
                     session: key.clone(),
                     msg_idx: msg.idx,
@@ -592,19 +588,19 @@ pub(crate) fn session_hits(
 fn browse(
     conn: &Connection,
     spans: &Spans,
-    filter: &Filter,
+    admission: &Admission,
     sessions: &mut Sessions,
     query: &Query,
     now: DateTime<Utc>,
-) -> Result<SearchResults> {
-    let mut ranked: Vec<(SessionResult, ())> = vec![];
+) -> Result<Search> {
+    let mut ranked: Vec<(SessionHits, ())> = vec![];
     for span in &spans.0 {
-        if !filter.session(conn, sessions, span.row)? {
+        if !admission.session(conn, sessions, span.row)? {
             continue;
         }
         let summary = sessions.0.remove(&span.row).flatten().expect("admitted");
         ranked.push((
-            SessionResult {
+            SessionHits {
                 session: summary,
                 relevance: 1.0,
                 hit_count: 0,
@@ -621,7 +617,7 @@ fn browse(
 }
 
 /// What admits a matching message, besides the match itself.
-struct Filter<'a> {
+struct Admission<'a> {
     session: Vec<&'a Facet>,
     role: Vec<&'a Facet>,
     /// Session rows dropped by a `-term`.
@@ -629,7 +625,7 @@ struct Filter<'a> {
     now: DateTime<Utc>,
 }
 
-impl Filter<'_> {
+impl Admission<'_> {
     fn role(&self, role: Role) -> bool {
         self.role
             .iter()
@@ -653,7 +649,7 @@ impl Filter<'_> {
 /// What a finder found: hits by session row.
 struct Finds {
     sessions: HashMap<i64, Vec<Found>>,
-    /// The scan stopped early (see [`SearchResults::partial`]).
+    /// The scan stopped early (see [`Search::partial`]).
     partial: bool,
     /// Hits carry their bm25 score.
     scored: bool,
@@ -733,27 +729,27 @@ fn fts_scores(
 fn find_exact(
     conn: &Connection,
     spans: &Spans,
-    filter: &Filter,
+    admission: &Admission,
     sessions: &mut Sessions,
     expr: &str,
 ) -> Result<Finds> {
     let mut found: HashMap<i64, Vec<Found>> = HashMap::new();
     let mut admitted: HashMap<i64, bool> = HashMap::new();
     let mut admitted_spans = vec![];
-    let rows = fts_rows(conn, expr, !filter.role.is_empty())?;
+    let rows = fts_rows(conn, expr, !admission.role.is_empty())?;
     let matched = rows.len();
     for (id, role) in rows {
         let Some(at) = spans.index_of(id) else {
             continue;
         };
         let session = spans.0[at].row;
-        if role.is_some_and(|role| !filter.role(role)) {
+        if role.is_some_and(|role| !admission.role(role)) {
             continue;
         }
         let ok = match admitted.get(&session) {
             Some(ok) => *ok,
             None => {
-                let ok = filter.session(conn, sessions, session)?;
+                let ok = admission.session(conn, sessions, session)?;
                 admitted.insert(session, ok);
                 if ok {
                     admitted_spans.push((spans.0[at].first, spans.0[at].last));
@@ -788,7 +784,7 @@ fn find_exact(
 fn find_verified(
     conn: &Connection,
     spans: &Spans,
-    filter: &Filter,
+    admission: &Admission,
     sessions: &mut Sessions,
     plan: &mut Plan,
     max_hits: Option<usize>,
@@ -810,7 +806,7 @@ fn find_verified(
             let mut admitted = vec![];
             let mut dropped = vec![];
             for (&at, ids) in &by_span {
-                if filter.session(conn, sessions, spans.0[at].row)? {
+                if admission.session(conn, sessions, spans.0[at].row)? {
                     admitted.push((at, ids.len()));
                 } else {
                     dropped.push(at);
@@ -862,13 +858,13 @@ fn find_verified(
             });
         }
         let span = &spans.0[at];
-        if !filter.session(conn, sessions, span.row)? {
+        if !admission.session(conn, sessions, span.row)? {
             continue;
         }
         let mut hits = vec![];
         let mut check = |id: i64, msg: Msg, bm25: Option<f32>| {
             read += msg.text.len();
-            if !filter.role(msg.role) {
+            if !admission.role(msg.role) {
                 return;
             }
             if let Some((ranges, score)) = plan.matcher.find(&msg.text) {
@@ -1064,7 +1060,7 @@ fn session_score(hits: &[Found], best_hit: bool) -> f32 {
 
 /// Weighs each session's raw score (in `relevance`) by recency, normalises to the best = 1.0,
 /// sorts, and applies the query's limit.
-fn rank<T>(sessions: &mut Vec<(SessionResult, T)>, query: &Query, now: DateTime<Utc>) {
+fn rank<T>(sessions: &mut Vec<(SessionHits, T)>, query: &Query, now: DateTime<Utc>) {
     for (s, _) in sessions.iter_mut() {
         let age_days = (now - s.session.updated).num_seconds().max(0) as f32 / 86_400.0;
         s.relevance *= 0.5 + 0.5 * (-age_days / 30.0).exp2();
@@ -1092,8 +1088,8 @@ fn rank<T>(sessions: &mut Vec<(SessionResult, T)>, query: &Query, now: DateTime<
 }
 
 /// Groups ranked sessions, keeping their order; groups ordered by hit count.
-fn group(sessions: Vec<SessionResult>, grouping: Grouping) -> SearchResults {
-    let mut groups: Vec<ResultGroup> = vec![];
+fn group(sessions: Vec<SessionHits>, grouping: Grouping) -> Search {
+    let mut groups: Vec<SessionGroup> = vec![];
     let mut by_label: HashMap<String, usize> = HashMap::new();
     // Local day labels per quarter hour of UTC: the zone lookup is slow, and every UTC offset
     // is a whole number of quarter hours, so a local day starts on a quarter hour.
@@ -1112,7 +1108,7 @@ fn group(sessions: Vec<SessionResult>, grouping: Grouping) -> SearchResults {
             Some(at) => *at,
             None => {
                 by_label.insert(label.clone(), groups.len());
-                groups.push(ResultGroup {
+                groups.push(SessionGroup {
                     harness,
                     label,
                     hit_count: 0,
@@ -1130,7 +1126,7 @@ fn group(sessions: Vec<SessionResult>, grouping: Grouping) -> SearchResults {
             .then(a.harness.cmp(&b.harness))
             .then(a.label.cmp(&b.label))
     });
-    SearchResults {
+    Search {
         hit_count: groups.iter().map(|g| g.hit_count).sum(),
         session_count: groups.iter().map(|g| g.sessions.len()).sum(),
         groups,
