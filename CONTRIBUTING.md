@@ -217,11 +217,16 @@ conventional commits:
 pnpm release:dry    # preview the next version and changelog locally
 ```
 
-Merging `develop` into `main` runs `.github/workflows/release.yml`: it tests the tree, bumps the
+Fast-forwarding `main` to `develop` (`git push origin develop:main`) runs
+`.github/workflows/release.yml`: it tests the tree, bumps the
 version, writes `CHANGELOG.md`, tags `v<version>`, cross-compiles both binaries for every platform,
 attests them, uploads them (archives and the Windows MSI) to the GitHub Release, and publishes the
 crates to crates.io and the packages to npm (one per platform as `optionalDependencies` of
 `aigrep`, so `npx aigrep` needs no separate install).
+
+Then it brings the release commit and tag back to `develop` without a merge commit: `develop` is
+fast-forwarded to `main`, or, when `develop` has moved on since, a `chore/back-merge-main` PR is
+opened to rebase-merge.
 
 The very first release (1.0.0) only runs by hand: **Actions → Release → Run workflow** with
 `first_release` ticked. See `tools/scripts/check-release.sh`.
