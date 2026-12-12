@@ -142,6 +142,12 @@ impl Aigrep {
         query::search(&self.index.conn, query, now)
     }
 
+    /// Every hit `query` has in one session, uncapped, in message order: for a session listed
+    /// past the query's hit budget (its `hits` empty), once it is opened.
+    pub fn session_hits(&self, key: &SessionKey, query: &Query) -> Result<Vec<HitResult>> {
+        query::session_hits(&self.index.conn, key, query)
+    }
+
     /// Visible sessions with a message that touched `path`, newest first. A relative path
     /// matches any recorded path ending with its components.
     pub fn sessions_touching(&self, path: &Path) -> Result<Vec<SessionSummary>> {

@@ -390,6 +390,7 @@ impl App {
         self.tick += 1;
         self.pump();
         self.sources_tick();
+        self.fill_hits();
         if self.toast.as_ref().is_some_and(|t| self.tick >= t.until) {
             self.toast = None;
         }
@@ -398,6 +399,7 @@ impl App {
     pub fn mouse(&mut self, ev: MouseEvent) -> Control {
         let control = self.mouse_event(ev);
         self.sync_reveal();
+        self.fill_hits();
         control
     }
 
@@ -497,6 +499,7 @@ impl App {
     pub fn key(&mut self, ev: KeyEvent) -> Control {
         let control = self.key_event(ev);
         self.sync_reveal();
+        self.fill_hits();
         control
     }
 
@@ -742,10 +745,79 @@ impl App {
         let Some((g, s, h)) = self.current() else {
             return;
         };
+        self.reader = Some(self.reader_at(g, s, h, self.screen));
+        self.screen = Screen::Reader;
+    }
+
+    /// A reader on a result session at hit `h`, with every hit of the session for `n`/`N`
+    /// (a capped query keeps only the first few).
+    pub(crate) fn reader_at(&self, g: usize, s: usize, h: usize, prev: Screen) -> Reader {
         let sr = &self.outcome.groups()[g].sessions[s];
         let transcript = self.core.transcript(&sr.session.key).unwrap_or_default();
-        self.reader = Some(Reader::new(sr, h, transcript, self.screen));
-        self.screen = Screen::Reader;
+        if sr.hits.len() >= sr.hit_count {
+            return Reader::new(sr, h, transcript, prev);
+        }
+        let mut full = sr.clone();
+        full.hits = self
+            .core
+            .session_hits(&sr.session.key, &self.search_query())
+            .unwrap_or_else(|_| sr.hits.clone());
+        Reader::new(&full, h, transcript, prev)
+    }
+
+    /// The query as last run.
+    fn search_query(&self) -> Query {
+        Query::new(self.query.clone(), self.mode)
+            .with_sort(self.sort)
+            .with_grouping(self.grouping)
+    }
+
+    /// Loads the hits of the shown sessions that a capped query listed past its hit budget
+    /// (their `hits` empty): unfolded Results and Tree sessions, and the current one.
+    fn fill_hits(&mut self) {
+        let Outcome::Hits(results) = &self.outcome else {
+            return;
+        };
+        let mut want: Vec<(usize, usize)> = match self.screen {
+            Screen::Results => self
+                .rows()
+                .into_iter()
+                .filter_map(|r| match r {
+                    Row::Session {
+                        g,
+                        s,
+                        folded: false,
+                    } => Some((g, s)),
+                    _ => None,
+                })
+                .collect(),
+            Screen::Tree => self
+                .tree_rows()
+                .into_iter()
+                .filter_map(|r| match r {
+                    TreeRow::Session { g, s, open: true } => Some((g, s)),
+                    _ => None,
+                })
+                .collect(),
+            _ => vec![],
+        };
+        want.extend(self.current().map(|(g, s, _)| (g, s)));
+        want.retain(|&(g, s)| {
+            let sr = &results.groups[g].sessions[s];
+            sr.hits.is_empty() && sr.hit_count > 0
+        });
+        if want.is_empty() {
+            return;
+        }
+        let query = self.search_query();
+        for (g, s) in want {
+            let key = self.outcome.groups()[g].sessions[s].session.key.clone();
+            let mut hits = self.core.session_hits(&key, &query).unwrap_or_default();
+            hits.truncate(aigrep_core::HITS_PER_SESSION);
+            if let Outcome::Hits(r) = &mut self.outcome {
+                r.groups[g].sessions[s].hits = hits;
+            }
+        }
     }
 
     /// `esc`: back to the layout the reader was opened from.
@@ -911,10 +983,8 @@ impl App {
     fn run(&mut self) {
         let started = Instant::now();
         self.split.facets = None;
-        let query = Query::new(self.query.clone(), self.mode)
-            .with_sort(self.sort)
-            .with_grouping(self.grouping);
-        self.outcome = if !has_free_text(&self.query, self.mode) {
+        let query = self.search_query();
+        self.outcome = if !has_query(&self.query, self.mode) {
             Outcome::Empty
         } else {
             match self.core.search_at(&query, self.now()) {
@@ -1116,11 +1186,15 @@ impl App {
     }
 }
 
-/// Whether the query has free text to search for (a facet-only query shows nothing).
-fn has_free_text(q: &str, mode: MatchMode) -> bool {
-    aigrep_core::tokenize(q, mode)
-        .iter()
-        .any(|t| matches!(t.kind, aigrep_core::TokenKind::Text))
+/// Whether the query has anything to search for: free text or a facet (a facet-only query lists
+/// the sessions it admits).
+fn has_query(q: &str, mode: MatchMode) -> bool {
+    aigrep_core::tokenize(q, mode).iter().any(|t| {
+        matches!(
+            t.kind,
+            aigrep_core::TokenKind::Text | aigrep_core::TokenKind::FacetKey
+        )
+    })
 }
 
 /// The one-line reason shown for an invalid regex.

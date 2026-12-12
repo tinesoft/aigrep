@@ -8,7 +8,7 @@ use aigrep_core::{HarnessId, MatchMode, Query, Role, SearchResults, Sort};
 use chrono::{DateTime, Duration, Utc};
 use ratatui::crossterm::event::KeyCode;
 
-use super::{has_free_text, App, Outcome, Reader, Screen};
+use super::{App, Outcome, Reader, Screen};
 
 /// Harness rows shown before `+ N more harnesses`.
 const HARNESS_ROWS: usize = 5;
@@ -137,7 +137,8 @@ pub fn project_value(p: &std::path::Path) -> Option<String> {
 }
 
 /// Every hit of the results as `(group, session, hit)`, best session first (or by `updated`
-/// when sorting by time), hits in message order.
+/// when sorting by time), hits in message order. A session without hits loaded (a query without
+/// terms, or one past the hit budget) is one `(group, session, 0)` entry.
 pub fn hit_list(outcome: &Outcome, sort: Sort) -> Vec<(usize, usize, usize)> {
     let groups = outcome.groups();
     let mut sessions: Vec<(usize, usize)> = groups
@@ -153,24 +154,35 @@ pub fn hit_list(outcome: &Outcome, sort: Sort) -> Vec<(usize, usize, usize)> {
     }
     sessions
         .into_iter()
-        .flat_map(|(g, s)| (0..groups[g].sessions[s].hits.len()).map(move |h| (g, s, h)))
+        .flat_map(|(g, s)| (0..groups[g].sessions[s].hits.len().max(1)).map(move |h| (g, s, h)))
         .collect()
 }
 
-/// Hit counts per value of one facet key.
-fn count_by<K: std::hash::Hash + Eq>(
+/// Counts per value of a session-level facet key: a session adds its hits, or 1 when the query
+/// has no terms (it lists sessions, not hits).
+fn count_sessions<K: std::hash::Hash + Eq>(
     r: &SearchResults,
-    mut key: impl FnMut(&aigrep_core::SessionResult, &aigrep_core::HitResult) -> Option<K>,
+    mut key: impl FnMut(&aigrep_core::SessionResult) -> Option<K>,
 ) -> HashMap<K, usize> {
     let mut out = HashMap::new();
-    for g in &r.groups {
-        for s in &g.sessions {
-            for h in &s.hits {
-                if let Some(k) = key(s, h) {
-                    *out.entry(k).or_insert(0) += 1;
-                }
-            }
+    for s in r.groups.iter().flat_map(|g| &g.sessions) {
+        if let Some(k) = key(s) {
+            *out.entry(k).or_insert(0) += s.hit_count.max(1);
         }
+    }
+    out
+}
+
+/// Hit counts per role, over the hits loaded.
+fn count_roles(r: &SearchResults) -> HashMap<Role, usize> {
+    let mut out = HashMap::new();
+    for h in r
+        .groups
+        .iter()
+        .flat_map(|g| &g.sessions)
+        .flat_map(|s| &s.hits)
+    {
+        *out.entry(h.role).or_insert(0) += 1;
     }
     out
 }
@@ -187,7 +199,7 @@ pub fn facet_rows(
     // harness
     rows.push(FacetRow::Section("harness"));
     let on = facet_values(query, "harness");
-    let counts = count_by(&base("harness"), |s, _| Some(s.session.key.harness));
+    let counts = count_sessions(&base("harness"), |s| Some(s.session.key.harness));
     let mut hs: Vec<HarnessId> = HarnessId::ALL
         .into_iter()
         .filter(|h| counts.contains_key(h) || on.iter().any(|v| v == h.code()))
@@ -219,7 +231,7 @@ pub fn facet_rows(
     rows.push(FacetRow::Gap);
     rows.push(FacetRow::Section("role"));
     let on = facet_values(query, "role");
-    let counts = count_by(&base("role"), |_, h| Some(h.role));
+    let counts = count_roles(&base("role"));
     for r in Role::ALL {
         rows.push(FacetRow::Pick(Pick {
             key: "role",
@@ -238,7 +250,7 @@ pub fn facet_rows(
     let r = base("after");
     for (v, label, days) in DATES {
         let since = now - Duration::days(days);
-        let n = count_by(&r, |s, _| (s.session.updated >= since).then_some(()));
+        let n = count_sessions(&r, |s| (s.session.updated >= since).then_some(()));
         rows.push(FacetRow::Pick(Pick {
             key: "after",
             value: v.to_string(),
@@ -253,7 +265,7 @@ pub fn facet_rows(
     rows.push(FacetRow::Gap);
     rows.push(FacetRow::Section("project"));
     let on = facet_values(query, "project");
-    let counts = count_by(&base("project"), |s, _| {
+    let counts = count_sessions(&base("project"), |s| {
         s.session.project.as_deref().and_then(project_value)
     });
     let mut ps: Vec<(String, usize)> = counts.into_iter().collect();
@@ -316,15 +328,18 @@ impl App {
                 return rows.clone();
             }
         }
-        let current = self.outcome.results().cloned().unwrap_or_default();
+        let current = self.outcome.results().cloned();
         let now = self.now();
-        let mut base = |key: &str| match without_facet(&self.query, key) {
-            None => current.clone(),
-            Some(q) if has_free_text(&q, self.mode) => self
-                .core
-                .search_at(&Query::new(q, self.mode), now)
-                .unwrap_or_default(),
-            Some(_) => SearchResults::default(),
+        let (core, mode) = (&self.core, self.mode);
+        let search = |q: &str| {
+            core.search_at(&Query::new(q, mode), now)
+                .unwrap_or_default()
+        };
+        // An empty query counts over every session.
+        let mut base = |key: &str| match (without_facet(&self.query, key), &current) {
+            (None, Some(current)) => current.clone(),
+            (None, None) => search(&self.query),
+            (Some(q), _) => search(&q),
         };
         let rows = facet_rows(&self.query, now, &mut base);
         self.split.facets = Some((self.query.clone(), self.mode, rows.clone()));
@@ -390,10 +405,7 @@ impl App {
         let sr = &self.outcome.groups()[g].sessions[s];
         let mut live = match self.split.live.take() {
             Some(r) if r.session.key == sr.session.key => r,
-            _ => {
-                let transcript = self.core.transcript(&sr.session.key).unwrap_or_default();
-                Reader::new(sr, h, transcript, Screen::Split)
-            }
+            _ => self.reader_at(g, s, h, Screen::Split),
         };
         live.go_to_hit(h);
         self.reveal_live(&mut live);

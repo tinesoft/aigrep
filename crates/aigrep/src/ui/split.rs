@@ -152,7 +152,6 @@ fn hits(c: &mut Canvas, app: &mut App, r: Rect32, focused: bool) {
         let i = k + sc;
         let Some(&(g, s, h)) = list.get(i) else { break };
         let sr = &groups[g].sessions[s];
-        let hit = &sr.hits[h];
         let y = r.y + 2 + k as i32;
         let on = i == sel;
         let bg = on.then_some(p.sel);
@@ -161,10 +160,26 @@ fn hits(c: &mut Canvas, app: &mut App, r: Rect32, focused: bool) {
             c.put(r.x + 1, y, '▌', p.accent, Some(p.sel), false);
         }
         c.chip(r.x + 3, y, sr.session.key.harness);
-        glyph(c, r.x + 9, y, hit.role, bg);
-        let (line, ranges) = text::one_line(&hit.text, &hit.hit.ranges);
         let fg = if on { p.sel_fg } else { p.fg };
-        text::rich(c, r.x + 12, y, &line, &ranges, r.w - 15, fg, bg);
+        match sr.hits.get(h) {
+            Some(hit) => {
+                glyph(c, r.x + 9, y, hit.role, bg);
+                let (line, ranges) = text::one_line(&hit.text, &hit.hit.ranges);
+                text::rich(c, r.x + 12, y, &line, &ranges, r.w - 15, fg, bg);
+            }
+            // A session listed without hits: its title (or project) and when.
+            None => {
+                let s = &sr.session;
+                let name = s.title.clone().unwrap_or_else(|| {
+                    s.project
+                        .as_deref()
+                        .map_or_else(|| "(no project)".to_string(), |pr| app.display_path(pr))
+                });
+                let when = s.updated.with_timezone(&Local).format("%m-%d").to_string();
+                c.rtext(r.x + r.w - 3, y, &when, p.dim, bg, false);
+                c.text(r.x + 9, y, &clip(&name, r.w - 18), fg, bg, false);
+            }
+        }
         regs.push((y, i));
     }
     for (y, i) in regs {

@@ -243,19 +243,7 @@ struct Plan {
 fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
     match mode {
         MatchMode::Literal => {
-            let mut includes = vec![];
-            let mut excludes = vec![];
-            for span in parsed.free_text() {
-                let token = &text[span];
-                let (list, term) = match token.strip_prefix('-') {
-                    Some(rest) if !rest.is_empty() => (&mut excludes, rest),
-                    _ => (&mut includes, token),
-                };
-                let term = unquote(term).to_lowercase();
-                if !term.is_empty() {
-                    list.push(term);
-                }
-            }
+            let (includes, excludes) = literal_terms(text, parsed);
             if includes.is_empty() {
                 return Ok(None);
             }
@@ -305,6 +293,32 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
                 exact: false,
             }))
         }
+    }
+}
+
+/// Literal mode's lowercased terms: (required, excluded by `-term`).
+fn literal_terms(text: &str, parsed: &Parsed) -> (Vec<String>, Vec<String>) {
+    let mut includes = vec![];
+    let mut excludes = vec![];
+    for span in parsed.free_text() {
+        let token = &text[span];
+        let (list, term) = match token.strip_prefix('-') {
+            Some(rest) if !rest.is_empty() => (&mut excludes, rest),
+            _ => (&mut includes, token),
+        };
+        let term = unquote(term).to_lowercase();
+        if !term.is_empty() {
+            list.push(term);
+        }
+    }
+    (includes, excludes)
+}
+
+/// The `-term` exclusions of a query (literal mode only).
+fn literal_excludes(text: &str, parsed: &Parsed, mode: MatchMode) -> Vec<String> {
+    match mode {
+        MatchMode::Literal => literal_terms(text, parsed).1,
+        _ => vec![],
     }
 }
 
@@ -379,11 +393,13 @@ pub(crate) fn search(
     now: DateTime<Utc>,
 ) -> Result<SearchResults> {
     let parsed = parse(&query.text, query.mode);
-    let Some(mut plan) = plan(&query.text, &parsed, query.mode)? else {
-        return Ok(SearchResults::default());
-    };
+    let plan = plan(&query.text, &parsed, query.mode)?;
     let spans = Spans::visible(conn)?;
-    let excluded = excluded_sessions(conn, &spans, &plan.excludes)?;
+    let excludes = match &plan {
+        Some(plan) => plan.excludes.clone(),
+        None => literal_excludes(&query.text, &parsed, query.mode),
+    };
+    let excluded = excluded_sessions(conn, &spans, &excludes)?;
     let filter = Filter {
         session: parsed
             .facets
@@ -399,6 +415,9 @@ pub(crate) fn search(
         now,
     };
     let mut sessions = Sessions::default();
+    let Some(mut plan) = plan else {
+        return browse(conn, &spans, &filter, &mut sessions, query, now);
+    };
     let found = if plan.exact {
         let expr = plan
             .fts
@@ -479,6 +498,98 @@ pub(crate) fn search(
     let mut results = group(ranked.into_iter().map(|(r, _)| r).collect(), query.grouping);
     results.partial = partial;
     Ok(results)
+}
+
+/// Every hit `query` has in one visible session, in message order, uncapped: what a session past
+/// the hit budget (see [`Query::max_hits`]) shows once it is opened. Session facets are not
+/// checked (the session was listed); `role:` is. Empty without positive terms.
+pub(crate) fn session_hits(
+    conn: &Connection,
+    key: &SessionKey,
+    query: &Query,
+) -> Result<Vec<HitResult>> {
+    let parsed = parse(&query.text, query.mode);
+    let Some(mut plan) = plan(&query.text, &parsed, query.mode)? else {
+        return Ok(vec![]);
+    };
+    let Some((first, last)) = conn
+        .prepare_cached(
+            "SELECT msg_first, msg_last FROM sessions WHERE harness = ?1 AND sid = ?2 AND visible = 1",
+        )?
+        .query_row(rusqlite::params![key.harness.code(), key.id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })
+        .optional()?
+    else {
+        return Ok(vec![]);
+    };
+    let roles: Vec<&Facet> = parsed
+        .facets
+        .iter()
+        .filter(|f| f.key == FacetKey::Role)
+        .collect();
+    let mut stmt = conn.prepare_cached(
+        "SELECT idx, role, ts, model, text FROM messages WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+    )?;
+    let mut rows = stmt.query([first, last])?;
+    let mut out = vec![];
+    while let Some(r) = rows.next()? {
+        let msg = Msg::from_row(r)?;
+        if !roles
+            .iter()
+            .all(|f| f.values.contains(&FacetValue::Role(msg.role)) != f.negated)
+        {
+            continue;
+        }
+        if let Some((ranges, score)) = plan.matcher.find(&msg.text) {
+            out.push(HitResult {
+                hit: Hit {
+                    session: key.clone(),
+                    msg_idx: msg.idx,
+                    ranges,
+                    score,
+                },
+                role: msg.role,
+                ts: msg.ts,
+                model: msg.model,
+                text: msg.text,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// A query without positive terms: every session its facets and exclusions admit, without hit
+/// rows, ranked by recency alone.
+fn browse(
+    conn: &Connection,
+    spans: &Spans,
+    filter: &Filter,
+    sessions: &mut Sessions,
+    query: &Query,
+    now: DateTime<Utc>,
+) -> Result<SearchResults> {
+    let mut ranked: Vec<(SessionResult, ())> = vec![];
+    for span in &spans.0 {
+        if !filter.session(conn, sessions, span.row)? {
+            continue;
+        }
+        let summary = sessions.0.remove(&span.row).flatten().expect("admitted");
+        ranked.push((
+            SessionResult {
+                session: summary,
+                relevance: 1.0,
+                hit_count: 0,
+                hits: vec![],
+            },
+            (),
+        ));
+    }
+    rank(&mut ranked, query, now);
+    Ok(group(
+        ranked.into_iter().map(|(r, _)| r).collect(),
+        query.grouping,
+    ))
 }
 
 /// What admits a matching message, besides the match itself.

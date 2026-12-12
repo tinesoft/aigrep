@@ -147,3 +147,21 @@ fn the_facet_sidebar_scrolls_to_the_selected_facet() {
         "{screen}"
     );
 }
+
+#[test]
+fn a_facet_toggle_on_an_empty_query_lists_sessions() {
+    let mut h = split();
+    h.key(KeyCode::Char('/'));
+    h.ctrl('u');
+    h.key(KeyCode::Down);
+    assert_eq!(h.app.screen(), Screen::Split);
+    h.key(KeyCode::Char('f'));
+    // the first pick is the first harness
+    h.key(KeyCode::Char(' '));
+    assert!(h.app.query().starts_with("harness:"), "{}", h.app.query());
+    let screen = h.screen();
+    assert!(!screen.contains("no hits"), "{screen}");
+    assert!(!h.app.split_hits().is_empty(), "{screen}");
+    // the live transcript shows the selected session
+    assert!(screen.contains("Transcript · live"), "{screen}");
+}

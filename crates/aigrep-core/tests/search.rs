@@ -497,3 +497,39 @@ fn sessions_touching_a_file_match_by_path_suffix() {
     assert_eq!(ids("other/client.rs"), Vec::<String>::new());
     assert_eq!(ids("ent.rs"), Vec::<String>::new());
 }
+
+#[test]
+fn a_query_without_positive_terms_lists_every_admitted_session_newest_first() {
+    let fx = Fixture::new("cla");
+    let every = sorted_sessions(&run(&fx, &Query::literal("")));
+    assert!(every.len() >= 3, "{every:?}");
+    // Facets alone admit sessions, without hit rows.
+    let results = run(&fx, &Query::literal("project:demo,gone"));
+    assert_eq!(sessions(&results), [S1, SUB, S2]);
+    assert_eq!(results.hit_count, 0);
+    assert!(results
+        .groups
+        .iter()
+        .flat_map(|g| &g.sessions)
+        .all(|s| s.hits.is_empty() && s.hit_count == 0));
+    // Relevance is the recency weight: newest = 1.0, S2 (60 days) lower.
+    let rel: Vec<f32> = results.groups[0]
+        .sessions
+        .iter()
+        .map(|s| s.relevance)
+        .collect();
+    assert_eq!(rel[0], 1.0);
+    assert!(rel[2] < rel[0], "{rel:?}");
+    assert_eq!(results.session_count, 3);
+    // Exclusions alone drop sessions from everything.
+    let ids = sorted_sessions(&run(&fx, &Query::literal("-backoff")));
+    assert!(!ids.contains(&S1.to_string()) && ids.contains(&S2.to_string()));
+    assert_eq!(ids.len(), every.len() - 1);
+    // Regex and fuzzy modes too.
+    for mode in [MatchMode::Regex, MatchMode::Fuzzy] {
+        assert_eq!(
+            sorted_sessions(&run(&fx, &Query::new("project:gone", mode))),
+            [S2]
+        );
+    }
+}

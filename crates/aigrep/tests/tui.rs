@@ -431,3 +431,46 @@ fn results_across_harnesses() {
     h.search("retry");
     insta::assert_snapshot!(h.screen());
 }
+
+#[test]
+fn a_facet_only_query_lists_the_sessions_it_admits() {
+    let mut h = Harness::new();
+    h.search("harness:cdx");
+    let sessions = h.app.outcome().results().map_or(0, |r| r.session_count);
+    assert!(sessions > 0, "{}", h.screen());
+    let screen = h.screen();
+    assert!(!screen.contains("type a query"), "{screen}");
+    assert!(!screen.contains("no hits"), "{screen}");
+    assert!(screen.contains("▾  cdx  Codex CLI"), "{screen}");
+    assert!(screen.contains("0 hits · 4 sessions"), "{screen}");
+}
+
+#[test]
+fn sessions_past_the_hit_budget_load_their_hits_when_shown() {
+    // 600 one-hit sessions: past the 500-hit budget, the oldest are listed without hits.
+    let mut h = Harness::with_sessions(600, 1);
+    h.search("rate limit");
+    h.key(KeyCode::Char('g'));
+    h.key(KeyCode::Char('g'));
+    // By day: day groups tie on hits and the oldest days come first, but the budget went to the
+    // most relevant (newest) sessions. The shown sessions load their hits.
+    assert!(h.screen().contains("grouped by day"));
+    let rows = h.app.rows();
+    let groups = h.app.outcome().groups();
+    for row in &rows {
+        if let aigrep::app::Row::Session {
+            g,
+            s,
+            folded: false,
+        } = *row
+        {
+            let sr = &groups[g].sessions[s];
+            assert!(
+                !sr.hits.is_empty(),
+                "{} has {} hits, none loaded",
+                sr.session.key.id,
+                sr.hit_count
+            );
+        }
+    }
+}
