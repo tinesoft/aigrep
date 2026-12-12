@@ -121,12 +121,17 @@ fn copy(
     Ok(())
 }
 
-/// Writes an exported session, creating its folder (`~/Downloads`) when missing.
+/// Writes an exported session, creating its folder (`~/Downloads`) when missing. Never
+/// overwrites: the App picked a free name, and a file that appeared since is an error.
 fn write_export(path: &Path, text: &str) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    fs::write(path, text)
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?
+        .write_all(text.as_bytes())
 }
 
 /// Appends `text` to `rc` unless it already holds a hook; creates the file (and its folder)
@@ -226,6 +231,9 @@ mod tests {
         };
         perform(&export, &mut term).unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "# demo\n");
+        fs::write(&path, "mine").unwrap();
+        assert!(perform(&export, &mut term).is_err(), "never overwrites");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
     }
 
     /// Records what reached the system clipboard; fails when `broken`.

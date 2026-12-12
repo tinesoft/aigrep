@@ -142,7 +142,31 @@ fn x_opens_the_export_modal_and_enter_writes_markdown_to_downloads() {
     assert!(text.contains("## you · 14:03\n\nWhy does the API client"));
     assert_eq!(
         toast(&h).0,
-        "wrote ~/Downloads/2026-11-02 demo….md · 10 messages · redacted"
+        "wrote ~/Downloads/2026-11-02 demo cla 11111111.md · 10 messages · redacted"
+    );
+}
+
+#[test]
+fn an_export_never_overwrites_a_file() {
+    let mut h = rate_limit();
+    let downloads = h.home.path().join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    std::fs::write(downloads.join("2026-11-02 demo cla 11111111.md"), "mine").unwrap();
+    std::fs::write(
+        downloads.join("2026-11-02 demo cla 11111111 (2).md"),
+        "mine",
+    )
+    .unwrap();
+    h.key(KeyCode::Char('x'));
+    h.key(KeyCode::Enter);
+    let effects = h.app.take_effects();
+    let [Effect::Export { path, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(*path, downloads.join("2026-11-02 demo cla 11111111 (3).md"));
+    assert_eq!(
+        toast(&h).0,
+        "wrote ~/Downloads/2026-11-02 demo cla 11111111 (3).md · 10 messages · redacted"
     );
 }
 
