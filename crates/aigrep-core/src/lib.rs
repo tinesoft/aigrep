@@ -2,6 +2,7 @@
 //!
 //! The binary uses the core only through [`Aigrep`], opened on an injected [`Env`].
 
+pub mod actions;
 pub mod adapters;
 mod browse;
 pub mod config;
@@ -28,7 +29,8 @@ pub use live::{IndexEvent, Indexer, LiveOptions, Trigger, Watching};
 pub use model::*;
 pub use parse::{tokenize, MatchMode, Token, TokenKind};
 pub use query::{
-    Grouping, HitResult, Query, ResultGroup, SearchResults, SessionResult, SessionSummary, Sort,
+    Grouping, HitResult, ProjectInfo, Query, ResultGroup, SearchResults, SessionResult,
+    SessionSummary, Sort,
 };
 pub use redact::{redact, MARK as REDACTION_MARK};
 pub use sources::{note, reads, Source};
@@ -143,6 +145,12 @@ impl Aigrep {
     /// matches any recorded path ending with its components.
     pub fn sessions_touching(&self, path: &Path) -> Result<Vec<SessionSummary>> {
         query::sessions_touching(&self.index.conn, path)
+    }
+
+    /// Every distinct project folder of the visible sessions, with its session count, harnesses
+    /// and when it was last seen (the TUI checks each once at startup for orphans).
+    pub fn projects(&self) -> Result<Vec<ProjectInfo>> {
+        query::projects(&self.index.conn)
     }
 
     /// Totals over the visible sessions: sessions, projects, harnesses, stores and sizes.

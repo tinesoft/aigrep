@@ -627,6 +627,50 @@ fn merge(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
     merged
 }
 
+/// A project folder recorded on visible sessions.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ProjectInfo {
+    pub path: PathBuf,
+    pub sessions: usize,
+    /// The harnesses with sessions there, in table order.
+    pub harnesses: Vec<HarnessId>,
+    /// The newest session's update time and branch.
+    pub last_seen: DateTime<Utc>,
+    pub branch: Option<String>,
+}
+
+/// Every distinct project of the visible sessions, by path.
+pub(crate) fn projects(conn: &Connection) -> Result<Vec<ProjectInfo>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {SESSION_COLS} FROM sessions s WHERE s.visible = 1 AND s.project IS NOT NULL"
+    ))?;
+    let rows = stmt.query_map([], summary_from_row)?;
+    let mut out: std::collections::BTreeMap<PathBuf, ProjectInfo> = Default::default();
+    for row in rows {
+        let s = row?;
+        let Some(path) = s.project.clone() else {
+            continue;
+        };
+        let p = out.entry(path.clone()).or_insert_with(|| ProjectInfo {
+            path,
+            sessions: 0,
+            harnesses: vec![],
+            last_seen: s.updated,
+            branch: s.branch.clone(),
+        });
+        p.sessions += 1;
+        if !p.harnesses.contains(&s.key.harness) {
+            p.harnesses.push(s.key.harness);
+            p.harnesses.sort();
+        }
+        if s.updated > p.last_seen {
+            p.last_seen = s.updated;
+            p.branch = s.branch.clone();
+        }
+    }
+    Ok(out.into_values().collect())
+}
+
 /// Visible sessions with a message that touched `path`: a recorded file path ending with its
 /// components (`client.rs`, `src/client.rs` or the absolute path). Newest first.
 pub(crate) fn sessions_touching(conn: &Connection, path: &Path) -> Result<Vec<SessionSummary>> {

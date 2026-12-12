@@ -2,10 +2,12 @@
 //! ratatui's `TestBackend`.
 #![allow(dead_code)]
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use aigrep::app::{App, AppOptions, Control, HookEnv};
+use aigrep::app::{ActionEnv, App, AppOptions, Control, HookEnv};
 use aigrep::config::Config;
 use aigrep_core::{Aigrep, Env, Indexer, LiveOptions};
 use chrono::{DateTime, TimeZone, Utc};
@@ -51,6 +53,8 @@ pub struct Harness {
     pub app: App,
     pub home: TempDir,
     pub aigrep_home: TempDir,
+    /// Every project folder the App checked for existence, in order.
+    pub checked: Rc<RefCell<Vec<PathBuf>>>,
     term: Terminal<TestBackend>,
 }
 
@@ -110,6 +114,11 @@ impl Harness {
         Self::build_with(Config::default(), W, H, &|_| {}, &[], true)
     }
 
+    /// [`Harness::with_home`] and [`Harness::with_vars`] together.
+    pub fn with_home_vars(extra: &dyn Fn(&Path), vars: &[(&str, &str)]) -> Self {
+        Self::build_with(Config::default(), W, H, extra, vars, false)
+    }
+
     fn build(config: Config, w: u16, h: u16, extra: &dyn Fn(&Path)) -> Self {
         Self::build_with(config, w, h, extra, &[], false)
     }
@@ -151,13 +160,21 @@ impl Harness {
         if !live {
             core.rescan(&mut |_| {}).unwrap();
         }
+        let checked: Rc<RefCell<Vec<PathBuf>>> = Rc::default();
         let options = AppOptions {
             config_path,
             home: env.home().clone(),
             now: Some(now()),
             truecolor: true,
-            project_exists: Box::new(|p: &Path| p != Path::new("/tmp/gone")),
+            project_exists: Box::new({
+                let checked = checked.clone();
+                move |p: &Path| {
+                    checked.borrow_mut().push(p.to_path_buf());
+                    p != Path::new("/tmp/gone")
+                }
+            }),
             hook: HookEnv::detect(&env, aigrep_core::hook::Platform::Linux),
+            actions: ActionEnv::detect(&env, aigrep_core::hook::Platform::Linux),
         };
         let app = if live {
             let mut app = App::new(core.reader().unwrap(), options);
@@ -170,6 +187,7 @@ impl Harness {
             app,
             home,
             aigrep_home,
+            checked,
             term: Terminal::new(TestBackend::new(w, h)).unwrap(),
         }
     }

@@ -140,6 +140,7 @@ impl App {
     fn refresh(&mut self) {
         self.stats = self.core.stats().unwrap_or_default();
         self.context = None;
+        self.check_projects();
         self.run();
     }
 

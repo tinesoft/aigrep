@@ -18,6 +18,13 @@ pub enum Effect {
     AppendHook { rc: PathBuf, text: String },
     /// Write `dir` to the hook's cd file (on exit).
     Cd { file: PathBuf, dir: PathBuf },
+    /// Run the harness in `dir` in this terminal, after the TUI has closed: `exec` on Unix,
+    /// spawn, wait and exit with its code on Windows (on exit, last).
+    Resume { dir: PathBuf, argv: Vec<String> },
+    /// Open a new terminal pane (the argv from [`aigrep_core::actions::Pane::argv`]).
+    OpenPane(Vec<String>),
+    /// Open a folder in an editor: a GUI one detached, a terminal one with the TUI suspended.
+    OpenEditor { argv: Vec<String>, gui: bool },
 }
 
 /// What the App knows about the shell hook, detected once at startup.
@@ -70,6 +77,8 @@ pub(crate) struct ExitState {
     pub tab: usize,
     /// The folder `enter` picked before the hook modal opened.
     pub picked: Option<PathBuf>,
+    /// The resume to run once the TUI has closed (it replaces the pending cd).
+    pub resume: Option<super::actions::PendingResume>,
 }
 
 impl App {
@@ -80,6 +89,9 @@ impl App {
 
     /// The effects to perform after the TUI has closed: the pending cd, when the hook is active.
     pub fn exit_effects(&self) -> Vec<Effect> {
+        if let Some(r) = &self.exit.resume {
+            return self.resume_effects(r);
+        }
         match (&self.opts.hook.cd_file, &self.exit.pending_cd) {
             (Some(file), Some(dir)) => vec![Effect::Cd {
                 file: file.clone(),
@@ -100,6 +112,9 @@ impl App {
             }
             Effect::Copy(_) => format!("couldn't copy · {error}"),
             Effect::Cd { .. } => format!("couldn't cd · {error}"),
+            Effect::Resume { argv, .. } => format!("couldn't resume {} · {error}", argv[0]),
+            Effect::OpenPane(argv) => format!("couldn't open a pane · {} · {error}", argv[0]),
+            Effect::OpenEditor { argv, .. } => format!("couldn't run {} · {error}", argv[0]),
         };
         self.show_toast(&text, ToastKind::Warn);
     }
@@ -161,9 +176,7 @@ impl App {
             );
         };
         if !self.project_exists(&dir) {
-            // Ticket 10 opens the orphan modal here.
-            let text = format!("{} · folder deleted · cd is off", self.display_path(&dir));
-            return self.show_toast(&text, ToastKind::Warn);
+            return self.open_orphan();
         }
         let shown = self.display_path(&dir);
         if self.opts.hook.cd_file.is_some() {

@@ -28,6 +28,7 @@ const DEFAULT_ROOTS: &[&str] = &[
 #[derive(Debug, Default, Deserialize)]
 struct File {
     project_roots: Option<Vec<String>>,
+    editor: Option<String>,
 }
 
 fn load(env: &Env) -> File {
@@ -44,6 +45,11 @@ pub fn project_roots(env: &Env) -> Vec<PathBuf> {
         Some(roots) => roots.iter().map(|r| expand(env, r)).collect(),
         None => DEFAULT_ROOTS.iter().map(|r| env.home().join(r)).collect(),
     }
+}
+
+/// `editor` from `config.toml` (`e` opens projects with it before `$VISUAL`/`$EDITOR`).
+pub fn editor(env: &Env) -> Option<String> {
+    load(env).editor.filter(|e| !e.trim().is_empty())
 }
 
 fn expand(env: &Env, root: &str) -> PathBuf {

@@ -4,8 +4,9 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
+use std::process::{Command, Stdio};
 
-use aigrep_core::hook;
+use aigrep_core::{actions, hook};
 
 use crate::app::Effect;
 
@@ -15,7 +16,60 @@ pub fn perform(effect: &Effect, out: &mut impl Write) -> io::Result<()> {
         Effect::Copy(text) => copy(text, out),
         Effect::AppendHook { rc, text } => append_hook(rc, text),
         Effect::Cd { file, dir } => write_cd(file, dir),
+        Effect::Resume { dir, argv } => resume(dir, argv),
+        Effect::OpenPane(argv) => open_pane(argv),
+        Effect::OpenEditor { argv, gui: true } => spawn_detached(argv),
+        // The caller suspends the TUI around this (see `tui::event_loop`).
+        Effect::OpenEditor { argv, gui: false } => command(argv).status().map(|_| ()),
     }
+}
+
+/// A command for `argv`, its program looked up on `PATH` (so npm's `.cmd` shims run on
+/// Windows), with no shell in between.
+fn command(argv: &[String]) -> Command {
+    let path = std::env::var("PATH").unwrap_or_default();
+    let program = actions::find_on_path(&argv[0], &path).unwrap_or_else(|| argv[0].clone().into());
+    let mut cmd = Command::new(program);
+    cmd.args(&argv[1..]);
+    cmd
+}
+
+/// Hands the terminal to the harness in `dir`: `exec` on Unix (returns only on failure).
+#[cfg(unix)]
+fn resume(dir: &Path, argv: &[String]) -> io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    Err(command(argv).current_dir(dir).exec())
+}
+
+/// Windows has no `exec`: spawn, wait with Ctrl-C ignored by aig, and exit with the child's code.
+#[cfg(windows)]
+fn resume(dir: &Path, argv: &[String]) -> io::Result<()> {
+    std::env::set_current_dir(dir)?;
+    let _ = ctrlc::set_handler(|| {});
+    let status = command(argv).current_dir(dir).status()?;
+    std::process::exit(status.code().unwrap_or(1))
+}
+
+/// Asks tmux, zellij, Windows Terminal or WezTerm for a pane; aig keeps running.
+fn open_pane(argv: &[String]) -> io::Result<()> {
+    let out = command(argv).stdin(Stdio::null()).output()?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    let msg = err.lines().next().unwrap_or("failed").trim().to_string();
+    Err(io::Error::other(msg))
+}
+
+/// A GUI editor: started with no terminal I/O and not waited for (a thread reaps it).
+fn spawn_detached(argv: &[String]) -> io::Result<()> {
+    let mut child = command(argv)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 /// Copies through the terminal (OSC 52). Ticket 11 adds arboard and the fallback rules.
@@ -104,5 +158,16 @@ mod tests {
         fs::write(&file, "old path that is longer").unwrap();
         perform(&cd, &mut term).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "/tmp/my project");
+
+        let pane = Effect::OpenPane(vec!["false".into()]);
+        assert!(
+            perform(&pane, &mut term).is_err(),
+            "a failing pane command is reported"
+        );
+        let missing = Effect::OpenEditor {
+            argv: vec!["aigrep-no-such-editor".into(), "/tmp".into()],
+            gui: true,
+        };
+        assert!(perform(&missing, &mut term).is_err());
     }
 }
