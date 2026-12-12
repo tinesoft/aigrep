@@ -543,6 +543,23 @@ fn token(text: &str) -> Option<(String, String)> {
     }
 }
 
+/// `path`, or the first `<stem> (n).<ext>` (n = 2, 3, …) that doesn't exist.
+fn free_path(path: &Path) -> PathBuf {
+    if !path.exists() {
+        return path.to_path_buf();
+    }
+    let stem = path
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let ext = path
+        .extension()
+        .map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
+    (2..)
+        .map(|n| path.with_file_name(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists())
+        .expect("a free name")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -611,21 +628,4 @@ mod tests {
         assert_eq!(t, (String::new(), "ghp_…████████".into()));
         assert_eq!(token("nothing here"), None);
     }
-}
-
-/// `path`, or the first `<stem> (n).<ext>` (n = 2, 3, …) that doesn't exist.
-fn free_path(path: &Path) -> PathBuf {
-    if !path.exists() {
-        return path.to_path_buf();
-    }
-    let stem = path
-        .file_stem()
-        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let ext = path
-        .extension()
-        .map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
-    (2..)
-        .map(|n| path.with_file_name(format!("{stem} ({n}){ext}")))
-        .find(|p| !p.exists())
-        .expect("a free name")
 }
