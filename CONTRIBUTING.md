@@ -1,0 +1,220 @@
+# Contributing to aigrep
+
+Thank you for your interest in contributing!
+
+---
+
+## Development setup
+
+aigrep uses a **devcontainer** for a consistent, reproducible environment.
+
+### Prerequisites
+
+- [Docker](https://www.docker.com/)
+- [VS Code](https://code.visualstudio.com/) with the
+  [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+  extension
+
+### Getting started
+
+1. Clone the repository:
+    ```sh
+    git clone https://github.com/tinesoft/aigrep.git
+    cd aigrep
+    ```
+2. Open it in VS Code and click **Reopen in Container** when prompted (or run
+   `Dev Containers: Reopen in Container` from the command palette).
+3. The post-create script (`.devcontainer/post-create.sh`) installs the pnpm dependencies.
+4. The container has Rust 1.96.0, Node 24 and pnpm. The crates themselves build with Rust 1.75
+   or newer (`rust-version` in `Cargo.toml`).
+
+Without the devcontainer: install Rust (stable), Node 24 and pnpm 10, then run `pnpm install` once
+so the git hooks work.
+
+### Layout
+
+| Path                      | What                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| `crates/aigrep-core`      | The library: adapters (one per harness), redaction, the SQLite index, queries |
+| `crates/aigrep`           | The `aigrep` and `aig` binaries: CLI, headless output, the ratatui TUI        |
+| `packages/aigrep`         | The npm shim behind `npx aigrep` (per-platform packages are built at release) |
+| `docs/design`             | The design: `Main.dc.html` (TUI prototype), `Logos.dc.html`, `plan.md`        |
+| `docs/adr`, `GLOSSARY.md` | Decisions and the domain vocabulary (harness, store, session, hit, …)         |
+| `assets`                  | Icons and README images (generated, see below)                                |
+| `tools/scripts`           | Release packaging, npm publishing, icon and README media export               |
+
+---
+
+## Git workflow
+
+This project follows a **develop-based git flow**:
+
+| Branch        | Purpose                                              |
+| ------------- | ---------------------------------------------------- |
+| `main`        | Release-ready code only. Never commit directly.      |
+| `develop`     | Integration branch. All feature branches merge here. |
+| `feat/<name>` | New features, branched from `develop`.               |
+| `fix/<name>`  | Bug fixes, branched from `develop`.                  |
+
+```sh
+git checkout develop
+git pull
+git checkout -b feat/my-feature
+
+# ... make changes ...
+
+git push -u origin feat/my-feature
+# Open a PR targeting develop
+```
+
+---
+
+## Commit conventions
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/), enforced by
+[commitlint](https://commitlint.js.org/) in a husky `commit-msg` hook. The `pre-commit` hook
+formats staged files (rustfmt, prettier) and runs the tests of the affected projects.
+
+```
+<type>(<scope>): <short description>
+```
+
+| Type       | When to use                                               |
+| ---------- | --------------------------------------------------------- |
+| `feat`     | A new feature                                             |
+| `fix`      | A bug fix                                                 |
+| `chore`    | Build process, dependencies, tooling                      |
+| `docs`     | Documentation only changes                                |
+| `refactor` | Code restructuring without behavior change                |
+| `test`     | Adding or fixing tests                                    |
+| `ci`       | CI/CD configuration changes                               |
+| `perf`     | A performance improvement                                 |
+| `style`    | Formatting/whitespace changes with no code meaning change |
+| `build`    | Changes to the build system or external dependencies      |
+| `revert`   | Reverts a previous commit                                 |
+
+```
+feat(adapters): read Qwen Code checkpoints
+fix(tui): keep the selection when the index refreshes
+docs(readme): document the headless flags
+```
+
+Versions and the changelog come from these messages, so pick the type with care: `feat` bumps
+the minor version, `fix` and `perf` the patch.
+
+---
+
+## Building
+
+```sh
+# Via Nx
+pnpm nx build aigrep
+
+# Via cargo
+cargo build -p aigrep
+cargo build --release -p aigrep    # dist/target/release/{aigrep,aig}
+```
+
+---
+
+## Testing
+
+```sh
+pnpm nx run-many -t test    # all crates via Nx
+cargo test --workspace      # or cargo directly
+```
+
+Tests drive aigrep through one of three seams and check what a user or a script would see. They
+never assert on private functions or SQL.
+
+1. **The `aigrep-core` facade, on a fake home** (`crates/aigrep-core/tests`). Each harness has a
+   fixture tree under `tests/fixtures/<code>/home`, copying the real store layout. SQLite stores
+   are kept as `.sql` dumps and built when the fixture is copied. Fixtures never hold real
+   secrets: the planted ones only match the redaction rules.
+2. **The TUI, drawn with ratatui's `TestBackend`** (`crates/aigrep/tests`, harness in
+   `tests/common/mod.rs`). A fixed clock (2026-12-10 12:00 UTC), a 132×40 terminal and the
+   fixtures. Screens are compared as text snapshots in `tests/snapshots`.
+3. **The real binaries as subprocesses** (`crates/aigrep/tests/cli.rs`), with `HOME` and
+   `AIGREP_HOME` pointing at temporary copies of the fixtures.
+
+Snapshots use [insta](https://insta.rs). A changed screen writes a `.snap.new` next to the
+snapshot: read it, then accept it with `cargo insta review` or by renaming it to `.snap`.
+
+Point `AIGREP_HOME` at an empty folder when you run aig by hand, so your real index and config
+stay untouched:
+
+```sh
+AIGREP_HOME=$(mktemp -d) cargo run -p aigrep --bin aig
+```
+
+---
+
+## Linting
+
+```sh
+pnpm nx run-many -t lint                              # via Nx
+cargo clippy --workspace --all-targets -- -D warnings # via cargo
+cargo fmt --all -- --check                            # format check
+```
+
+---
+
+## Adding a harness
+
+1. Read how the harness stores its sessions, and write the findings down first, with sources
+   (see `.scratch/aigrep/research/harness-store-*.md` for the format).
+2. Add an adapter in `crates/aigrep-core/src/adapters/`: its `AdapterInfo` (3-letter code, name,
+   family, support level, stores and resume command), `discover` (the store files) and `read`
+   (sessions and messages). Register it in the `REGISTRY` slice of `adapters/mod.rs`.
+3. Add a fixture home under `crates/aigrep-core/tests/fixtures/<code>/home` with every store
+   generation the adapter reads, and snapshot tests in `tests/adapters.rs`.
+4. Add the harness to the supported harnesses table of the README.
+
+An adapter only reads: it never writes to, locks or migrates a harness's store. SQLite stores
+are read from a snapshot copy.
+
+---
+
+## Design
+
+The TUI is built against the design prototype in `docs/design/Main.dc.html` (every screen,
+glyph, colour, key and piece of copy). It is a copy of a design artifact: a UI change goes into
+the design first, and the copy is synced once the maintainer confirms it. See
+[`docs/agents/design.md`](docs/agents/design.md).
+
+### Icons and README media
+
+The app icons and the README images are generated and committed. Regenerate them with:
+
+```sh
+# The logo sheet (docs/design/Logos.dc.html) → assets/icons/* (PNG, .ico, .icns),
+# crates/aigrep/wix/icon.ico (exe and MSI icon) and the README header images.
+node tools/scripts/export-icons.mjs
+
+# The screenshots and the demo GIF, drawn by the real TUI on the test fixtures
+# (crates/aigrep/tests/readme_media.rs). Needs ImageMagick (`magick`) for the GIF.
+node tools/scripts/render-media.mjs
+```
+
+`crates/aigrep/tests/release_assets.rs` checks that the icons, the bundle metadata and every
+image the README links to are in place.
+
+---
+
+## Release process
+
+Releases are cut by CI with [Nx Release](https://nx.dev/features/manage-releases) from the
+conventional commits:
+
+```sh
+pnpm release:dry    # preview the next version and changelog locally
+```
+
+Merging `develop` into `main` runs `.github/workflows/release.yml`: it tests the tree, bumps the
+version, writes `CHANGELOG.md`, tags `v<version>`, cross-compiles both binaries for every platform,
+attests them, uploads them (archives and the Windows MSI) to the GitHub Release, and publishes the
+crates to crates.io and the packages to npm (one per platform as `optionalDependencies` of
+`aigrep`, so `npx aigrep` needs no separate install).
+
+The very first release (1.0.0) only runs by hand: **Actions → Release → Run workflow** with
+`first_release` ticked. See `tools/scripts/check-release.sh`.
