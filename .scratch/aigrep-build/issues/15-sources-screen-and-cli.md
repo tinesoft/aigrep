@@ -6,11 +6,11 @@ See the [aigrep v1 spec](../../aigrep/spec.md).
 
 **Blocked by:** 05, 06
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Table and detail block as in `drawSources`; not-found rows faint with blended chips
-- [ ] Adapter warnings aggregated per adapter and shown
-- [ ] `enter` reindexes one harness
-- [ ] Watching shown faint when the watcher fell back to polling
-- [ ] `aig sources` plain text and `--json`
-- [ ] Snapshot and binary tests
+- [x] Table and detail block as in `drawSources`; not-found rows faint with blended chips
+- [x] Adapter warnings aggregated per adapter and shown
+- [x] `enter` reindexes one harness
+- [x] Watching shown faint when the watcher fell back to polling
+- [x] `aig sources` plain text and `--json`
+- [x] Snapshot and binary tests

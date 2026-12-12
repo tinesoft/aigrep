@@ -12,6 +12,7 @@ pub mod hit;
 pub mod modals;
 pub mod reader;
 pub mod results;
+pub mod sources;
 pub mod start;
 pub mod text;
 
@@ -41,6 +42,7 @@ pub fn draw(app: &mut App, frame: &mut Frame) {
             chrome::query(&mut c, app);
             results::draw(&mut c, app, content(cols, rows));
         }
+        Screen::Sources => sources::draw(&mut c, app, Rect32::new(3, 2, cols - 6, rows - 6)),
         Screen::Reader => reader::draw(&mut c, app, reader::area(cols, rows)),
     }
     chrome::hints(&mut c, app);

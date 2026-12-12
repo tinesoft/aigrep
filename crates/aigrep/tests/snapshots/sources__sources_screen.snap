@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/sources.rs
+assertion_line: 38
+expression: screen
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                            ◫ Sources   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ Sources · 19 harness adapters · 4 found ├────────────────────────────────────────────────────────────────────────────────╮   
+   │  harness                    support        store                                sessions     size   indexed   status       │   
+   │▌  cla  Claude Code          ● full         ~/.claude/projects                          3    10 KB   just now  ⚠ adapter    │   
+   │   cdx  Codex CLI            ● full         ~/.codex/sessions                           4     9 KB   just now  ⚠ adapter    │   
+   │   agy  Antigravity          ◐ partial      ~/.gemini/antigravity-cli                   —        —   —         not found    │   
+   │   cpc  Copilot CLI          ● full         ~/.copilot/session-state                    —        —   —         not found    │   
+   │   cpv  Copilot VS Code      ◐ partial      <VS Code user dir>/workspaceStora…          —        —   —         not found    │   
+   │   grk  Grok Build           ● full         ~/.grok/sessions · layout provisi…          —        —   —         not found    │   
+   │   vib  Vibe                 ◐ partial      ~/.vibe/logs/session/unified                —        —   —         not found    │   
+   │   cur  Cursor               ◐ partial      ~/.cursor/chats                             —        —   —         not found    │   
+   │   dvn  Devin                ○ experimental ~/.local/share/devin/cli/sessions…          —        —   —         not found    │   
+   │   kir  Kiro                 ◐ partial      ~/.kiro/sessions                            —        —   —         not found    │   
+   │   zed  Zed                  ◐ partial      <Zed data dir>/threads/threads.db           —        —   —         not found    │   
+   │   opc  opencode             ● full         ~/.local/share/opencode/opencode.…          2    456 B   just now  ⚠ adapter    │   
+   │   aid  Aider                ◐ partial      <project>/.aider.chat.history.md …          4     3 KB   just now  ⚠ adapter    │   
+   │   cln  Cline                ◐ partial      ~/.cline/data/sessions                      —        —   —         not found    │   
+   │   fdr  Factory Droid        ○ experimental ~/.factory/sessions                         —        —   —         not found    │   
+   │   qwn  Qwen Code            ● full         ~/.qwen/projects/*/chats                    —        —   —         not found    │   
+   │   kil  Kilo Code            ● full         ~/.local/share/kilo/kilo.db                 —        —   —         not found    │   
+   │   gse  goose                ◐ partial      ~/.local/share/goose/sessions/ses…          —        —   —         not found    │   
+   │   cnt  Continue             ◐ partial      ~/.continue/sessions                        —        —   —         not found    │   
+   │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
+   │  ▍  cla  Claude Code  Anthropic · ● full support                                                                           │   
+   │                                                                                                                            │   
+   │    store     ~/.claude/projects                                                                                            │   
+   │    reads     messages, tool calls, diffs, shell commands, model, cwd, git branch                                           │   
+   │    resume    $ claude --resume <session-id> · from the project folder only                                                 │   
+   │    warning   1 unreadable record · first: line 21: key must be a string at line 1 column 2                                 │   
+   │    status    up to date · rescanned when aig starts                                                                        │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   ↑↓ move  ·  enter reindex  ·  esc back                                                                                  ? help   
+                                                                                                                                    
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

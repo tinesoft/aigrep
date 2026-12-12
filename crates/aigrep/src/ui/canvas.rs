@@ -169,6 +169,16 @@ impl<'a> Canvas<'a> {
         self.text(x, y, &format!(" {} ", h.code()), fg, Some(bg), true)
     }
 
+    /// A chip blended toward the background (a harness that isn't found); returns 5.
+    pub fn chip_faint(&mut self, x: i32, y: i32, h: HarnessId) -> i32 {
+        let (fg, bg) = self.p.chip(h);
+        let (fg, bg) = (
+            self.p.dim_toward_bg(fg, 0.55),
+            self.p.dim_toward_bg(bg, 0.55),
+        );
+        self.text(x, y, &format!(" {} ", h.code()), fg, Some(bg), true)
+    }
+
     /// An `▰▱` meter, at least one cell filled.
     pub fn meter(&mut self, x: i32, y: i32, v: f32, w: i32, bg: Option<Color>) {
         let f = ((v * w as f32).round() as i32).clamp(1, w);

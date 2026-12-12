@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::model::{AdapterInfo, Session};
 use crate::Env;
@@ -65,7 +65,7 @@ impl StoreFile {
 }
 
 /// Something an adapter could not read, reported in Sources instead of failing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AdapterWarning {
     UnknownSchema { version: String },
     Encrypted { count: u32 },

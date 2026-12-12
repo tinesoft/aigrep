@@ -1,0 +1,266 @@
+//! The Sources list: one row per registered adapter, with what the index holds for it and the
+//! warnings its last reads left.
+
+use std::collections::HashMap;
+use std::fmt;
+
+use chrono::{DateTime, TimeZone, Utc};
+use rusqlite::Connection;
+
+use crate::adapters::{Adapter, AdapterWarning};
+use crate::model::{AdapterInfo, HarnessId, ResumeSpec, Support};
+use crate::Result;
+
+/// One harness as Sources shows it.
+#[derive(Debug, Clone)]
+pub struct Source {
+    pub info: &'static AdapterInfo,
+    /// Visible sessions.
+    pub sessions: usize,
+    /// Store files found on this machine.
+    pub files: usize,
+    /// Summed size of those files.
+    pub bytes: u64,
+    /// When its stores were last checked; `None` when none was found.
+    pub indexed: Option<DateTime<Utc>>,
+    /// Aggregated: one entry per kind of problem (counts summed, schemas and paths distinct).
+    pub warnings: Vec<AdapterWarning>,
+}
+
+impl Source {
+    /// Whether any store of this harness exists on this machine.
+    pub fn found(&self) -> bool {
+        self.files > 0
+    }
+
+    /// The labels of its stores, highest priority first.
+    pub fn store_labels(&self) -> Vec<&'static str> {
+        let mut stores: Vec<_> = self.info.stores.iter().collect();
+        stores.sort_by_key(|s| std::cmp::Reverse(s.priority));
+        stores.into_iter().map(|s| s.label).collect()
+    }
+
+    /// How a session resumes, with placeholders spelled out, or why it can't:
+    /// `Ok("claude --resume <session-id> · from the project folder only")`,
+    /// `Err("no resume by id · …")`. A harness whose stores differ gives the command plus the
+    /// reason the other stores can't.
+    pub fn resume(&self) -> std::result::Result<String, String> {
+        let mut stores: Vec<_> = self.info.stores.iter().collect();
+        stores.sort_by_key(|s| std::cmp::Reverse(s.priority));
+        let command = stores.iter().find_map(|s| match &s.resume {
+            ResumeSpec::Command {
+                template,
+                from_project,
+            } => Some((*template, *from_project)),
+            ResumeSpec::Unavailable { .. } => None,
+        });
+        let mut reasons: Vec<&str> = vec![];
+        for s in &stores {
+            if let ResumeSpec::Unavailable { reason } = s.resume {
+                if !reasons.contains(&reason) {
+                    reasons.push(reason);
+                }
+            }
+        }
+        match command {
+            Some((template, from_project)) => {
+                let mut line = template
+                    .replace("{id}", "<session-id>")
+                    .replace("{project}", "<project>")
+                    .replace("{source_path}", "<history file>");
+                if from_project {
+                    line += " · from the project folder only";
+                }
+                for r in reasons {
+                    line += " · ";
+                    line += r;
+                }
+                Ok(line)
+            }
+            None => Err(reasons.join(" · ")),
+        }
+    }
+
+    /// A note on the harness, where the adapter table has one.
+    pub fn note(&self) -> Option<&'static str> {
+        note(self.info.id)
+    }
+}
+
+/// What a support level extracts.
+pub fn reads(support: Support) -> &'static str {
+    match support {
+        Support::Full => "messages, tool calls, diffs, shell commands, model, cwd, git branch",
+        Support::Partial => "messages and diffs · tool calls are summarised, some fields missing",
+        Support::Experimental => "messages only · format may change between releases",
+    }
+}
+
+/// The adapter table's notes (the plan's *Sources notes*).
+pub fn note(h: HarnessId) -> Option<&'static str> {
+    Some(match h {
+        HarnessId::Cur => "now the Grok Build desktop app · its stores did not move",
+        HarnessId::Dvn => {
+            "Devin Desktop (formerly Windsurf) and Devin CLI · retired Cascade chats are not read"
+        }
+        HarnessId::Aid => "resume restores the whole history file, not one session",
+        HarnessId::Agy => "legacy encrypted .pb conversations are counted, never decrypted",
+        _ => return None,
+    })
+}
+
+impl fmt::Display for AdapterWarning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let s = |n: u32| if n == 1 { "" } else { "s" };
+        match self {
+            AdapterWarning::UnknownSchema { version } => write!(f, "unknown format · {version}"),
+            AdapterWarning::Encrypted { count } => {
+                write!(f, "{count} encrypted file{} · not indexed", s(*count))
+            }
+            AdapterWarning::ParseErrors { count, first } => {
+                write!(f, "{count} unreadable record{} · first: {first}", s(*count))
+            }
+            AdapterWarning::StoreUnreadable { path, why } => {
+                write!(f, "can't read {} · {why}", path.display())
+            }
+        }
+    }
+}
+
+/// Merges warnings: encrypted and parse-error counts are summed (the first `first` kept),
+/// unknown schemas and unreadable stores are kept once each. Order: encrypted, unknown schema,
+/// parse errors, unreadable.
+pub(crate) fn aggregate(warnings: impl IntoIterator<Item = AdapterWarning>) -> Vec<AdapterWarning> {
+    let mut encrypted = 0;
+    let mut schemas: Vec<String> = vec![];
+    let mut parse: Option<(u32, String)> = None;
+    let mut unreadable: Vec<AdapterWarning> = vec![];
+    for w in warnings {
+        match w {
+            AdapterWarning::Encrypted { count } => encrypted += count,
+            AdapterWarning::UnknownSchema { version } => {
+                if !schemas.contains(&version) {
+                    schemas.push(version);
+                }
+            }
+            AdapterWarning::ParseErrors { count, first } => match &mut parse {
+                Some((n, _)) => *n += count,
+                None => parse = Some((count, first)),
+            },
+            w @ AdapterWarning::StoreUnreadable { .. } => {
+                if !unreadable.contains(&w) {
+                    unreadable.push(w);
+                }
+            }
+        }
+    }
+    let mut out = vec![];
+    if encrypted > 0 {
+        out.push(AdapterWarning::Encrypted { count: encrypted });
+    }
+    out.extend(
+        schemas
+            .into_iter()
+            .map(|version| AdapterWarning::UnknownSchema { version }),
+    );
+    if let Some((count, first)) = parse {
+        out.push(AdapterWarning::ParseErrors { count, first });
+    }
+    out.extend(unreadable);
+    out
+}
+
+pub(crate) fn sources(conn: &Connection, adapters: &[&dyn Adapter]) -> Result<Vec<Source>> {
+    let mut sessions: HashMap<String, usize> = HashMap::new();
+    let mut stmt =
+        conn.prepare("SELECT harness, COUNT(*) FROM sessions WHERE visible = 1 GROUP BY harness")?;
+    for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+        let (h, n) = row?;
+        sessions.insert(h, n as usize);
+    }
+    let mut scanned: HashMap<String, i64> = HashMap::new();
+    let mut stmt = conn.prepare("SELECT harness, scanned FROM harness_scans")?;
+    for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+        let (h, t) = row?;
+        scanned.insert(h, t);
+    }
+    let mut files: HashMap<String, (usize, u64, Vec<AdapterWarning>)> = HashMap::new();
+    let mut stmt =
+        conn.prepare("SELECT harness, size, warnings FROM store_files ORDER BY harness, path")?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, i64>(1)?,
+            r.get::<_, String>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (h, size, warnings) = row?;
+        let entry = files.entry(h).or_default();
+        entry.0 += 1;
+        entry.1 += size.max(0) as u64;
+        entry
+            .2
+            .extend(serde_json::from_str::<Vec<AdapterWarning>>(&warnings).unwrap_or_default());
+    }
+    Ok(adapters
+        .iter()
+        .map(|a| {
+            let info = a.info();
+            let code = info.id.code();
+            let (n_files, bytes, warnings) = files.remove(code).unwrap_or_default();
+            let indexed = (n_files > 0)
+                .then(|| scanned.get(code))
+                .flatten()
+                .and_then(|ms| Utc.timestamp_millis_opt(*ms).single());
+            Source {
+                info,
+                sessions: sessions.get(code).copied().unwrap_or(0),
+                files: n_files,
+                bytes,
+                indexed,
+                warnings: aggregate(warnings),
+            }
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encrypted_counts_are_summed_and_schemas_kept_once() {
+        let w = aggregate([
+            AdapterWarning::Encrypted { count: 1 },
+            AdapterWarning::UnknownSchema {
+                version: "v9".into(),
+            },
+            AdapterWarning::Encrypted { count: 1 },
+            AdapterWarning::UnknownSchema {
+                version: "v9".into(),
+            },
+            AdapterWarning::ParseErrors {
+                count: 2,
+                first: "a".into(),
+            },
+            AdapterWarning::ParseErrors {
+                count: 1,
+                first: "b".into(),
+            },
+        ]);
+        assert_eq!(
+            w,
+            vec![
+                AdapterWarning::Encrypted { count: 2 },
+                AdapterWarning::UnknownSchema {
+                    version: "v9".into()
+                },
+                AdapterWarning::ParseErrors {
+                    count: 3,
+                    first: "a".into()
+                },
+            ]
+        );
+    }
+}
