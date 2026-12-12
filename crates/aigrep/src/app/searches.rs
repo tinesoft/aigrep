@@ -3,7 +3,7 @@
 
 use crate::config::StoredSearch;
 
-use super::{App, MatchMode, ToastKind};
+use super::{App, ToastKind};
 
 /// Recent searches kept in the config, newest first.
 pub const RECENT_MAX: usize = 20;
@@ -13,7 +13,7 @@ impl App {
         let q = self.query.trim();
         (!q.is_empty()).then(|| StoredSearch {
             query: q.to_string(),
-            mode: self.mode.name().to_string(),
+            mode: self.mode,
             at: None,
         })
     }
@@ -53,7 +53,7 @@ impl App {
     /// A click on a saved or recent search: runs it in the current layout.
     pub(crate) fn load_query(&mut self, s: &StoredSearch) {
         self.query = s.query.clone();
-        self.mode = MatchMode::from_name(&s.mode).unwrap_or(MatchMode::Literal);
+        self.mode = s.mode;
         self.focus = false;
         self.sel = None;
         self.split.sel = 0;

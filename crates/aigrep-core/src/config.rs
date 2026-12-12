@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::Env;
+use crate::{Env, MatchMode};
 
 /// Project roots walked when `config.toml` sets none: common code folders under the home.
 const DEFAULT_ROOTS: &[&str] = &[
@@ -90,16 +90,17 @@ pub struct Ui {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredSearch {
     pub query: String,
-    /// `literal`, `regex` or `fuzzy`.
-    #[serde(default = "literal")]
-    pub mode: String,
+    /// `literal`, `regex` or `fuzzy` in the file; an unknown mode reads as literal.
+    #[serde(default, deserialize_with = "mode_or_literal")]
+    pub mode: MatchMode,
     /// RFC 3339; set on recent searches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
 }
 
-fn literal() -> String {
-    "literal".into()
+fn mode_or_literal<'de, D: serde::Deserializer<'de>>(d: D) -> Result<MatchMode, D::Error> {
+    let name = String::deserialize(d)?;
+    Ok(MatchMode::from_name(&name).unwrap_or_default())
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,7 +192,7 @@ mod tests {
             },
             saved: vec![StoredSearch {
                 query: "flaky test after:7d".into(),
-                mode: "literal".into(),
+                mode: MatchMode::Literal,
                 at: None,
             }],
             editor: Some("zed".into()),
@@ -222,6 +223,19 @@ mod tests {
         assert!(text.contains("future = 3"), "{text}");
         assert!(text.contains("[later]"), "{text}");
         assert_eq!(Config::load(&path).ui.theme, ThemeMode::Light);
+    }
+
+    #[test]
+    fn an_unknown_search_mode_reads_as_literal() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = path_in(dir.path());
+        fs::write(
+            &path,
+            "[[saved]]\nquery = \"a\"\nmode = \"semantic\"\n\n[[saved]]\nquery = \"b\"\nmode = \"regex\"\n",
+        )
+        .unwrap();
+        let modes: Vec<MatchMode> = Config::load(&path).saved.iter().map(|s| s.mode).collect();
+        assert_eq!(modes, [MatchMode::Literal, MatchMode::Regex]);
     }
 
     #[test]

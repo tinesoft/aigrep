@@ -1,6 +1,8 @@
 //! The Start screen (`drawHome`): lens art, wordmark, the big search box, the facet cheat line,
 //! the try / saved / recent suggestions and the "browse everything" shortcuts.
 
+use aigrep_core::MatchMode;
+
 use super::canvas::{width, Canvas, Rect32};
 use super::chrome::MODES;
 use super::text;
@@ -179,15 +181,15 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
                 SuggestionColumn::Try => ('›', p.faint),
             };
             c.put(x + 2, yy, icon, icol, bg, false);
-            let tail = match (&s.when, s.mode.name()) {
+            let tail = match (&s.when, s.mode) {
                 (Some(w), _) => w.clone(),
-                (None, "literal") => String::new(),
-                (None, m) => m.to_string(),
+                (None, MatchMode::Literal) => String::new(),
+                (None, m) => m.name().to_string(),
             };
             let tw = if tail.is_empty() { 0 } else { width(&tail) + 1 };
             text::suggestion(c, x + 4, yy, &s.query, s.mode, cw - 6 - tw, bg, on);
             if !tail.is_empty() {
-                let tcol = if s.mode.name() == "regex" {
+                let tcol = if s.mode == MatchMode::Regex {
                     p.info
                 } else {
                     p.faint

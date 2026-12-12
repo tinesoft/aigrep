@@ -1153,7 +1153,7 @@ impl App {
         let stored = |column, s: &StoredSearch, when| Suggestion {
             column,
             query: s.query.clone(),
-            mode: MatchMode::from_name(&s.mode).unwrap_or(MatchMode::Literal),
+            mode: s.mode,
             when,
         };
         let now = self.now();

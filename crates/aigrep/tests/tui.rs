@@ -332,12 +332,12 @@ fn saved_and_recent_searches_show_on_start() {
     let mut cfg = aigrep::config::Config::default();
     cfg.saved.push(aigrep::config::StoredSearch {
         query: "flaky test after:7d".into(),
-        mode: "literal".into(),
+        mode: aigrep_core::MatchMode::Literal,
         at: None,
     });
     cfg.recent.push(aigrep::config::StoredSearch {
         query: "retry storm".into(),
-        mode: "fuzzy".into(),
+        mode: aigrep_core::MatchMode::Fuzzy,
         at: Some("2026-12-07T12:00:00Z".into()),
     });
     let mut h = Harness::with_config(cfg);

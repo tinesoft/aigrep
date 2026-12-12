@@ -6,12 +6,12 @@
 use std::ops::Range;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::model::{HarnessId, Role};
 
 /// How the free text of a query matches messages.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MatchMode {
     /// Terms ANDed within one message, `"…"` phrases, `-term` drops sessions.

@@ -126,7 +126,7 @@ fn ctrl_s_saves_the_query_to_the_config_and_lists_it() {
     let saved = aigrep::config::Config::load(&h.aigrep_home.path().join("config.toml")).saved;
     assert_eq!(saved.len(), 1);
     assert_eq!(
-        (saved[0].query.as_str(), saved[0].mode.as_str()),
+        (saved[0].query.as_str(), saved[0].mode.name()),
         ("rate limit", "literal")
     );
     assert!(panel(&mut h).contains("★ rate limit"), "{}", panel(&mut h));
@@ -189,7 +189,7 @@ fn clicking_a_saved_or_recent_search_loads_it() {
     let cfg = aigrep::config::Config {
         saved: vec![aigrep::config::StoredSearch {
             query: "retry".into(),
-            mode: "fuzzy".into(),
+            mode: aigrep_core::MatchMode::Fuzzy,
             at: None,
         }],
         ..Default::default()
