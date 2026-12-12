@@ -1233,6 +1233,15 @@ pub fn plural(n: usize, word: &str) -> String {
     format!("{} {word}{}", thousands(n), if n == 1 { "" } else { "s" })
 }
 
+/// A result count: `4,812`, or `≥4,812` when the search was `partial` (a lower bound).
+pub fn count(n: usize, partial: bool) -> String {
+    if partial {
+        format!("≥{}", thousands(n))
+    } else {
+        thousands(n)
+    }
+}
+
 /// `4,812`.
 pub fn thousands(n: usize) -> String {
     let s = n.to_string();
