@@ -1,7 +1,6 @@
 //! Layout 2, Split (`drawSplit`): the facet sidebar (30 wide), the hit list (50) and a live
 //! transcript of the selected hit (the rest). The focused pane gets the accent border.
 
-use aigrep_core::adapters;
 use chrono::Local;
 
 use super::canvas::{clip, Canvas, Rect32};
@@ -108,11 +107,7 @@ fn facets(c: &mut Canvas, app: &mut App, r: Rect32, focused: bool) {
         match &pick.label {
             PickLabel::Harness(h) => {
                 c.chip(r.x + 7, y, *h);
-                let name = adapters::registry()
-                    .iter()
-                    .map(|a| a.info())
-                    .find(|i| i.id == *h)
-                    .map_or(h.code(), |i| i.name);
+                let name = h.name();
                 c.text(r.x + 13, y, &clip(name, 9), fg, bg, false);
             }
             PickLabel::Role(role) => {

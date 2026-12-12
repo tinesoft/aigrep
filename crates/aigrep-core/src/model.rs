@@ -32,6 +32,15 @@ pub enum HarnessId {
 }
 
 impl HarnessId {
+    /// `Claude Code`, from the adapter table (the code for an unregistered harness).
+    pub fn name(self) -> &'static str {
+        crate::adapters::registry()
+            .iter()
+            .map(|a| a.info())
+            .find(|i| i.id == self)
+            .map_or(self.code(), |i| i.name)
+    }
+
     pub const ALL: [HarnessId; 19] = [
         HarnessId::Cla,
         HarnessId::Cdx,

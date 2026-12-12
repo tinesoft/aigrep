@@ -262,11 +262,7 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
                 let px = ix + 22 + off;
                 let room = |x: i32, w: i32| w.min(rx - 2 - x);
                 if app.grouping == Grouping::Project {
-                    let name = adapters::registry()
-                        .iter()
-                        .map(|a| a.info())
-                        .find(|i| i.id == ss.key.harness)
-                        .map_or(ss.key.harness.code(), |i| i.name);
+                    let name = ss.harness_name();
                     c.text(px, y, &clip(name, room(px, 28)), fg, bg, on);
                 } else {
                     let proj = ss
@@ -336,7 +332,8 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
     if strip {
         let sy = list_top + list_h as i32;
         c.hline(bx + 1, sy, bw - 2, p.border);
-        if let (Some((g, s, h)), Outcome::Hits(_)) = (app.current(), app.outcome()) {
+        if let (Some(pos), Outcome::Hits(_)) = (app.current(), app.outcome()) {
+            let (g, s, h) = (pos.group, pos.session, pos.hit);
             context(
                 c,
                 app,

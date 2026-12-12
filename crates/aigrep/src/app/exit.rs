@@ -170,10 +170,10 @@ impl App {
 
     /// `enter` on a hit: cd into its project when aig exits (the prototype's `act('Enter')`).
     pub(crate) fn cd(&mut self) {
-        let Some((g, s, _)) = self.current() else {
+        let Some(pos) = self.current() else {
             return;
         };
-        let project = self.outcome.groups()[g].sessions[s].session.project.clone();
+        let project = self.session_at(pos).session.project.clone();
         let Some(dir) = project else {
             return self.show_toast(
                 "no project recorded · cd, editor and pane are off",

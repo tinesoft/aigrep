@@ -322,9 +322,7 @@ fn hints_for(app: &App) -> Vec<Hint> {
     if app.screen() == Screen::Split {
         return split_hints(app);
     }
-    let cur = app
-        .current()
-        .map(|(g, s, _)| &app.outcome().groups()[g].sessions[s].session);
+    let cur = app.current().map(|pos| &app.session_at(pos).session);
     let resume = ("r", "resume".to_string(), cur.and_then(resume_off));
     let orphan = cur
         .and_then(|s| s.project.as_deref())
@@ -390,9 +388,7 @@ fn split_hints(app: &App) -> Vec<Hint> {
             hint("tab", &format!("mode: {}", app.mode().name())),
         ];
     }
-    let cur = app
-        .current()
-        .map(|(g, s, _)| &app.outcome().groups()[g].sessions[s].session);
+    let cur = app.current().map(|pos| &app.session_at(pos).session);
     vec![
         hint("/", "search"),
         hint("↑↓", "hit"),

@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use aigrep_core::{adapters, HarnessId, Message, Role};
+use aigrep_core::{HarnessId, Message, Role};
 use chrono::{DateTime, Local, Utc};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
@@ -344,11 +344,7 @@ fn header(c: &mut Canvas, app: &mut App, rd: &Reader, r: Rect32) {
 
     let mut x = r.x + 3;
     x += c.chip(x, y, s.key.harness) + 1;
-    let name = adapters::registry()
-        .iter()
-        .map(|a| a.info())
-        .find(|i| i.id == s.key.harness)
-        .map_or(s.key.harness.code(), |i| i.name);
+    let name = s.harness_name();
     x += c.text(x, y, name, p.fg, None, true) + 2;
     let orphan = s
         .project

@@ -25,14 +25,6 @@ fn local(t: DateTime<Utc>) -> DateTime<Local> {
     t.with_timezone(&Local)
 }
 
-fn harness_name(h: aigrep_core::HarnessId) -> &'static str {
-    adapters::registry()
-        .iter()
-        .map(|a| a.info())
-        .find(|i| i.id == h)
-        .map_or(h.code(), |i| i.name)
-}
-
 pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
     let room = r.w - TW - 2;
     let tw = if room >= MIN_PW { TW } else { r.w };
@@ -96,7 +88,7 @@ fn tree(c: &mut Canvas, app: &mut App, r: Rect32) {
             } => {
                 c.put(r.x + 3, y, arrow(*open), p.faint, bg, false);
                 c.chip(r.x + 5, y, *h);
-                let nm = harness_name(*h);
+                let nm = h.name();
                 c.text(r.x + 11, y, nm, fg, bg, true);
                 if let Some(info) = adapters::registry()
                     .iter()
@@ -176,10 +168,10 @@ fn tree(c: &mut Canvas, app: &mut App, r: Rect32) {
 fn project(c: &mut Canvas, app: &mut App, r: Rect32) {
     let p = c.p;
     c.boxed(r, Some("Project"), p.border, p.fg, false);
-    let Some((g, s, _)) = app.current() else {
+    let Some(pos) = app.current() else {
         return;
     };
-    let s: SessionSummary = app.outcome().groups()[g].sessions[s].session.clone();
+    let s: SessionSummary = app.session_at(pos).session.clone();
     let (px, pw) = (r.x, r.w);
     let orphan = app.orphan_of(&s).is_some();
     let info = s.project.as_deref().and_then(|pp| app.project_info(pp));

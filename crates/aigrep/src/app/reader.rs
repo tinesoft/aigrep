@@ -131,10 +131,10 @@ impl App {
     /// Opens the reader on the selected hit's session, at that hit (the prototype's
     /// `openReader`).
     pub(super) fn open_reader(&mut self) {
-        let Some((g, s, h)) = self.current() else {
+        let Some(pos) = self.current() else {
             return;
         };
-        self.reader = Some(self.reader_at(g, s, h, self.screen));
+        self.reader = Some(self.reader_at(pos.group, pos.session, pos.hit, self.screen));
         self.screen = Screen::Reader;
     }
 

@@ -139,6 +139,13 @@ pub struct SessionSummary {
     pub resume_off: Option<String>,
 }
 
+impl SessionSummary {
+    /// Its harness's name (`Claude Code`).
+    pub fn harness_name(&self) -> &'static str {
+        self.key.harness.name()
+    }
+}
+
 /// A hit together with the message it points at.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct HitResult {

@@ -8,7 +8,7 @@ use aigrep_core::hook::{BEGIN, END};
 
 use aigrep_core::actions;
 
-use crate::app::{harness_name, App, Click, Modal};
+use crate::app::{App, Click, Modal};
 use crate::ui::text::plural;
 
 /// Dims the frame, registers the backdrop and body clicks, and draws the box (`centeredBox`).
@@ -91,7 +91,7 @@ fn resume(c: &mut Canvas, app: &mut App) {
     let messages = app.context_messages(&s.key).len();
     let mut x = b.x + 3;
     x += c.chip(x, b.y + 2, s.key.harness) + 1;
-    x += c.text(x, b.y + 2, harness_name(&s), p.fg, panel, true) + 2;
+    x += c.text(x, b.y + 2, s.harness_name(), p.fg, panel, true) + 2;
     let when = local(s.updated).format("%Y-%m-%d %H:%M");
     let about = format!("· {when} · {}", plural(messages, "message"));
     c.text(x, b.y + 2, &about, p.dim, panel, false);
