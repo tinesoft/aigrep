@@ -7,7 +7,7 @@ use ratatui::crossterm::event::KeyCode;
 
 use super::canvas::{clip, width, Canvas, Rect32};
 use super::text;
-use crate::app::{plural, thousands, App, Click, Modal, Outcome, Screen, ToastKind};
+use crate::app::{plural, thousands, App, Click, Modal, Outcome, Screen, SplitFocus, ToastKind};
 use crate::theme::ThemeMode;
 
 /// `(◉)╲`, the inline mark.
@@ -35,6 +35,7 @@ pub fn header(c: &mut Canvas, app: &mut App) {
         Screen::Start => "⌕ Search".to_string(),
         Screen::Results => "1/4  Results".to_string(),
         Screen::Splash => "Indexing".to_string(),
+        Screen::Split => "2/4  Split".to_string(),
         Screen::Sources => "◫ Sources".to_string(),
         Screen::Reader => "≣ Transcript".to_string(),
     };
@@ -293,6 +294,9 @@ fn hints_for(app: &App) -> Vec<Hint> {
             hint("esc", "back"),
         ];
     }
+    if app.screen() == Screen::Split {
+        return split_hints(app);
+    }
     let cur = app
         .current()
         .map(|(g, s, _)| &app.outcome().groups()[g].sessions[s].session);
@@ -319,6 +323,32 @@ fn hints_for(app: &App) -> Vec<Hint> {
         }
     }
     hints
+}
+
+/// Split's hints: the facet keys while the sidebar has focus, else the hit keys.
+fn split_hints(app: &App) -> Vec<Hint> {
+    if app.split().focus == SplitFocus::Facets {
+        return vec![
+            hint("↑↓", "facet"),
+            hint("space", "toggle"),
+            hint("f", "back to hits"),
+            hint("/", "search"),
+            hint("tab", &format!("mode: {}", app.mode().name())),
+        ];
+    }
+    let cur = app
+        .current()
+        .map(|(g, s, _)| &app.outcome().groups()[g].sessions[s].session);
+    vec![
+        hint("/", "search"),
+        hint("↑↓", "hit"),
+        hint("f", "facets"),
+        hint("enter", "cd"),
+        ("r", "resume".to_string(), cur.and_then(resume_off)),
+        hint("v", "read"),
+        hint("y", "copy path"),
+        hint("s", "sort"),
+    ]
 }
 
 fn hint_key(k: &str) -> Option<KeyCode> {
@@ -382,7 +412,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
     c.fill(0, y, cols, 1, p.panel);
     let total = HarnessId::ALL.len();
     let stats: Vec<(&str, String, &str, char)> = match (app.screen(), app.outcome().results()) {
-        (Screen::Results | Screen::Sources | Screen::Reader, Some(r)) => {
+        (Screen::Results | Screen::Split | Screen::Sources | Screen::Reader, Some(r)) => {
             let sessions = r.groups.iter().flat_map(|g| &g.sessions);
             let projects: HashSet<_> = sessions
                 .clone()
@@ -401,7 +431,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
                 ),
             ]
         }
-        (Screen::Results | Screen::Sources | Screen::Reader, None) => vec![
+        (Screen::Results | Screen::Split | Screen::Sources | Screen::Reader, None) => vec![
             ("⌕", "0".into(), "hits", '1'),
             ("≣", "0".into(), "sessions", '4'),
             ("◫", "0".into(), "projects", '3'),

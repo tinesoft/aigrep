@@ -1,0 +1,29 @@
+---
+source: crates/aigrep/tests/split.rs
+assertion_line: 133
+expression: h.screen()
+---
+   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 har…  2/4  Split   ◖ dark  ◆ teal   
+                                                                                
+   ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
+   │                                                                        │   
+   │   ⌕  rate limit   literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                        │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────╯   
+                                                                                
+   ╭─┤ Facets ├─────────────────╮  ╭─┤ Hits · 5 ├───────────────────────────╮   
+   │                            │  │                                        │   
+   │ ▍ harness                  │  │▌  cla  ▸  …g with a Rate Limit error?  │   
+   │  [ ]  cla  Claude C…     5 │  │   cla  ◇  …, so the rate limit trips.  │   
+   │                            │  │   cla  ▸  …pact keep rate limit notes  │   
+   │ ▍ role                     │  │   cla  ▸  …dles the rate limit header  │   
+   │  [ ] ▸  user             3 │  │   cla  ◇  …is no limit on the rate o…  │   
+   │  [ ] ◇  agent            2 │  │                                        │   
+   │  [ ] ⚙  tool             0 │  │                                        │   
+   │  [ ] $  shell            0 │  │                                        │   
+   │  [ ] ±  diff             0 │  │                                        │   
+   ╰────────────────────────────╯  ╰────────────────────────────────────────╯   
+                                                                                
+   / search  ·  ↑↓ hit  ·  f facets  ·  enter cd  ·  r resume          ? help   
+                                                                                
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects            read-only · redaction on

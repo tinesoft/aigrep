@@ -27,7 +27,7 @@ fn hhmm(t: Option<DateTime<Utc>>) -> String {
     t.map_or_else(|| "—".into(), |t| local(t).format("%H:%M").to_string())
 }
 
-fn short(id: &str) -> String {
+pub(crate) fn short(id: &str) -> String {
     id.chars().take(8).collect()
 }
 
@@ -274,7 +274,7 @@ fn cells(
     n
 }
 
-fn glyph(c: &mut Canvas, x: i32, y: i32, role: Role, bg: Option<Color>) {
+pub(crate) fn glyph(c: &mut Canvas, x: i32, y: i32, role: Role, bg: Option<Color>) {
     let col = c.p.role(role);
     c.text(x, y, role.glyph(), col, bg, role == Role::User);
 }
@@ -293,7 +293,7 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
     c.hline(r.x + 1, r.y + 3, r.w - 2, p.border);
 
     let body = Rect32::new(r.x + 2, r.y + 4, (r.w - 5 - MAP_W).min(BODY_MAX), r.h - 5);
-    transcript(c, &mut rd, body);
+    transcript(c, &mut rd, body, false);
 
     // hit map
     let mx = r.x + r.w - MAP_W;
@@ -422,12 +422,14 @@ fn header(c: &mut Canvas, app: &mut App, rd: &Reader, r: Rect32) {
     );
 }
 
-/// The message body (`drawTranscript`, not compact).
-fn transcript(c: &mut Canvas, rd: &mut Reader, b: Rect32) {
+/// The message body (`drawTranscript`). `compact` (the Split pane) indents the text by 4
+/// instead of 6.
+pub(crate) fn transcript(c: &mut Canvas, rd: &mut Reader, b: Rect32, compact: bool) {
     let p = c.p;
     let gx = b.x + 1;
-    let tx = b.x + 6;
-    let tw = b.w - 6 - 2;
+    let indent = if compact { 4 } else { 6 };
+    let tx = b.x + indent;
+    let tw = b.w - indent - 2;
     let lines = layout(c, rd, tw.max(1) as usize);
     let cur = rd
         .current()
