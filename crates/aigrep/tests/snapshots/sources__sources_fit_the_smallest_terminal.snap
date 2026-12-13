@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/sources.rs
-assertion_line: 167
 expression: screen
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harn…  ◫ Sources   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 ha…  ◫ Sources   ◖ dark  ◆ teal   
                                                                                 
    ╭─┤ Sources · 19 harness adapters · 4 found ├────────────────────────────╮   
    │  harness                    support      sessions     size  status     │   

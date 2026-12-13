@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/cd_on_exit.rs
-assertion_line: 139
 expression: screen
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         1/4  Results   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   

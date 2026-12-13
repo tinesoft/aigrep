@@ -304,12 +304,14 @@ class Component extends DCLogic {
     this._rsz = () => { this.fit(); this.forceUpdate(); };
     this._key = e => this.onKey(e);
     this._down = e => this.onDown(e);
+    this._move = e => this.onMove(e);
+    this._leave = () => this.setCursor('default');
     window.addEventListener('resize', this._rsz);
     const attach = (n) => {
       const el = document.querySelector('[data-aig-root]');
       if(!el){ if(n<20) this._att = setTimeout(()=>attach(n+1), 50); return; }
       this.root = el; el.setAttribute('tabindex','0');
-      el.addEventListener('keydown', this._key); el.addEventListener('mousedown', this._down);
+      el.addEventListener('keydown', this._key); el.addEventListener('mousedown', this._down); el.addEventListener('mousemove', this._move); el.addEventListener('mouseleave', this._leave);
       if(this.props.noFocus!=='yes' && !this.still) { try{ el.focus({preventScroll:true}); }catch(e){} }
     };
     attach(0);
@@ -327,7 +329,7 @@ class Component extends DCLogic {
   }
   componentWillUnmount(){
     window.removeEventListener('resize', this._rsz);
-    if(this.root){ this.root.removeEventListener('keydown', this._key); this.root.removeEventListener('mousedown', this._down); }
+    if(this.root){ this.root.removeEventListener('keydown', this._key); this.root.removeEventListener('mousedown', this._down); this.root.removeEventListener('mousemove', this._move); this.root.removeEventListener('mouseleave', this._leave); }
     clearInterval(this._t); clearInterval(this._scan); clearTimeout(this._toastT); clearTimeout(this._att);
   }
   fit(){
@@ -639,12 +641,13 @@ class Component extends DCLogic {
     const C = k=>this.C(k), hb = C('headerBg'), st = this.state;
     this.fill(0,0,COLS,1,hb);
     this.inlineMark(3,0,hb);
-    this.text(8,0,'aigrep',C('accent'),hb,true);
-    this.reg(3,0,11,1,()=>this.goHome());
-    this.text(15,0,'›',C('faint'),hb);
-    this.text(17,0,'npx aigrep@1.0',C('dim'),hb);
-    this.text(34,0,'indexed 19 harnesses · 4,812 sessions · 0.04s',C('faint'),hb);
-    this.text(84,0,'`',C('accent'),hb,true); this.text(86,0,'screens',C('dim'),hb); this.reg(84,0,9,1,()=>this.openJump());
+    this.put(8,0,'⌂',C('accent'),hb,true);
+    this.text(10,0,'aigrep',C('accent'),hb,true);
+    this.reg(3,0,13,1,()=>this.goHome());
+    this.text(17,0,'›',C('faint'),hb);
+    this.text(19,0,'npx aigrep@1.0',C('dim'),hb);
+    this.text(36,0,'indexed 19 harnesses · 4,812 sessions · 0.04s',C('faint'),hb);
+    this.text(86,0,'`',C('accent'),hb,true); this.text(88,0,'screens',C('dim'),hb); this.reg(86,0,9,1,()=>this.openJump());
     const names = {1:'Results',2:'Split',3:'Tree',4:'Timeline'};
     const pos = typeof st.view==='number' ? st.view+'/4  '+names[st.view] : st.view==='sources' ? '◫ Sources' : st.view==='home' ? '⌕ Search' : '≣ Transcript';
     const th = st.theme==='dark' ? '◖ dark' : '◗ light', ac = '◆ '+st.accent;
@@ -807,7 +810,7 @@ class Component extends DCLogic {
     const bw = 108, bx = cx-54, by = 13, bh = 7;
     this.fill(bx,by,bw,bh,P);
     this.box(bx,by,bw,bh,'search 4,812 sessions · 15 harnesses',C('accent'),{titleFg:C('accent'),bold:true});
-    this.reg(bx,by,bw,bh,()=>{});
+    this.reg(bx,by,bw,bh,()=>{}); this.click[this.click.length-1].nohand = true;
     const qy = by+3;
     this.text(bx+4,qy,'⌕',C('accent'),P,true);
     const Q = this.Q(); let qx = bx+7; const qmax = bw-30;
@@ -1357,7 +1360,7 @@ class Component extends DCLogic {
     const f = this.state.theme==='dark' ? .45 : .5;
     for(let j=0;j<ROWS;j++) for(let i=0;i<COLS;i++){ const c = this.buf[j][i]; c.fg = this.dimHex(c.fg,f); c.bg = c.bg ? this.dimHex(c.bg,f) : this.dimHex(C('bg'),f); c.bold = false; }
     this.click = []; this.reg(0,0,COLS,ROWS,()=>this.closeModal());
-    this.reg(x,y,w,h,()=>{});
+    this.reg(x,y,w,h,()=>{}); this.click[this.click.length-1].nohand = true;
     this.fill(x,y,w,h,C('panel'));
     this.box(x,y,w,h,title,col||C('accent'),{titleFg:col||C('accent'),bold:true});
     return {x,y,w,h};
@@ -1647,6 +1650,17 @@ class Component extends DCLogic {
     }
   }
   cycleMode(){ const o = ['literal','regex','fuzzy']; const n = o[(o.indexOf(this.state.mode)+1)%3]; this.setState({mode:n}); }
+  // hand pointer over anything clickable (full-screen regions such as a modal backdrop don't count)
+  setCursor(c){ const term = this.root && this.root.querySelector('[data-aig-term]'); if(term && term.style.cursor!==c) term.style.cursor = c; }
+  onMove(e){
+    const term = this.root && this.root.querySelector('[data-aig-term]'); if(!term) return;
+    const rc = term.getBoundingClientRect(); if(!rc.width) return;
+    const cx = Math.floor((e.clientX-rc.left)/(rc.width/COLS)), cy = Math.floor((e.clientY-rc.top)/(rc.height/ROWS));
+    let hit = false;
+    for(let i=this.click.length-1;i>=0;i--){ const r = this.click[i]; if((r.w>=COLS && r.h>=ROWS) || r.nohand) continue;
+      if(cx>=r.x && cx<r.x+r.w && cy>=r.y && cy<r.y+r.h){ hit = true; break; } }
+    this.setCursor(hit ? 'pointer' : 'default');
+  }
   onDown(e){
     if(this.root){ try{ this.root.focus({preventScroll:true}); }catch(x){} }
     const term = this.root && this.root.querySelector('[data-aig-term]'); if(!term) return;
@@ -1689,7 +1703,7 @@ class Component extends DCLogic {
       rootStyle:{position:'fixed', inset:0, display:'flex', alignItems:'center', justifyContent:'center', background:dark?'#070708':'#dcd7cb', outline:'none', overflow:'hidden'},
       termStyle:{position:'relative', width:(COLS*this.cellW)+'px', height:(ROWS*this.cellH)+'px', background:this.C('bg'), color:this.C('fg'),
         fontFamily:"'JetBrains Mono', ui-monospace, monospace", fontSize:this.fs+'px', lineHeight:this.cellH+'px', fontVariantLigatures:'none',
-        overflow:'hidden', borderRadius:'6px', boxShadow:dark?'0 24px 80px rgba(0,0,0,0.5)':'0 18px 60px rgba(60,50,30,0.18)', userSelect:'none', cursor:'default'},
+        overflow:'hidden', borderRadius:'6px', boxShadow:dark?'0 24px 80px rgba(0,0,0,0.5)':'0 18px 60px rgba(60,50,30,0.18)', userSelect:'none'},
     };
   }
 }

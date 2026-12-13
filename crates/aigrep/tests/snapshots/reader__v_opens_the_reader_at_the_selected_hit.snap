@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/reader.rs
-assertion_line: 25
 expression: screen
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         ≣ Transcript   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                       ≣ Transcript   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ Transcript ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │   cla  Claude Code  /tmp/demo  ⎇ main  claude-opus-5-5  2026-11-02 14:03  · 6 min                                  hit 1/3 │   

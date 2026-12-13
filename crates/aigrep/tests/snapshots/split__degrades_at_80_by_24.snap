@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/split.rs
-assertion_line: 133
 expression: h.screen()
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 har…  2/4  Split   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 h…  2/4  Split   ◖ dark  ◆ teal   
                                                                                 
    ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
    │                                                                        │   

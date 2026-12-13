@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/timeline.rs
-assertion_line: 210
 expression: h.screen()
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 …  4/4  Timeline   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed …  4/4  Timeline   ◖ dark  ◆ teal   
                                                                                 
    ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
    │                                                                        │   
