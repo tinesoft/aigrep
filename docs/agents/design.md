@@ -40,6 +40,8 @@ Shortcut after an `edit_version`: when the artifact's live version is the one th
 
 ## Changing the design first
 
+The spec decides what aigrep promises (features, commands, what comes in which version); the design decides how it looks and reads. Where the two disagree, the spec wins: fix the design in the artifact first, then the code.
+
 A UI change the design doesn't show yet goes into the artifact before the code (and before `docs/design/`), and the maintainer confirms it there before anything is synced. This includes a UX gap found while resolving a wayfinder ticket. When a spec splits into tickets, that change gets two tickets:
 
 - A **design ticket**: steps 1–3 below. It ends at the publish, with `Status: ready-for-human`, so the maintainer can adjust the design in the artifact. Parallel implementers can't each publish to the one artifact, so there is only ever one.
