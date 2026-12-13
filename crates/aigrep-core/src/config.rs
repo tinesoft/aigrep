@@ -1,13 +1,15 @@
 //! `config.toml` in [`Env::config_dir`] (`~/.aigrep` or `$AIGREP_HOME`): one typed file for the
 //! core and the TUI. The core reads `project_roots` and `editor`; the TUI reads and writes the
 //! theme, the accent and the saved and recent searches. A missing or invalid file means the
-//! defaults; saving keeps every key this struct doesn't know.
+//! defaults; saving keeps every key this struct doesn't know, and the user's comments, and
+//! refuses to write over a file it couldn't read.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use toml_edit::{DocumentMut, Item};
 
 use crate::{Env, MatchMode};
 
@@ -136,24 +138,42 @@ impl Config {
         Config::load(&path(env))
     }
 
-    /// Writes the keys this struct owns, keeping every other key already in the file.
+    /// Writes the keys this struct owns into the file as it stands, so the user's comments,
+    /// layout and every key this struct doesn't know survive.
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let invalid =
             |e: &dyn std::fmt::Display| io::Error::new(io::ErrorKind::InvalidData, e.to_string());
-        let mut table: toml::Table = fs::read_to_string(path)
-            .ok()
-            .and_then(|s| toml::from_str(&s).ok())
-            .unwrap_or_default();
+        let mut doc = match fs::read_to_string(path) {
+            // `load` read a file it can't make sense of as the defaults: writing those back
+            // would wipe what the user wrote, so leave the file for them to fix.
+            Ok(text) => {
+                toml::from_str::<Config>(&text).map_err(|e| invalid(&e))?;
+                text.parse::<DocumentMut>().map_err(|e| invalid(&e))?
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => DocumentMut::new(),
+            Err(e) => return Err(e),
+        };
+        let own = toml::to_string(self)
+            .map_err(|e| invalid(&e))?
+            .parse::<DocumentMut>()
+            .map_err(|e| invalid(&e))?;
         for key in OWNED {
-            table.remove(key);
+            match own.get(key) {
+                Some(item) => match doc.get_mut(key) {
+                    Some(old) => merge(old, item.clone()),
+                    None => {
+                        doc.insert(key, item.clone());
+                    }
+                },
+                None => {
+                    doc.remove(key);
+                }
+            }
         }
-        let own = toml::Table::try_from(self).map_err(|e| invalid(&e))?;
-        table.extend(own);
-        let text = toml::to_string_pretty(&table).map_err(|e| invalid(&e))?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(path, text)
+        fs::write(path, doc.to_string())
     }
 
     /// The folders searched for project-local stores: `project_roots` (`~` is the home,
@@ -169,6 +189,55 @@ impl Config {
     pub fn editor(&self) -> Option<&str> {
         self.editor.as_deref().filter(|e| !e.trim().is_empty())
     }
+}
+
+/// Puts `new` in place of `old`, keeping `old`'s comments and spacing wherever the two still
+/// line up: tables key by key, arrays of tables entry by entry, unchanged values untouched.
+fn merge(old: &mut Item, new: Item) {
+    match (old, new) {
+        (Item::Table(old), Item::Table(new)) => {
+            let gone: Vec<String> = old
+                .iter()
+                .map(|(k, _)| k.to_string())
+                .filter(|k| !new.contains_key(k))
+                .collect();
+            for k in gone {
+                old.remove(&k);
+            }
+            for (k, item) in new {
+                match old.get_mut(&k) {
+                    Some(o) => merge(o, item),
+                    None => {
+                        old.insert(&k, item);
+                    }
+                }
+            }
+        }
+        (Item::ArrayOfTables(old), Item::ArrayOfTables(new)) if old.len() == new.len() => {
+            for (o, n) in old.iter_mut().zip(new) {
+                let mut o_item = Item::Table(std::mem::take(o));
+                merge(&mut o_item, Item::Table(n));
+                if let Item::Table(t) = o_item {
+                    *o = t;
+                }
+            }
+        }
+        (Item::Value(old), Item::Value(new)) => {
+            if bare(old) != bare(&new) {
+                let decor = old.decor().clone();
+                *old = new;
+                *old.decor_mut() = decor;
+            }
+        }
+        (old, new) => *old = new,
+    }
+}
+
+/// A value as TOML text, without its comments and spacing.
+fn bare(v: &toml_edit::Value) -> String {
+    let mut v = v.clone();
+    v.decor_mut().clear();
+    v.to_string()
 }
 
 #[cfg(test)]
