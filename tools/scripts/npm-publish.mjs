@@ -22,6 +22,9 @@ const RELEASE_TAG = process.env.RELEASE_TAG ?? '';
 const VERSION = RELEASE_TAG.replace(/^v/, '');
 const ARTIFACTS_DIR = process.env.ARTIFACTS_DIR ?? 'dist/artifacts';
 
+// Shipped in every package: aigrep's licence and the notices of the code it copies.
+const LEGAL = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
+
 if (!VERSION) {
     console.error(
         'npm-publish: RELEASE_TAG env var is required (e.g. "v0.2.0")',
@@ -111,6 +114,10 @@ function publishPlatformPackage(platform) {
     for (const binName of [`aigrep${exe}`, `aig${exe}`]) {
         cpSync(path.join(staged, binName), path.join(binDir, binName));
     }
+    // The binaries carry the redaction regexes, so the notices travel with them.
+    for (const doc of LEGAL) {
+        cpSync(path.join(staged, doc), path.join(pkgDir, doc));
+    }
 
     writeFileSync(
         path.join(pkgDir, 'package.json'),
@@ -128,7 +135,7 @@ function publishPlatformPackage(platform) {
                 },
                 os: [platform.os],
                 cpu: [platform.cpu],
-                files: ['bin'],
+                files: ['bin', ...LEGAL],
                 // Scoped packages default to private on npm; this must be
                 // public so `npm install aigrep` can resolve it.
                 publishConfig: { access: 'public' },
@@ -149,6 +156,9 @@ function publishPlatformPackage(platform) {
 function publishMainPackage() {
     const work = mkdtempSync(path.join(tmpdir(), 'aigrep-main-'));
     cpSync('packages/aigrep', work, { recursive: true });
+    for (const doc of LEGAL) {
+        cpSync(doc, path.join(work, doc));
+    }
 
     const pkgJsonPath = path.join(work, 'package.json');
     const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));

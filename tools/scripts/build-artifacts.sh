@@ -96,7 +96,7 @@ mkdir -p "$STAGING"
 for BIN_NAME in $BIN_NAMES; do
     cp "${BIN_DIR}/${BIN_NAME}" "$STAGING/"
 done
-cp LICENSE README.md "$STAGING/" 2>/dev/null || true
+cp LICENSE README.md THIRD_PARTY_NOTICES.md "$STAGING/"
 
 case "$TARGET" in
     *windows*)

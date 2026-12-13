@@ -316,3 +316,6 @@ tests, adding a harness, and the commit conventions.
 ## License
 
 [MIT](LICENSE) © 2026 Tine Kondo
+
+The secret-redaction rules adapt regexes from gitleaks and ripsecrets (both MIT): see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
