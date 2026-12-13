@@ -711,10 +711,7 @@ impl App {
     }
 
     fn semantic_toast(&mut self) {
-        self.show_toast(
-            "semantic search is off · enable with aig index --semantic",
-            ToastKind::Warn,
-        );
+        self.show_toast("semantic search is coming in v1.1", ToastKind::Warn);
     }
 
     fn toggle_theme(&mut self) {

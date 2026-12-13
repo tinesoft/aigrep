@@ -676,7 +676,7 @@ class Component extends DCLogic {
       const on = st.mode===m, sem = m==='semantic';
       const bg = on ? C('sel') : P;
       this.text(mx,qy,' '+m+' ', sem ? C('faint') : on ? C('accent') : C('dim'), bg, on);
-      this.reg(mx,qy,m.length+2,1,()=> sem ? this.toast('semantic search is off · enable with aig index --semantic','warn') : this.setState({mode:m}));
+      this.reg(mx,qy,m.length+2,1,()=> sem ? this.toast('semantic search is coming in v1.1','warn') : this.setState({mode:m}));
       mx += m.length+2;
       if(i<3){ this.text(mx+1,qy,'·',C('faint'),P); mx += 3; }
     });
@@ -700,7 +700,7 @@ class Component extends DCLogic {
     if(R.err) this.inset(x+2,y+h-1,R.err,C('bad'));
     else if(foc) this.inset(x+2,y+h-1,'enter run · tab mode · ctrl-u clear · esc leave',C('dim'));
     else this.inset(x+2,y+h-1,'/ to type · facets: harness: role: after: project:',C('faint'));
-    const sem = 'semantic off · enable with aig index --semantic';
+    const sem = 'semantic · coming in v1.1';
     this.inset(x+w-3-sem.length-3,y+h-1,sem,C('faint'));
   }
   drawHints(){
@@ -837,11 +837,11 @@ class Component extends DCLogic {
     ['literal','regex','fuzzy','semantic'].forEach((m,i) => {
       const on = st.mode===m, sem = m==='semantic';
       mx += this.text(mx,by+bh-1,' '+m+' ', sem?C('faint'):on?C('accent'):C('dim'), on?C('sel'):P, on);
-      this.reg(mx-m.length-2,by+bh-1,m.length+2,1,()=> sem ? this.toast('semantic search is off · enable with aig index --semantic','warn') : this.setState({mode:m}));
+      this.reg(mx-m.length-2,by+bh-1,m.length+2,1,()=> sem ? this.toast('semantic search is coming in v1.1','warn') : this.setState({mode:m}));
       if(i<3) mx += this.text(mx,by+bh-1,'·',C('faint'),P);
     });
     this.put(mx,by+bh-1,'├',C('accent'));
-    const sem = 'semantic: aig index --semantic';
+    const sem = 'semantic: coming in v1.1';
     this.put(bx+bw-6-sem.length,by+bh-1,'┤',C('accent')); this.text(bx+bw-5-sem.length,by+bh-1,' '+sem+' ',C('faint'),P); this.put(bx+bw-3,by+bh-1,'├',C('accent'));
     // facet cheat line
     const fy = by+bh+1;

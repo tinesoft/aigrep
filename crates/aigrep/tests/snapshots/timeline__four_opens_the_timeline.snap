@@ -8,7 +8,7 @@ expression: screen
    │                                                                                                                            │   
    │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
    │                                                                                                                            │   
-   ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+   ╰─┤ / to type · facets: harness: role: after: project: ├───────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
                                                                                                                                     
    ╭─┤ Timeline · 3 sessions by day, all harnesses ├────────────────────────────────────────────────────────────────────────────╮   
    │  day          00         03        06         09        12         15        18         21        00       sessions · hits │   
