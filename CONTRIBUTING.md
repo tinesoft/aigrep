@@ -146,7 +146,8 @@ fails on a `#[cfg(test)]` module under `crates/*/src`.
    `AIGREP_HOME` pointing at temporary copies of the fixtures.
 
 Snapshots use [insta](https://insta.rs). A changed screen writes a `.snap.new` next to the
-snapshot: read it, then accept it with `cargo insta review` or by renaming it to `.snap`.
+snapshot: read it, then accept it with `cargo insta review` (the devcontainer installs
+`cargo-insta`) or by renaming it to `.snap`.
 
 Point `AIGREP_HOME` at an empty folder when you run aig by hand, so your real index and config
 stay untouched:
@@ -164,6 +165,20 @@ pnpm nx run-many -t lint                              # via Nx
 cargo clippy --workspace --all-targets -- -D warnings # via cargo
 cargo fmt --all -- --check                            # format check
 ```
+
+---
+
+## Reviewing
+
+Review each ticket's change as it lands, leaving out fixtures, snapshots and the tracker:
+
+```sh
+git diff <base>...HEAD -- . ':!**/tests/fixtures/**' ':!**/tests/snapshots/**' ':!.scratch/**'
+```
+
+A change that departs from the spec (`.scratch/<feature>/spec.md`) updates the spec in the same
+commit. A trade-off a later contributor might undo, such as a cap that keeps a performance
+budget, also gets an ADR in `docs/adr/`.
 
 ---
 
@@ -187,8 +202,8 @@ are read from a snapshot copy.
 
 The TUI is built against the design prototype in `docs/design/Main.dc.html` (every screen,
 glyph, colour, key and piece of copy). It is a copy of a design artifact: a UI change goes into
-the design first, and the copy is synced once the maintainer confirms it. See
-[`docs/agents/design.md`](docs/agents/design.md).
+the design first, and the copy is synced once the maintainer confirms it. Where the design and
+the spec disagree, the spec wins. See [`docs/agents/design.md`](docs/agents/design.md).
 
 ### Icons and README media
 
