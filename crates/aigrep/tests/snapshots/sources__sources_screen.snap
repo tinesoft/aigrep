@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/sources.rs
-assertion_line: 38
 expression: screen
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                            ◫ Sources   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                          ◫ Sources   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ Sources · 19 harness adapters · 4 found ├────────────────────────────────────────────────────────────────────────────────╮   
    │  harness                    support        store                                sessions     size   indexed   status       │   

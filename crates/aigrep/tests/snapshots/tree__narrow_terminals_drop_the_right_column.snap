@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/tree.rs
-assertion_line: 106
 expression: screen
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 harn…  3/4  Tree   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 ha…  3/4  Tree   ◖ dark  ◆ teal   
                                                                                 
    ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
    │                                                                        │   

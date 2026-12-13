@@ -27,10 +27,11 @@ pub fn header(c: &mut Canvas, app: &mut App) {
     let hb = Some(p.header_bg);
     c.fill(0, 0, cols, 1, p.header_bg);
     inline_mark(c, 3, 0);
-    c.text(8, 0, "aigrep", p.accent, hb, true);
-    app.hits.reg(3, 0, 11, 1, Click::GoHome);
-    c.text(15, 0, "›", p.faint, hb, false);
-    c.text(17, 0, &npx_label(), p.dim, hb, false);
+    c.put(8, 0, '⌂', p.accent, hb, true);
+    c.text(10, 0, "aigrep", p.accent, hb, true);
+    app.hits.reg(3, 0, 13, 1, Click::GoHome);
+    c.text(17, 0, "›", p.faint, hb, false);
+    c.text(19, 0, &npx_label(), p.dim, hb, false);
 
     let pos = match app.screen() {
         Screen::Start => "⌕ Search".to_string(),
@@ -66,7 +67,7 @@ pub fn header(c: &mut Canvas, app: &mut App) {
         plural(app.stats.sessions, "session"),
         app.search_secs
     );
-    c.text(34, 0, &clip(&summary, x - 36), p.faint, hb, false);
+    c.text(36, 0, &clip(&summary, x - 38), p.faint, hb, false);
 }
 
 /// `npx aigrep@<major>.<minor>`.

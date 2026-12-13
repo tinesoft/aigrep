@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/tui.rs
-assertion_line: 372
 expression: screen
 ---
-   (◉)╲ aigrep › npx aigrep@0.1   indexed 4 h…  1/4  Results   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4…  1/4  Results   ◖ dark  ◆ teal   
                                                                                 
    ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
    │                                                                        │   
