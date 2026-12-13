@@ -232,8 +232,9 @@ everywhere it shows or writes text unless the user asks to reveal one.
 
 ### Headless CLI
 
-85. As a scripter, I want `aig "<query>"` with `--harness`, `--role`, `--after`, `--project` and
-    `--limit` to print grouped plain text, so that I can search from scripts.
+85. As a scripter, I want `aig "<query>"` with `--harness`, `--role`, `--after`, `--project`,
+    `--limit` and `--mode literal|regex|fuzzy` to print grouped plain text, so that I can search
+    from scripts.
 86. As a scripter, I want `--json` to print one JSON line per hit, with the same redaction, so that I
     can pipe results into other tools.
 87. As a scripter, I want any invalid query token to exit 2 with an error on stderr, so that my
@@ -314,7 +315,9 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
 - Duplicate copies of a session are all kept, keyed by harness, id and store file. After each batch
   the highest-priority surviving copy is marked visible, and queries see only visible copies.
 - A `notify` watcher on each store root while the TUI runs (debounced ~500 ms), falling back to
-  polling the rescan keys every 30 s. The headless CLI does not watch.
+  polling the rescan keys every 30 s. Every 5 s it also checks for store roots that appeared since
+  it started (a harness installed while aig runs), and starts watching them. The headless CLI does
+  not watch.
 - The schema version is kept in `PRAGMA user_version`. On a mismatch (including a redaction
   ruleset change), delete and rebuild. Never migrate.
 - The TUI has its own read connection and re-runs the current query on each commit, debounced
@@ -332,7 +335,14 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
   (`memchr`/`aho-corasick`, `regex`, `nucleo-matcher`), on one code path shared by the results, the
   reader and `--json`.
 - A session's relevance is its best hit's score × `0.5 + 0.5·2^(−age_days/30)`. Groups are ordered
-  by hit count. The relevance bar is normalised against the best result.
+  by hit count. The relevance bar is normalised against the best result. When more than 10,000
+  messages match (after facets), bm25 is skipped and the hit count stands in for the best hit's
+  score, still weighted by recency (see [ADR 0002](../../docs/adr/0002-searches-cap-their-work-to-stay-within-the-50-ms-budget.md)).
+- A TUI query caps its work to keep its budget. It returns the text of at most 20 hits per
+  session (counts still cover every hit; the rest load when the session is opened). When it has to
+  scan (short terms, regex, fuzzy) it reads at most 8 MB of message text, newest sessions first; a
+  scan that stops there is **partial**: its hit counts are lower bounds, shown as "hits · partial".
+  Headless queries are never capped (ADR 0002).
 - Date facets use overlap semantics: `after:t` keeps sessions updated at or after t, `before:t`
   sessions started before t (a session spanning t matches both).
 - A query with facets or `-term`s but no positive term lists every session they admit, without
@@ -358,7 +368,9 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
 
 - The TUI returns side effects as **values** (cd, resume, open pane, open editor, copy, append the
   hook, write an export file). A thin executor in the binary performs them. This is the TUI's test
-  seam.
+  seam. The effects cover actions that leave the TUI or reach outside aigrep. `config.toml` is
+  aigrep's own state: the App saves it in place and warns with a toast when it can't, and it may
+  read files (such as checking the rc file for the hook) directly.
 - cd: the `aig()` wrapper exports `AIGREP_CD_FILE`. aig writes the path there on exit, and only
   when the variable is set. The hook counts as active exactly when it is set. The rc gets an `eval`
   line, or a static block for npx-only users, appended once and never rewritten.
@@ -430,7 +442,8 @@ on private functions, SQL or intermediate structs. Tests should survive a rewrit
     through the real writer, and assert the tree's manifest (paths, sizes, mtimes, hashes) is
     unchanged and no file appeared. Runs on Linux, macOS and Windows CI.
   - **Performance:** a generated 5k-session fixture checks search under 50 ms and warm startup
-    under 150 ms.
+    under 150 ms. These are developer-machine budgets: CI's shared runners multiply them by
+    `AIGREP_PERF_TOLERANCE=2`, which still catches real regressions without flaking.
 - **Seam 2: the TUI `App`, rendered with ratatui's `TestBackend` at 132×40.** Tests send key and
   mouse events to an `App` over a core opened on fixtures. They take an `insta` snapshot of each
   screen and modal (compared visually against the prototype), and assert on the side-effect values
