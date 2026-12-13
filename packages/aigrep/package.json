@@ -14,7 +14,9 @@
   },
   "files": [
     "bin",
-    "lib"
+    "lib",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "node": ">=18"

@@ -180,3 +180,17 @@ fn the_readme_shows_screenshots_and_a_demo_gif() {
         );
     }
 }
+
+#[test]
+fn every_installer_carries_the_redaction_rules_third_party_notices() {
+    let copyrights = [
+        "Copyright (c) 2019 Zachary Rice",
+        "Copyright 2022 Brian Smith",
+    ];
+    let notices = String::from_utf8(read(&repo().join("THIRD_PARTY_NOTICES.md"))).unwrap();
+    let msi_licence = String::from_utf8(read(&crate_dir().join("wix/License.rtf"))).unwrap();
+    for c in copyrights {
+        assert!(notices.contains(c), "THIRD_PARTY_NOTICES.md lacks {c}");
+        assert!(msi_licence.contains(c), "wix/License.rtf lacks {c}");
+    }
+}
