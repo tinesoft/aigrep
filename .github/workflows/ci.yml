@@ -23,6 +23,9 @@ jobs:
           RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
         run: node tools/scripts/check-linear.mjs "$RANGE"
 
+      - name: Check tests go through a seam
+        run: node tools/scripts/check-test-seams.mjs
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
