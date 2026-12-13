@@ -72,6 +72,10 @@ elif [ -f package.json ]; then
 fi
 echo "✅ Done"
 
+echo -e "\n📸 Installing cargo-insta (accepts snapshot changes: cargo insta review)..."
+run_command "cargo install cargo-insta --locked"
+echo "✅ Done"
+
 echo -e "\n🤖 Installing Claude CLI..."
 run_command "curl -fsSL https://claude.ai/install.sh | bash"
 echo "✅ Done"
