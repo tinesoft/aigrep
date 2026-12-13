@@ -132,7 +132,8 @@ cargo test --workspace      # or cargo directly
 ```
 
 Tests drive aigrep through one of three seams and check what a user or a script would see. They
-never assert on private functions or SQL.
+never assert on private functions or SQL. CI enforces the seams: `tools/scripts/check-test-seams.mjs`
+fails on a `#[cfg(test)]` module under `crates/*/src`.
 
 1. **The `aigrep-core` facade, on a fake home** (`crates/aigrep-core/tests`). Each harness has a
    fixture tree under `tests/fixtures/<code>/home`, copying the real store layout. SQLite stores
