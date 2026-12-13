@@ -138,7 +138,7 @@ fn the_status_meter_follows_index_progress() {
 fn the_index_block_shows_how_the_stores_are_followed() {
     let mut h = Harness::new();
     h.search("rate limit");
-    assert!(h.screen().contains("off · rescans on start"));
+    assert!(h.screen().contains("off · rescan on start"));
     h.app
         .index_event(IndexEvent::Watching(Watching::Live { roots: 3 }));
     assert!(h.screen().contains("⠋ 3 stores live"));

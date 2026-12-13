@@ -974,7 +974,7 @@ class Component extends DCLogic {
     }
     // lower band
     const y0 = by+mh, bh = r.h-mh;
-    const w1 = 38, w2 = 38, w3 = bw-w1-w2-4;
+    const w1 = 30, w2 = 36, w3 = bw-w1-w2-4;
     this.box(bx,y0,w1,bh,'By harness',C('border'),{titleFg:C('fg')});
     const top = ((st.group==='harness' ? R : this.results('harness')).groups||[]).slice().sort((a,b)=>b.hits-a.hits);
     const mx = top[0] ? top[0].hits : 1;
@@ -985,13 +985,21 @@ class Component extends DCLogic {
     const x2 = bx+w1+2;
     this.box(x2,y0,w2,bh,'Index',C('border'),{titleFg:C('fg')});
     const sp = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(this.tick/2)%10];
+    // values get w2-15 = 21 cols. Other states, all within that: updated 'now · incremental' (not 'just now');
+    // watching 'polling every 30s' (warn), 'off · rescan on start' (faint).
     [['sessions','4,812 in 15 stores'],['on disk','1.9 GB · index 84 MB'],['updated','2m ago · incremental'],['watching',sp+' 15 stores live'],['semantic','off']].forEach(([k,v],i) => {
       this.text(x2+3,y0+2+i,k,C('dim')); this.text(x2+13,y0+2+i,v,k==='semantic'?C('faint'):k==='watching'?C('good'):C('fg')); });
     const x3 = x2+w2+2;
     this.box(x3,y0,w3,bh,'Same thing, headless',C('border'),{titleFg:C('fg')});
-    const cmds = [['aig "rate limit" --harness cla --json','same hits as JSON'],['aig --file src/auth.rs','every session that touched it'],['aig mcp','serve the index to agents']];
-    cmds.forEach(([cmd,why],i) => { const yy = y0+2+i*2;
-      this.text(x3+3,yy,'$ ',C('good')); this.text(x3+5,yy,cmd,C('fg'),null,true);
+    const cmds = [['aig "rate limit" --harness cla --json','as JSON'],['aig --file src/auth.rs','by file'],['aig mcp','for agents']];
+    // like the Index block: label column, then the command — when the widest pair fits; otherwise label under command
+    const lw = Math.max.apply(null, cmds.map(c=>c[1].length)), cw = Math.max.apply(null, cmds.map(c=>c[0].length+2));
+    const inline = 3+lw+2+cw <= w3-2;
+    cmds.forEach(([cmd,why],i) => {
+      if(inline){ const yy = y0+2+i, cx = x3+3+lw+2;
+        this.text(x3+3,yy,why,C('dim')); this.text(cx,yy,'$ ',C('good')); this.text(cx+2,yy,cmd,C('fg'),null,true); return; }
+      const yy = y0+2+i*2;
+      this.text(x3+3,yy,'$ ',C('good')); this.text(x3+5,yy,this.clip(cmd,w3-8),C('fg'),null,true);
       if(i<2) this.text(x3+5,yy+1,why,C('dim')); else this.text(x3+5+cmd.length+3,yy,why,C('dim')); });
   }
 
