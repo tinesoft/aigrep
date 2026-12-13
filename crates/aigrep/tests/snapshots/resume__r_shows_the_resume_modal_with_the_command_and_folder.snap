@@ -30,14 +30,14 @@ expression: screen
    │    14:05 ◇  That sp│                                                                                  │                    │   
    │    14:06 ±  /tmp/de╰──────────────────────────────────────────────────────────────────────────────────╯                    │   
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
-   ╭─┤ By harness ├─────────────────────╮  ╭─┤ Index ├──────────────────────────╮  ╭─┤ Same thing, headless ├───────────────────╮   
-   │                                    │  │                                    │  │                                            │   
-   │   cla  ███████████████████       5 │  │  sessions  15 in 6 stores          │  │  $ aig "rate limit" --harness cla --json   │   
-   │                                    │  │  on disk   23 KB · index ▒▒ KB     │  │    same hits as JSON                       │   
-   │                                    │  │  updated   just now · incremental  │  │  $ aig --file src/auth.rs                  │   
-   │                                    │  │  watching  off · rescans on start  │  │    every session that touched it           │   
-   │                                    │  │  semantic  off                     │  │  $ aig mcp   serve the index to agents     │   
-   ╰────────────────────────────────────╯  ╰────────────────────────────────────╯  ╰────────────────────────────────────────────╯   
+   ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
+   │                            │  │                                  │  │                                                      │   
+   │   cla  ███████████       5 │  │  sessions  15 in 6 stores        │  │  as JSON     $ aig "rate limit" --harness cla --json │   
+   │                            │  │  on disk   23 KB · index ▒▒ KB   │  │  by file     $ aig --file src/auth.rs                │   
+   │                            │  │  updated   now · incremental     │  │  for agents  $ aig mcp                               │   
+   │                            │  │  watching  off · rescan on start │  │                                                      │   
+   │                            │  │  semantic  off                   │  │                                                      │   
+   ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
                                                                                                                                     
    enter resume  ·  o in a new pane (needs tmux, zellij, Windows Terminal or WezTerm)  ·  c copy command  ·  esc cancel             
                                                                                                                                     

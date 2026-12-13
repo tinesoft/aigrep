@@ -462,7 +462,7 @@ fn context(
 fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
     let p = c.p;
     let (bx, y0, bw, bh) = (r.x, r.y, r.w, r.h);
-    let (w1, w2) = (38, 38);
+    let (w1, w2) = (30, 36);
     let w3 = bw - w1 - w2 - 4;
 
     c.boxed(
@@ -516,7 +516,7 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
         aigrep_core::Watching::Polling { every, .. } => {
             (format!("polling every {}s", every.as_secs()), p.warn)
         }
-        aigrep_core::Watching::Off => ("off · rescans on start".to_string(), p.faint),
+        aigrep_core::Watching::Off => ("off · rescan on start".to_string(), p.faint),
     };
     let rows = [
         (
@@ -535,10 +535,11 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
         ),
         (
             "updated",
-            format!(
-                "{} · incremental",
-                crate::ui::text::ago(app.now(), app.indexed_at)
-            ),
+            // `now`, not `just now`: the value gets 21 columns.
+            match crate::ui::text::ago(app.now(), app.indexed_at).as_str() {
+                "just now" => "now · incremental".to_string(),
+                ago => format!("{ago} · incremental"),
+            },
             p.fg,
         ),
         ("watching", watching.0, watching.1),
@@ -562,17 +563,30 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
         false,
     );
     let cmds = [
-        (
-            "aig \"rate limit\" --harness cla --json",
-            "same hits as JSON",
-        ),
-        ("aig --file src/auth.rs", "every session that touched it"),
-        ("aig mcp", "serve the index to agents"),
+        ("aig \"rate limit\" --harness cla --json", "as JSON"),
+        ("aig --file src/auth.rs", "by file"),
+        ("aig mcp", "for agents"),
     ];
+    // Like the Index block: a label column, then the command, when the widest pair fits;
+    // otherwise the label goes under the command.
+    let lw = cmds.iter().map(|(_, why)| width(why)).max().unwrap_or(0);
+    let cw = cmds
+        .iter()
+        .map(|(cmd, _)| width(cmd) + 2)
+        .max()
+        .unwrap_or(0);
+    let inline = 3 + lw + 2 + cw <= w3 - 2;
     for (i, (cmd, why)) in cmds.iter().enumerate() {
+        if inline {
+            let (yy, cx) = (y0 + 2 + i as i32, x3 + 3 + lw + 2);
+            c.text(x3 + 3, yy, why, p.dim, None, false);
+            c.text(cx, yy, "$ ", p.good, None, false);
+            c.text(cx + 2, yy, cmd, p.fg, None, true);
+            continue;
+        }
         let yy = y0 + 2 + i as i32 * 2;
         c.text(x3 + 3, yy, "$ ", p.good, None, false);
-        c.text(x3 + 5, yy, &clip(cmd, w3 - 7), p.fg, None, true);
+        c.text(x3 + 5, yy, &clip(cmd, w3 - 8), p.fg, None, true);
         if i < 2 {
             c.text(x3 + 5, yy + 1, why, p.dim, None, false);
         } else {
