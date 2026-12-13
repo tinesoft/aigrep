@@ -117,7 +117,7 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
         }
     }
     c.put(mx, yb, '├', p.accent, None, false);
-    let sem = "semantic: aig index --semantic";
+    let sem = "semantic: coming in v1.1";
     if bw >= 100 {
         let sx = bx + bw - 6 - width(sem);
         c.put(sx, yb, '┤', p.accent, None, false);

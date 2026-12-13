@@ -8,7 +8,7 @@ expression: screen
    │                                                                                                                            │   
    │   ⌕  rate(                                                        literal  ·  regex  ·  fuzzy  ·  semantic  │ error hits   │   
    │                                                                                                                            │   
-   ╰─┤ invalid regex · unclosed group ├─────────────────────────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+   ╰─┤ invalid regex · unclosed group ├───────────────────────────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
                                                                                                                                     
    ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · s sort ├─╮   
    │  harness  ›  session  ›  hit                                                                              time  relevance  │   

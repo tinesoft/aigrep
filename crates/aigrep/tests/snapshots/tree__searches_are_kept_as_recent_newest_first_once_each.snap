@@ -9,7 +9,7 @@ expression: panel(&mut h)
                                                 │   
 al  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
                                                 │   
-mantic off · enable with aig index --semantic ├─╯   
+──────────────────┤ semantic · coming in v1.1 ├─╯   
                                                     
  ╭─┤ Project ├──────────────────────────────────╮   
  │                                              │   

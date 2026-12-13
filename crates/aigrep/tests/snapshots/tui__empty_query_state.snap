@@ -8,7 +8,7 @@ expression: screen
    │                                                                                                                            │   
    │   ⌕                                                                   literal  ·  regex  ·  fuzzy  ·  semantic  │ 0 hits   │   
    │                                                                                                                            │   
-   ╰─┤ enter run · tab mode · ctrl-u clear · esc leave ├────────────────────┤ semantic off · enable with aig index --semantic ├─╯   
+   ╰─┤ enter run · tab mode · ctrl-u clear · esc leave ├──────────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
                                                                                                                                     
    ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · s sort ├─╮   
    │  harness  ›  session  ›  hit                                                                              time  relevance  │   
