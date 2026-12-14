@@ -19,24 +19,24 @@ expression: screen
    │   case                          smart                                    │                                                     
    │   default date range            any time                                 │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
    │   sessions per group            3                                        │  │                                              │   
-   │                                                                          │  │  [ui]                                        │   
-   │  ▍ Index ──────────────────────────────────────────────────────────────  │  │  theme = "dark"                              │   
-   │   watch stores live             [✓] on                                   │  │  accent = "teal"                             │   
-   │   include subagent sessions     [✓] on                                   │  │  open_on = "start"                           │   
-   │   index location                set by AIGREP_HOME                       │  │  layout = "results"                          │   
-   │   harness sources               open  S                                  │  │  group_by = "harness"                        │   
-   │                                                                          │  │  sort = "relevance"                          │   
-   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │                                              │   
-   │   redact secrets in previews    [✓] on                                   │  │  [search]                                    │   
-   │   allow R to reveal             [✓] on                                   │  │  mode = "literal"                            │   
-   │   remember searches             [✓] on                                   │  │  case = "smart"                              │   
-   │                                                                          │  │  after = "any"                               │   
-   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  per_group = 3                               │   
+   │                                                                          │  │  # editor = $VISUAL / $EDITOR                │   
+   │  ▍ Index ──────────────────────────────────────────────────────────────  │  │                                              │   
+   │   watch stores live             [✓] on                                   │  │  [ui]                                        │   
+   │   include subagent sessions     [✓] on                                   │  │  theme = "dark"                              │   
+   │   index location                set by AIGREP_HOME                       │  │  accent = "teal"                             │   
+   │   harness sources               open  S                                  │  │  open_on = "start"                           │   
+   │                                                                          │  │  layout = "results"                          │   
+   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │  group_by = "harness"                        │   
+   │   redact secrets in previews    [✓] on                                   │  │  sort = "relevance"                          │   
+   │   allow R to reveal             [✓] on                                   │  │                                              │   
+   │   remember searches             [✓] on                                   │  │  [search]                                    │   
+   │                                                                          │  │  mode = "literal"                            │   
+   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  case = "smart"                              │   
+   │   editor (e)                    $EDITOR                                  │  │  after = "any"                               │   
+   │   new pane (w)                  auto                                     │  │  per_group = 3                               │   
    │   enter does                    cd on exit                               │  │                                              │   
-   │                                                                          │  │  [index]                                     │   
-   │                                                                          │  │  watch = true                                │   
-   │                                                                          │  │  subagents = true                            │   
-   │                                                                          │  │  location = "data"                         ▼ │   
+   │   shell hook                    not installed                            │  │  [index]                                     │   
+   │                                                                          │  │  watch = true                              ▼ │   
    ╰──────────────────────────────────────────────────────────────────────────╯  ╰──────────────────────────────────────────────╯   
                                                                                                                                     
    ↑↓ setting  ·  ←→ change value  ·  enter toggle  ·  esc back  ·  t theme      1–4 layout   : commands   ⚙ s settings    ? help   

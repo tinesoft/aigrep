@@ -119,6 +119,8 @@ pub(crate) struct SettingsState {
     pub scroll: usize,
     /// The screen `esc` returns to.
     pub back: Option<Screen>,
+    /// A custom `editor` from the file, kept in the editor row's cycle once stepped away from.
+    pub custom_editor: Option<String>,
 }
 
 impl App {
@@ -141,6 +143,7 @@ impl App {
         });
         self.screen = Screen::Settings;
         self.focus = false;
+        actions::remember_custom_editor(self);
     }
 
     /// The results layout row: the layout Settings returns to (when it is one) follows the new

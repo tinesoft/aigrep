@@ -249,9 +249,7 @@ fn hints_for(app: &App) -> Vec<Hint> {
                 (
                     "w",
                     "in a new pane".into(),
-                    app.pane()
-                        .is_none()
-                        .then(|| aigrep_core::actions::PANE_WHY.to_string()),
+                    app.pane().is_none().then(|| app.pane_why()),
                 ),
                 hint("c", "copy command"),
                 hint("esc", "cancel"),
@@ -368,9 +366,7 @@ fn hints_for(app: &App) -> Vec<Hint> {
             (
                 "w",
                 "pane".into(),
-                app.pane()
-                    .is_none()
-                    .then(|| aigrep_core::actions::PANE_WHY.to_string()),
+                app.pane().is_none().then(|| app.pane_why()),
             ),
             hint("v", "read"),
         ]

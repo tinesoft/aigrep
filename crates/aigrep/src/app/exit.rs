@@ -250,7 +250,7 @@ impl App {
     }
 
     /// Whether the login shell's rc file (or the one this run appended to) holds a hook.
-    fn hook_in_rc(&self) -> bool {
+    pub(crate) fn hook_in_rc(&self) -> bool {
         let rc = &self.opts.hook.shells[0].1;
         self.exit.hook_added.is_some()
             || std::fs::read_to_string(rc).is_ok_and(|text| hook::has_hook(&text))
@@ -274,15 +274,17 @@ impl App {
                     rc: rc.clone(),
                     text,
                 });
-                if let Some(dir) = self.exit.picked.take() {
+                let copied = if let Some(dir) = self.exit.picked.take() {
                     self.exit
                         .effects
                         .push(Effect::Copy(dir.display().to_string()));
-                }
+                    " · path copied"
+                } else {
+                    ""
+                };
                 self.exit.hook_added = Some(rc);
-                let text = format!(
-                    "added to {shown} · path copied · start aig with \"aig\" in a new shell"
-                );
+                let text =
+                    format!("added to {shown}{copied} · start aig with \"aig\" in a new shell");
                 self.show_toast(&text, ToastKind::Good);
             }
             _ => {}

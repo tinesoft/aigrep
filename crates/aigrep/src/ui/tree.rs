@@ -2,7 +2,7 @@
 //! right the `Project` panel (folder status, branch, last session, actions) over the
 //! `Saved & recent searches` box. Narrow terminals drop the right column.
 
-use aigrep_core::{actions, adapters, MatchMode, SessionSummary};
+use aigrep_core::{adapters, MatchMode, SessionSummary};
 use chrono::{DateTime, Local, Utc};
 
 use super::canvas::{clip, width, Canvas, Rect32};
@@ -295,7 +295,7 @@ fn project(c: &mut Canvas, app: &mut App, r: Rect32) {
         );
     }
     if !orphan && no_pane && r.h >= 14 {
-        let why = format!("pane: {}", actions::PANE_WHY);
+        let why = format!("pane: {}", app.pane_why());
         c.text(px + 3, r.y + 12, &clip(&why, pw - 6), p.faint, None, false);
     }
 }
