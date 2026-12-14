@@ -453,6 +453,7 @@ class Component extends DCLogic {
     this._qk = key; this._qv = {toks, f, text:tx, re, err, def};
     return this._qv;
   }
+  defRange(){ const r = this.state.cfg.range, f = this.Q().f; if(r==='any time' || !this.state.query.trim() || f.after || f.before) return null; return 'after:'+{'90 days':'90d','30 days':'30d','7 days':'7d'}[r]+' · default'; }
   validFacet(k,v){ if(!v) return false; v = v.toLowerCase();
     if(k==='harness') return !!H[v]; if(k==='role') return ROLES.includes(v);
     if(k==='after'||k==='before') return /^\d+[dwmy]$/.test(v) || /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -697,6 +698,7 @@ class Component extends DCLogic {
       qx += this.text(qx,qy,t.pre,C('accent'),P,true);
       t.vals.forEach((v,i) => { if(i){ qx += this.text(qx,qy,',',C('faint'),P); } qx += this.text(qx,qy,v,t.ok[i]?C('fg'):C('bad'),P,!t.ok[i]); });
     });
+    const dr = this.defRange(); if(dr && qx+2+dr.length <= qx0+qmax) this.text(qx+2,qy,dr,C('faint'),P);
     if(foc && (this.still || this.tick%8<5)) this.put(qx,qy,' ',P,C('accent'));
     // bottom insets
     if(R.err) this.inset(x+2,y+h-1,R.err,C('bad'));
@@ -839,6 +841,7 @@ class Component extends DCLogic {
       qx += this.text(qx,qy,t.pre,C('accent'),P,true);
       t.vals.forEach((v,i) => { if(i) qx += this.text(qx,qy,',',C('faint'),P); qx += this.text(qx,qy,v,t.ok[i]?C('fg'):C('bad'),P,!t.ok[i]); });
     });
+    const dr = this.defRange(); if(dr && qx+2+dr.length <= bx+7+qmax) this.text(qx+2,qy,dr,C('faint'),P);
     const cur = st.query ? qx : bx+7;
     if(this.still || this.tick%8<5) this.put(cur,qy,' ',P,C('accent'));
     // live preview of the count, right side
@@ -1565,7 +1568,7 @@ class Component extends DCLogic {
       en('per','sessions per group','How many sessions each Results group shows before "… more sessions". l loads 5 more.',[3,5,10],c.per,v=>set({per:v})),
       {t:'sec',label:'Index'},
       bool('watch','watch stores live','Re-index as harnesses write new sessions. Off: aig rescans on every launch instead.',c.watch,v=>set({watch:v})),
-      bool('sub','include subagent sessions','Index sessions spawned by another agent. They resume through their parent.',c.sub,v=>set({sub:v})),
+      bool('sub','include subagent sessions','Show sessions a harness starts on its own inside another session. They stay in the index and resume through their parent.',c.sub,v=>set({sub:v})),
       en('idx','index location','Where the search index lives: the platform data dir (~/.local/share/aigrep on Linux) or cache dir (~/.cache/aigrep), to keep it out of backups. Applies at the next launch; AIGREP_HOME overrides it. Transcripts are never copied.',['data dir','cache dir'],c.idx,v=>{ set({idx:v}); this.toast('index moves at next launch','info'); }),
       {t:'row',key:'sources',label:'harness sources',desc:'Which harness stores are found, their paths and adapter warnings. Opens the Sources screen.',disp:'open  S',cyc:()=>this.openSources()},
       {t:'sec',label:'Privacy'},

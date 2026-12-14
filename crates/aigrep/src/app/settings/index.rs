@@ -22,7 +22,7 @@ pub(super) const ROWS: &[Setting] = &[
     Setting {
         key: Some("index.subagents"),
         label: "include subagent sessions",
-        desc: "Index sessions spawned by another agent. They resume through their parent.",
+        desc: "Show sessions a harness starts on its own inside another session. They stay in the index and resume through their parent.",
         value: |app| Value::flag(app.config.index.subagents),
         step: |app, _| {
             app.config.index.subagents ^= true;
