@@ -264,23 +264,34 @@ const TRIGRAM: usize = 3;
 #[derive(Clone)]
 pub(crate) struct Term {
     text: String,
-    exact: bool,
+    case_sensitive: bool,
 }
 
 impl Term {
     /// Smart case decides per term, as nucleo does per fuzzy atom.
     fn new(raw: &str, case: Case) -> Term {
-        let exact = match case {
-            Case::Smart => raw.chars().any(char::is_uppercase),
-            Case::Ignore => false,
-            Case::Exact => true,
-        };
-        let text = if exact {
+        let case_sensitive =
+            fixed_case(case).unwrap_or_else(|| raw.chars().any(char::is_uppercase));
+        let text = if case_sensitive {
             raw.to_owned()
         } else {
             raw.to_lowercase()
         };
-        Term { text, exact }
+        Term {
+            text,
+            case_sensitive,
+        }
+    }
+}
+
+/// The case rule every match mode shares: `Some(case-sensitive)` when the setting fixes it
+/// (exact, ignore), `None` for smart case, where a capital letter decides: per term in literal
+/// mode, over the pattern's literals in regex mode, per atom in fuzzy mode (nucleo's own).
+fn fixed_case(case: Case) -> Option<bool> {
+    match case {
+        Case::Smart => None,
+        Case::Ignore => Some(false),
+        Case::Exact => Some(true),
     }
 }
 
@@ -369,7 +380,7 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode, case: Case) -> Result<Opti
             let fts = fts_expr(includes.iter().map(|t| t.text.as_str()));
             let exact = includes
                 .iter()
-                .all(|t| !t.exact && t.text.chars().count() >= TRIGRAM);
+                .all(|t| !t.case_sensitive && t.text.chars().count() >= TRIGRAM);
             Ok(Some(Plan {
                 exact,
                 best_hit: fts.is_some(),
@@ -383,11 +394,7 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode, case: Case) -> Result<Opti
             if pattern.trim().is_empty() {
                 return Ok(None);
             }
-            let sensitive = match case {
-                Case::Smart => has_capital(&pattern),
-                Case::Ignore => false,
-                Case::Exact => true,
-            };
+            let sensitive = fixed_case(case).unwrap_or_else(|| has_capital(&pattern));
             let re = RegexBuilder::new(&pattern)
                 .case_insensitive(!sensitive)
                 .build()
@@ -406,10 +413,10 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode, case: Case) -> Result<Opti
             if atoms.is_empty() {
                 return Ok(None);
             }
-            let case = match case {
-                Case::Smart => CaseMatching::Smart,
-                Case::Ignore => CaseMatching::Ignore,
-                Case::Exact => CaseMatching::Respect,
+            let case = match fixed_case(case) {
+                None => CaseMatching::Smart,
+                Some(false) => CaseMatching::Ignore,
+                Some(true) => CaseMatching::Respect,
             };
             let pattern = Pattern::parse(&atoms.join(" "), case, Normalization::Smart);
             Ok(Some(Plan {
@@ -1155,7 +1162,7 @@ fn excluded_sessions(conn: &Connection, spans: &Spans, terms: &[Term]) -> Result
         let one = std::slice::from_ref(term);
         match fts_expr(std::iter::once(term.text.as_str())) {
             // The trigram index matches a 3+ char term exactly: no text to read.
-            Some(expr) if !term.exact => {
+            Some(expr) if !term.case_sensitive => {
                 let mut stmt =
                     conn.prepare("SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1")?;
                 let rows = stmt.query_map([expr], |r| r.get::<_, i64>(0))?;
@@ -1296,13 +1303,13 @@ fn group_of(s: &SessionSummary, grouping: Grouping) -> (Option<HarnessId>, Strin
 }
 
 /// Byte ranges of every term in `text`, sorted and merged; `None` unless every term appears.
-/// A term matches case-sensitively when it is `exact`, else ignoring case.
+/// A term matches case-sensitively when it is `case_sensitive`, else ignoring case.
 pub(crate) fn literal_ranges(text: &str, terms: &[Term]) -> Option<Vec<Range<usize>>> {
     let mut folded: Option<Folded> = None;
     let mut ranges = vec![];
     for term in terms {
         let before = ranges.len();
-        if term.exact {
+        if term.case_sensitive {
             ranges.extend(
                 text.match_indices(term.text.as_str())
                     .map(|(at, m)| at..at + m.len()),
