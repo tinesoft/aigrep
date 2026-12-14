@@ -38,8 +38,11 @@ impl App {
         }
     }
 
-    /// A search the user ran: first in the recent list, once.
+    /// A search the user ran: first in the recent list, once (unless remember searches is off).
     pub(crate) fn remember_search(&mut self) {
+        if !self.config.privacy.history {
+            return;
+        }
         let Some(mut s) = self.stored() else { return };
         s.at = Some(self.now().to_rfc3339());
         self.config

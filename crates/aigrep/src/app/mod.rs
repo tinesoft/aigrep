@@ -1137,7 +1137,7 @@ impl App {
                     .take(5)
                     .map(|s| stored(SuggestionColumn::Saved, s, None)),
             )
-            .chain(self.config.recent.iter().take(5).map(|s| {
+            .chain(self.recent().iter().take(5).map(|s| {
                 let when =
                     s.at.as_deref()
                         .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
@@ -1145,6 +1145,25 @@ impl App {
                 stored(SuggestionColumn::Recent, s, when)
             }))
             .collect()
+    }
+
+    /// The recent searches the Start screen lists: none while remember searches is off.
+    fn recent(&self) -> &[StoredSearch] {
+        if self.config.privacy.history {
+            &self.config.recent
+        } else {
+            &[]
+        }
+    }
+
+    /// Remember searches is on: the Start screen has a recent list.
+    pub fn shows_recent(&self) -> bool {
+        self.config.privacy.history
+    }
+
+    /// Redaction is off: a secret is shown somewhere (revealed with `R`, or off in Settings).
+    pub fn redaction_off(&self) -> bool {
+        self.revealed() || !self.config.privacy.redact
     }
 
     pub(crate) fn theme_mode(&self) -> ThemeMode {

@@ -253,7 +253,8 @@ everywhere it shows or writes text unless the user asks to reveal one.
     setting kept in `~/.aigrep/config.toml`, and a Settings screen (`s`) to change them, so that
     they persist and I can edit them by hand. `[ui]` holds `theme`, `accent`, `open_on`
     (`start`, `last`), `layout` (`results`, `split`, `tree`, `timeline`), `group_by` (`harness`,
-    `project`, `day`, `none`) and `sort` (`relevance`, `newest`, `oldest`).
+    `project`, `day`, `none`) and `sort` (`relevance`, `newest`, `oldest`). `[privacy]` holds
+    `redact`, `allow_reveal` and `history` (all on by default).
 92. As a contributor or test author, I want `AIGREP_HOME` to override both the config and index
     locations, so that tests and fixtures never touch my real data.
 

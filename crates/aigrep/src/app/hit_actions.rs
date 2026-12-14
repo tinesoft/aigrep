@@ -392,6 +392,12 @@ impl App {
             self.hide_revealed();
             return self.show_toast("redaction back on", ToastKind::Good);
         }
+        if !self.config.privacy.allow_reveal {
+            return self.show_toast("reveal is off in Settings", ToastKind::Info);
+        }
+        if !self.config.privacy.redact {
+            return self.show_toast("redaction is off in Settings", ToastKind::Info);
+        }
         let indexed = self.core.transcript(&t.session.key).unwrap_or_default();
         let values: usize = indexed
             .messages
@@ -432,9 +438,18 @@ impl App {
         self.modals.push(Modal::Reveal);
     }
 
-    /// `enter` in the reveal modal: re-read the session from its store.
+    /// `enter` in the reveal modal: re-read the session from its store. Opened from Settings,
+    /// it turns redaction off.
     pub(crate) fn reveal_confirm(&mut self) {
         self.modals.pop();
+        if self.screen == Screen::Settings {
+            self.config.privacy.redact = false;
+            self.reload_reader();
+            if self.save_config() {
+                self.show_toast("redaction off · the Reader shows secrets", ToastKind::Warn);
+            }
+            return;
+        }
         let Some(t) = self.hit_target() else { return };
         let transcript = match self.core.reveal(&t.session) {
             Ok(Some(full)) => full,
@@ -491,6 +506,34 @@ impl App {
                 r.secrets.clear();
             }
         }
+    }
+
+    /// With redaction off (Settings), a reader shows its session as the store has it.
+    pub(crate) fn unredact(&self, r: &mut super::Reader) {
+        if self.config.privacy.redact {
+            return;
+        }
+        if let Ok(Some(full)) = self.core.reveal(&r.session) {
+            r.hits = remap_hits(&r.transcript.messages, &r.hits, &full.messages);
+            r.show_revealed(full);
+        }
+    }
+
+    /// The redact setting changed: the open reader (and Split's live transcript) follow it.
+    pub(crate) fn reload_reader(&mut self) {
+        self.split.live = None;
+        let Some(mut r) = self.reader.take() else {
+            return;
+        };
+        if self.config.privacy.redact {
+            let indexed = self.core.transcript(&r.session.key).unwrap_or_default();
+            r.hits = remap_hits(&r.transcript.messages, &r.hits, &indexed.messages);
+            r.transcript = indexed;
+            r.secrets.clear();
+        } else {
+            self.unredact(&mut r);
+        }
+        self.reader = Some(r);
     }
 
     /// After every event: leaving the revealed session (another session, another screen)

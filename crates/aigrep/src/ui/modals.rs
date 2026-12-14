@@ -8,7 +8,7 @@ use aigrep_core::hook::{BEGIN, END};
 
 use aigrep_core::actions;
 
-use crate::app::{App, Click, Modal};
+use crate::app::{App, Click, Modal, Screen};
 use crate::ui::text::plural;
 
 /// Dims the frame, registers the backdrop and body clicks, and draws the box (`centeredBox`).
@@ -579,11 +579,39 @@ fn export(c: &mut Canvas, app: &mut App) {
 }
 
 /// `R`: which message holds the secret, the redacted value, and the scrollback warning.
+/// The reveal modal, opened by turning redaction off in Settings: every session, not one.
+fn redaction_off(c: &mut Canvas, app: &mut App, b: Rect32) {
+    let p = c.p;
+    let panel = Some(p.panel);
+    c.text(b.x + 3, b.y + 2, "⚠", p.warn, panel, true);
+    let what = "redaction off · the Reader will show every secret in clear text";
+    c.text(b.x + 5, b.y + 2, what, p.warn, panel, true);
+    let previews = "Result previews stay redacted: the index never stores secrets.";
+    c.text(b.x + 3, b.y + 4, previews, p.dim, panel, false);
+    let scrollback = "Revealing shows them on screen and in your terminal scrollback.";
+    c.text(b.x + 3, b.y + 7, scrollback, p.fg, panel, false);
+    let never = "aig never writes them anywhere; the status bar says redaction off.";
+    c.text(b.x + 3, b.y + 8, never, p.dim, panel, false);
+    keys(
+        c,
+        app,
+        b.x + 3,
+        b.y + 11,
+        &[
+            ("enter", "reveal", KeyCode::Enter),
+            ("esc", "keep hidden", KeyCode::Esc),
+        ],
+    );
+}
+
 fn reveal(c: &mut Canvas, app: &mut App) {
     let warn = c.p.warn;
     let b = centered_in(c, app, 84, 14, "Reveal redacted secret?", warn);
     let p = c.p;
     let panel = Some(p.panel);
+    if app.screen() == Screen::Settings {
+        return redaction_off(c, app, b);
+    }
     let Some(rv) = app.reveal_preview().cloned() else {
         return;
     };

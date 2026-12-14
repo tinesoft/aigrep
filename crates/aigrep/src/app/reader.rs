@@ -143,15 +143,18 @@ impl App {
     pub(crate) fn reader_at(&self, g: usize, s: usize, h: usize, prev: Screen) -> Reader {
         let sr = &self.outcome.groups()[g].sessions[s];
         let transcript = self.core.transcript(&sr.session.key).unwrap_or_default();
-        if sr.hits.len() >= sr.hit_count {
-            return Reader::new(sr, h, transcript, prev);
-        }
-        let mut full = sr.clone();
-        full.hits = self
-            .core
-            .session_hits(&sr.session.key, &self.search_query())
-            .unwrap_or_else(|_| sr.hits.clone());
-        Reader::new(&full, h, transcript, prev)
+        let mut r = if sr.hits.len() >= sr.hit_count {
+            Reader::new(sr, h, transcript, prev)
+        } else {
+            let mut full = sr.clone();
+            full.hits = self
+                .core
+                .session_hits(&sr.session.key, &self.search_query())
+                .unwrap_or_else(|_| sr.hits.clone());
+            Reader::new(&full, h, transcript, prev)
+        };
+        self.unredact(&mut r);
+        r
     }
 
     /// `esc`: back to the layout the reader was opened from.
