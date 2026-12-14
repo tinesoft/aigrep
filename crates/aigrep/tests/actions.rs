@@ -219,7 +219,6 @@ fn reveal_asks_first_then_shows_the_secret_until_the_user_leaves_the_session() {
     let screen = h.screen();
     assert!(screen.contains(PLANTED), "{screen}");
     assert!(screen.contains("redaction off"));
-    assert!(screen.contains("R hide secret"));
     // A copy now copies what is shown.
     h.key(KeyCode::Char('p'));
     assert!(copies(&mut h)[0].contains(PLANTED));

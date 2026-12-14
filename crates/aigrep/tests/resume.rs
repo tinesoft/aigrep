@@ -79,7 +79,7 @@ fn r_shows_the_resume_modal_with_the_command_and_folder() {
         screen.contains(&format!("$ claude --resume {CLA}")),
         "{screen}"
     );
-    assert!(screen.contains("o: needs tmux, zellij, Windows Terminal or WezTerm"));
+    assert!(screen.contains("w: needs tmux, zellij, Windows Terminal or WezTerm"));
     insta::assert_snapshot!(screen);
 }
 
@@ -176,7 +176,7 @@ fn a_session_that_cannot_resume_says_why() {
 }
 
 #[test]
-fn o_opens_a_pane_in_the_project_and_the_resume_modal_resumes_there() {
+fn w_opens_a_pane_in_the_project_and_the_resume_modal_resumes_there() {
     let bin = bin_dir(&["claude"]);
     let mut h = harness(&[
         ("PATH", bin.path().to_str().unwrap()),
@@ -184,7 +184,7 @@ fn o_opens_a_pane_in_the_project_and_the_resume_modal_resumes_there() {
         ("WEZTERM_PANE", "0"),
     ]);
     h.search("rate limit");
-    assert_eq!(h.key(KeyCode::Char('o')), Control::Continue);
+    assert_eq!(h.key(KeyCode::Char('w')), Control::Continue);
     assert_eq!(
         h.app.take_effects(),
         vec![Effect::OpenPane(argv(&[
@@ -203,8 +203,8 @@ fn o_opens_a_pane_in_the_project_and_the_resume_modal_resumes_there() {
         )
     );
     h.key(KeyCode::Char('r'));
-    assert!(!h.screen().contains("o: needs tmux"));
-    assert_eq!(h.key(KeyCode::Char('o')), Control::Continue);
+    assert!(!h.screen().contains("w: needs tmux"));
+    assert_eq!(h.key(KeyCode::Char('w')), Control::Continue);
     assert_eq!(h.app.modal(), None);
     assert_eq!(
         h.app.take_effects(),
@@ -223,10 +223,10 @@ fn o_opens_a_pane_in_the_project_and_the_resume_modal_resumes_there() {
 }
 
 #[test]
-fn without_a_pane_o_is_off_with_the_reason() {
+fn without_a_pane_w_is_off_with_the_reason() {
     let mut h = harness(&[]);
     h.search("rate limit");
-    h.key(KeyCode::Char('o'));
+    h.key(KeyCode::Char('w'));
     assert_eq!(h.app.take_effects(), vec![]);
     assert_eq!(
         toast(&h),
@@ -238,10 +238,10 @@ fn without_a_pane_o_is_off_with_the_reason() {
     h.key(KeyCode::Char('r'));
     let hints = h.row(37);
     assert!(
-        hints.contains("o in a new pane (needs tmux, zellij, Windows Terminal or WezTerm)"),
+        hints.contains("w in a new pane (needs tmux, zellij, Windows Terminal or WezTerm)"),
         "{hints}"
     );
-    h.key(KeyCode::Char('o'));
+    h.key(KeyCode::Char('w'));
     assert_eq!(h.app.modal(), Some(Modal::Resume));
     assert_eq!(h.app.take_effects(), vec![]);
 }
@@ -320,7 +320,7 @@ fn an_orphan_opens_the_orphan_modal_for_every_folder_action() {
         KeyCode::Enter,
         KeyCode::Char('r'),
         KeyCode::Char('e'),
-        KeyCode::Char('o'),
+        KeyCode::Char('w'),
     ] {
         h.key(key);
         assert_eq!(h.app.modal(), Some(Modal::Orphan), "{key:?}");
@@ -382,7 +382,7 @@ fn an_orphan_resumes_in_home_when_its_harness_allows_it() {
 fn a_session_with_no_project_has_cd_editor_and_pane_off_and_is_no_orphan() {
     let mut h = harness(&[("TMUX", "x"), ("EDITOR", "vim")]);
     h.search("homeless copilot");
-    for key in [KeyCode::Enter, KeyCode::Char('e'), KeyCode::Char('o')] {
+    for key in [KeyCode::Enter, KeyCode::Char('e'), KeyCode::Char('w')] {
         h.key(key);
         assert_eq!(h.app.modal(), None, "{key:?}");
         assert_eq!(

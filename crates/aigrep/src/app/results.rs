@@ -133,45 +133,51 @@ impl Shape {
 }
 
 impl App {
+    /// `o`: relevance → newest → oldest.
+    pub(super) fn cycle_sort(&mut self) {
+        self.sort = match self.sort {
+            Sort::Relevance => Sort::Newest,
+            Sort::Newest => Sort::Oldest,
+            Sort::Oldest => Sort::Relevance,
+        };
+        self.run();
+        let name = self.sort.name();
+        self.show_toast(&format!("sort · {name}"), ToastKind::Info);
+    }
+
+    /// `g`: harness → project → day → none.
+    pub(super) fn cycle_grouping(&mut self) {
+        self.grouping = match self.grouping {
+            Grouping::Harness => Grouping::Project,
+            Grouping::Project => Grouping::Day,
+            Grouping::Day => Grouping::None,
+            Grouping::None => Grouping::Harness,
+        };
+        self.sel = None;
+        self.shape.fold.clear();
+        self.run();
+    }
+
     pub(super) fn results_key(&mut self, code: KeyCode) {
         match code {
             KeyCode::Char('/') => self.focus = true,
             KeyCode::Enter => self.cd(),
             KeyCode::Char('r') => self.resume(),
             KeyCode::Char('e') => self.open_editor(),
-            KeyCode::Char('o') => self.open_pane(),
+            KeyCode::Char('w') => self.open_pane(),
             KeyCode::Tab => self.cycle_mode(),
             KeyCode::Char('t') => self.toggle_theme(),
-            KeyCode::Char('T') => self.cycle_accent(),
+            KeyCode::Char('A') => self.cycle_accent(),
             KeyCode::Char('?') => self.modals.push(Modal::Help),
             KeyCode::Char('q') => self.modals.push(Modal::Quit),
-            KeyCode::Char(c @ ('1'..='4' | 'i')) => self.open_layout(c),
+            KeyCode::Char(c @ ('1'..='4' | 'S')) => self.open_layout(c),
             KeyCode::Esc => {
                 if self.query.trim().is_empty() {
                     self.go_home();
                 }
             }
-            KeyCode::Char('s') => {
-                self.sort = match self.sort {
-                    Sort::Relevance => Sort::Newest,
-                    Sort::Newest => Sort::Oldest,
-                    Sort::Oldest => Sort::Relevance,
-                };
-                self.run();
-                let name = self.sort.name();
-                self.show_toast(&format!("sort · {name}"), ToastKind::Info);
-            }
-            KeyCode::Char('g') => {
-                self.grouping = match self.grouping {
-                    Grouping::Harness => Grouping::Project,
-                    Grouping::Project => Grouping::Day,
-                    Grouping::Day => Grouping::None,
-                    Grouping::None => Grouping::Harness,
-                };
-                self.sel = None;
-                self.shape.fold.clear();
-                self.run();
-            }
+            KeyCode::Char('o') => self.cycle_sort(),
+            KeyCode::Char('g') => self.cycle_grouping(),
             KeyCode::Down | KeyCode::Char('j') => self.move_sel(1),
             KeyCode::Up | KeyCode::Char('k') => self.move_sel(-1),
             KeyCode::Char('n') => self.jump_hit(1),

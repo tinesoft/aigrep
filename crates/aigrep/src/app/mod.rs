@@ -10,6 +10,7 @@ mod exit;
 mod hit_actions;
 mod launch;
 mod live;
+mod palette;
 mod reader;
 mod results;
 mod searches;
@@ -37,6 +38,7 @@ pub use exit::{Effect, HookEnv};
 pub use hit_actions::{Clipboard, ExportState, RevealPreview, EXPORT_ROWS};
 pub use launch::{ActionEnv, PendingResume, ResumePlan};
 pub use live::Live;
+pub use palette::{PaletteCommand, PaletteState};
 pub use reader::Reader;
 pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
 pub use sources::Watch;
@@ -91,7 +93,7 @@ pub enum Screen {
     Splash,
     /// Layout 2: facets, hits and a live transcript.
     Split,
-    /// The harness table (`i`).
+    /// The harness table (`S`).
     Sources,
     /// The transcript reader (`v`/`space` on a hit).
     Reader,
@@ -115,6 +117,8 @@ pub enum Modal {
     Export,
     /// `R`: the warning before showing a redacted secret.
     Reveal,
+    /// `:` or `` ` ``: every command by name, filtered as you type.
+    Palette,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,9 +150,9 @@ pub enum Click {
     Row(usize),
     /// A Start suggestion, by index into [`App::suggestions`].
     Suggestion(usize),
-    /// `1`–`4` or `i` from the Start screen's "browse everything" line.
+    /// `1`–`4` or `S` from the Start screen's "browse everything" line.
     Browse(char),
-    /// A status-bar stat: the layout (`1`–`4`) or `i` it opens.
+    /// A status-bar stat: the layout (`1`–`4`) or `S` it opens.
     Stat(char),
     ToggleHarness(HarnessId),
     /// A Sources row, by index into [`App::sources`].
@@ -171,6 +175,10 @@ pub enum Click {
     HookShell(usize),
     /// An export modal option, by row: selects and toggles it.
     ExportOption(usize),
+    /// A command palette row, by index into [`App::palette_commands`].
+    PaletteRow(usize),
+    /// The footer's `1–4 layout`: the next layout (from Start, browses layout 1).
+    NextLayout,
     CloseModal,
     /// Swallows the click (a modal's body).
     Nothing,
@@ -267,6 +275,7 @@ pub struct App {
     heads: RefCell<HashMap<PathBuf, Option<String>>>,
     acts: hit_actions::ActionState,
     pub(crate) src: sources::SourcesState,
+    palette: palette::PaletteState,
 }
 
 impl App {
@@ -309,6 +318,7 @@ impl App {
             heads: RefCell::default(),
             acts: Default::default(),
             src: sources::SourcesState::default(),
+            palette: Default::default(),
         };
         app.check_projects();
         app
@@ -499,6 +509,8 @@ impl App {
             }
             Click::HookShell(i) => self.select_hook_tab(i),
             Click::ExportOption(i) => self.select_export_row(i),
+            Click::PaletteRow(i) => return self.run_palette_row(i),
+            Click::NextLayout => self.next_layout(),
             Click::CloseModal => {
                 self.modals.pop();
             }
@@ -527,11 +539,32 @@ impl App {
             return Control::Continue;
         }
         if let Some(modal) = self.modal() {
+            if ctrl {
+                // `ctrl-u` clears the palette's filter, as it clears the query; no other ctrl
+                // key reaches a modal (it would type its letter).
+                if modal == Modal::Palette && ev.code == KeyCode::Char('u') {
+                    self.clear_palette_filter();
+                }
+                return Control::Continue;
+            }
             return self.modal_key(modal, ev.code);
         }
         if ctrl && ev.code == KeyCode::Char('s') {
             self.save_search();
             return Control::Continue;
+        }
+        if !self.focus && !matches!(self.screen, Screen::Start | Screen::Splash) {
+            match ev.code {
+                KeyCode::Char(':' | '`') => {
+                    self.open_palette();
+                    return Control::Continue;
+                }
+                KeyCode::Char('H') => {
+                    self.go_home();
+                    return Control::Continue;
+                }
+                _ => {}
+            }
         }
         match self.screen {
             Screen::Start => self.start_key(ev.code, ctrl),
@@ -566,6 +599,7 @@ impl App {
             (Modal::Orphan, code) => return self.orphan_key(code),
             (Modal::Export, code) => self.export_key(code),
             (Modal::Reveal, KeyCode::Enter) => self.reveal_confirm(),
+            (Modal::Palette, code) => return self.palette_key(code),
             _ => {}
         }
         Control::Continue
@@ -601,9 +635,10 @@ impl App {
             }
             KeyCode::Char('u') if ctrl => self.clear_query(),
             KeyCode::Esc => self.clear_query(),
-            KeyCode::Char(c) if self.query.is_empty() && matches!(c, '1'..='4' | 'i') => {
+            KeyCode::Char(c) if self.query.is_empty() && matches!(c, '1'..='4' | 'S') => {
                 self.browse(c)
             }
+            KeyCode::Char(':' | '`') if self.query.is_empty() => self.open_palette(),
             KeyCode::Char('?') if self.query.is_empty() => self.modals.push(Modal::Help),
             KeyCode::Char(c) if !ctrl => {
                 self.query.push(c);
@@ -777,7 +812,7 @@ impl App {
         self.remember_search();
     }
 
-    /// `1`–`4`/`i` with an empty query: the default query in that layout.
+    /// `1`–`4`/`S` with an empty query: the default query in that layout.
     fn browse(&mut self, k: char) {
         if self.query.trim().is_empty() {
             self.query = self.default_query();
@@ -789,10 +824,22 @@ impl App {
         self.open_layout(k);
     }
 
-    /// Opens a layout (`1`–`4`) or Sources (`i`).
+    /// The footer's `1–4 layout`: the layout after the current one (Timeline wraps to
+    /// Results); from any other screen, layout 1 (browsing from Start).
+    fn next_layout(&mut self) {
+        match self.screen {
+            Screen::Results => self.open_layout('2'),
+            Screen::Split => self.open_layout('3'),
+            Screen::Tree => self.open_layout('4'),
+            Screen::Start => self.browse('1'),
+            _ => self.open_layout('1'),
+        }
+    }
+
+    /// Opens a layout (`1`–`4`) or Sources (`S`).
     fn open_layout(&mut self, k: char) {
         self.screen = match k {
-            'i' => return self.open_sources(),
+            'S' => return self.open_sources(),
             '2' => Screen::Split,
             '3' => Screen::Tree,
             '4' => {

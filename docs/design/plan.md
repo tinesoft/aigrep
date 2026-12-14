@@ -260,14 +260,14 @@ Side margins are 3 columns.
 - A facet cheat line.
 - Three suggestion columns: `▍ try`, `▍ saved` (★ warn), `▍ recent` (◷ + relative time), each entry
   syntax-highlighted.
-- `or browse everything  1 results  2 split  3 tree  4 timeline  i sources`.
+- `or browse everything  1 results  2 split  3 tree  4 timeline  S sources`.
 - Keys: `↑↓` picks a suggestion, `enter` searches (empty query → last/default query), and with an empty
-  query `1–4`/`i`/`?` act directly.
+  query `1–4`/`S`/`?`/`:` act directly.
 - `esc` on an empty query in any layout returns here.
 
 **1. Results** (`drawResults`, default layout)
 - Main box (content height − 8), titled `Results · grouped by <g> · <sort>`, with the inset
-  `g group · s sort`.
+  `g group · o sort`.
 - Column header on `panelAlt`: `harness › session › hit`, `time`, `relevance`. The active sort column is in
   accent.
 - Rows:
@@ -286,7 +286,7 @@ Side margins are 3 columns.
   - `Index`: sessions, on disk, updated, watching (spinner, good), semantic (faint)
   - `Same thing, headless`: `$ aig "rate limit" --harness cla --json`, `$ aig --file src/auth.rs`,
     `$ aig mcp`, with explanations
-- Grouping `g`: harness → project → day → none. Sort `s`: relevance → newest → oldest.
+- Grouping `g`: harness → project → day → none. Sort `o`: relevance → newest → oldest.
 - `h/l` fold and unfold, `n/N` jump between hit rows.
 
 **2. Split** (`drawSplit`)
@@ -313,7 +313,7 @@ Side margins are 3 columns.
 - Below: the selected session's header and hit list, plus an actions line.
 - Keys: `↑↓` day, `←→/h l` session.
 
-**Sources** (`i`, `drawSources`)
+**Sources** (`S`, `drawSources`)
 - A 19-row table: chip, name, support (dot + word), store (info), sessions, size, indexed, status
   (`✓ ok`, `⠹ indexing`, `⚠ adapter`, `not found` faint). Not-found rows are entirely faint, with dimmed
   chips.
@@ -376,17 +376,17 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
     cd is pending. Details in [Exit actions](../../.scratch/aigrep/issues/05-exit-actions.md).
 - **`r` (resume).** Orphaned → orphan modal. The session can't resume → warn toast with the reason. Otherwise the
   resume modal. On confirm: restore the terminal, `chdir` to the project, and `exec` the harness command
-  (`o` runs it in a new tmux/zellij pane instead).
-- **`e`** opens `$EDITOR`/`$VISUAL` on the folder. **`o`** opens a new pane in it (tmux, zellij, Windows
-  Terminal or WezTerm); without one, `o` is faint with `needs tmux, zellij, Windows Terminal or WezTerm`.
+  (`w` runs it in a new tmux/zellij pane instead).
+- **`e`** opens `$EDITOR`/`$VISUAL` on the folder. **`w`** opens a new pane in it (tmux, zellij, Windows
+  Terminal or WezTerm); without one, `w` is faint with `needs tmux, zellij, Windows Terminal or WezTerm`.
 - **Copy actions** go through the clipboard (arboard, falling back to OSC 52):
   - `y` copies the path
   - `c` copies the nearest code block or diff after the hit
   - `p` copies the nearest preceding user prompt
 - **`x`** opens the export modal. **`R`** toggles reveal (modal first; any toggle shows a toast).
-- **Global keys:** `/` focus query · `tab` mode · `ctrl-u` clear · `1–4` layouts · `i` sources ·
-  `v`/`space` reader · `f` facets (jumps to Split) · `g` group · `s` sort · `t` theme · `T` accent
-  (teal → indigo → amber) · `?` help · `q` quit · `ctrl-r` splash/reindex · `esc` back
+- **Global keys:** `/` focus query · `tab` mode · `ctrl-u` clear · `1–4` layouts · `S` sources ·
+  `v`/`space` reader · `f` facets (jumps to Split) · `g` group · `o` sort · `t` theme · `A` accent
+  (teal → indigo → amber) · `:` or `` ` `` command palette · `H` start screen · `?` help · `q` quit · `ctrl-r` splash/reindex · `esc` back
   (reader/sources → previous layout; empty query → start).
 - **Mouse:** every row, chip, facet, stat, mode, suggestion, header toggle and modal key is clickable.
   Rebuild a hit-test list each frame, like `reg()` in the mock.

@@ -10,7 +10,7 @@ expression: screen
    │                                                                                                                            │   
    ╰─┤ / to type · facets: harness: role: after: project: ├───────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
                                                                                                                                     
-   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · s sort ├─╮   
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · o sort ├─╮   
    │  harness  ›  session  ›  hit                                                                              time  relevance  │   
    │  ▾  cla  Claude Code ● Anthropic                                                                      5 hits · 3 sessions  │   
    │    ▾ 2026-11-02 14:03  /tmp/demo                     ⎇ main                                              11111111  3 hits  │   
@@ -25,8 +25,8 @@ expression: screen
    │▌   14:03 ▸  Why doe│  runs in     this terminal · aig exits first                                     │                    │   
    │    14:04 ◇  Let me │                                                                                  │                    │   
    │    14:04 ⚙  Grep /t│  aig only reads the store; the harness picks up where it stopped.                │                    │   
-   │    14:05 ◇  The cli│  o: needs tmux, zellij, Windows Terminal or WezTerm                              │                    │   
-   │    14:05 ‹› let del│  [enter] resume   [o] in a new pane   [c] copy command   [esc] cancel            │                    │   
+   │    14:05 ◇  The cli│  w: needs tmux, zellij, Windows Terminal or WezTerm                              │                    │   
+   │    14:05 ‹› let del│  [enter] resume   [w] in a new pane   [c] copy command   [esc] cancel            │                    │   
    │    14:05 ◇  That sp│                                                                                  │                    │   
    │    14:06 ±  /tmp/de╰──────────────────────────────────────────────────────────────────────────────────╯                    │   
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
@@ -39,6 +39,6 @@ expression: screen
    │                            │  │  semantic  off                   │  │                                                      │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
                                                                                                                                     
-   enter resume  ·  o in a new pane (needs tmux, zellij, Windows Terminal or WezTerm)  ·  c copy command  ·  esc cancel             
+   enter resume  ·  w in a new pane (needs tmux, zellij, Windows Terminal or WezTerm)  ·  c copy command  ·  esc cancel             
                                                                                                                                     
    ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

@@ -39,6 +39,6 @@ expression: screen
    │                                                                                                                            │   
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
                                                                                                                                     
-   / search  ·  ↑↓ day  ·  ←→ h/l session  ·  enter cd  ·  r resume  ·  v read  ·  y copy path                             ? help   
+   / search  ·  ↑↓ day  ·  ←→ h/l session  ·  enter cd  ·  r resume  ·  v read                1–4 layout   : commands      ? help   
                                                                                                                                     
    ⌕ 8 hits   ≣ 5 sessions   ◫ 3 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

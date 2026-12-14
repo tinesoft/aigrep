@@ -211,7 +211,7 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
         ('2', "split"),
         ('3', "tree"),
         ('4', "timeline"),
-        ('i', "sources"),
+        ('S', "sources"),
     ];
     let lead = "or browse everything   ";
     let tw = width(lead) + items.iter().map(|(_, l)| 1 + width(l) + 6).sum::<i32>();

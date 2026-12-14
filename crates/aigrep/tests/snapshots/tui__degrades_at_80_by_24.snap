@@ -10,7 +10,7 @@ expression: screen
    │                                                                        │   
    ╰─┤ / to type · facets: harness: role: after: project: ├─────────────────╯   
                                                                                 
-   ╭─┤ Results · grouped by harness · relevance ↓ ├────┤ g group · s sort ├─╮   
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────┤ g group · o sort ├─╮   
    │  harness  ›  session  ›  hit                          time  relevance  │   
    │  ▾  cla  Claude Code ● Anthropic                  5 hits · 3 sessions  │   
    │    ▾ 2026-11-02 14:03  /tmp/demo                     11111111  3 hits  │   
@@ -23,6 +23,6 @@ expression: screen
    │        ◇  …ere is no limit on the rate of attempts …  09:02  ▰▰▰▰▰▰▱▱  │   
    ╰────────────────────────────────────────────────────────────────────────╯   
                                                                                 
-   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  s sort            ? help   
+   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  o sort            ? help   
                                                                                 
    ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects            read-only · redaction on

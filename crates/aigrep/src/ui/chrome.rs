@@ -233,7 +233,7 @@ fn hints_for(app: &App) -> Vec<Hint> {
             Modal::Resume => vec![
                 hint("enter", "resume"),
                 (
-                    "o",
+                    "w",
                     "in a new pane".into(),
                     app.pane()
                         .is_none()
@@ -273,6 +273,12 @@ fn hints_for(app: &App) -> Vec<Hint> {
                 hint("esc", "cancel"),
             ],
             Modal::Reveal => vec![hint("enter", "reveal"), hint("esc", "keep hidden")],
+            Modal::Palette => vec![
+                hint("type", "filter"),
+                hint("↑↓", "navigate"),
+                hint("enter", "run"),
+                hint("esc", "close"),
+            ],
         };
     }
     if app.screen() == Screen::Start {
@@ -282,7 +288,6 @@ fn hints_for(app: &App) -> Vec<Hint> {
             hint("↑↓", "pick a suggestion"),
             hint("tab", &format!("mode: {mode}")),
             hint("ctrl-u", "clear"),
-            hint("1–4", "browse without a query"),
         ];
     }
     if app.screen() == Screen::Sources {
@@ -337,7 +342,7 @@ fn hints_for(app: &App) -> Vec<Hint> {
             resume,
             hint("e", "editor"),
             (
-                "o",
+                "w",
                 "pane".into(),
                 app.pane()
                     .is_none()
@@ -361,7 +366,7 @@ fn hints_for(app: &App) -> Vec<Hint> {
             hint("↑↓", "move"),
             hint("h/l", "fold"),
             hint("g", "group"),
-            hint("s", "sort"),
+            hint("o", "sort"),
             hint("enter", "cd"),
             resume,
             hint("e", "editor"),
@@ -398,7 +403,7 @@ fn split_hints(app: &App) -> Vec<Hint> {
         ("r", "resume".to_string(), cur.and_then(resume_off)),
         hint("v", "read"),
         hint("y", "copy path"),
-        hint("s", "sort"),
+        hint("o", "sort"),
     ]
 }
 
@@ -415,11 +420,28 @@ fn hint_key(k: &str) -> Option<KeyCode> {
     })
 }
 
+/// The footer buttons need a terminal this wide; narrower ones keep the room for hints.
+const BUTTONS_MIN_COLS: i32 = 120;
+/// `: commands` starts this far from the right edge, `1–4 layout` a button further left.
+const COMMANDS_FROM_RIGHT: i32 = 25;
+const BUTTON_STEP: i32 = 13;
+/// The hints end this far from the right edge with the buttons shown, else before `? help`.
+const HINTS_END_WITH_BUTTONS: i32 = COMMANDS_FROM_RIGHT + BUTTON_STEP + 3;
+const HINTS_END: i32 = 13;
+
 pub fn hints(c: &mut Canvas, app: &mut App) {
     let p = c.p;
     let (cols, y) = (c.cols(), c.rows() - 3);
     let mut x = 3;
-    let lim = cols - 13;
+    // The hints stop short of the footer buttons (`1–4 layout`, `: commands`), which a modal
+    // hides and a terminal under 120 columns leaves out to keep its hints.
+    let buttons = app.modal().is_none() && cols >= BUTTONS_MIN_COLS;
+    let lim = cols
+        - if buttons {
+            HINTS_END_WITH_BUTTONS
+        } else {
+            HINTS_END
+        };
     for (k, d, off) in hints_for(app) {
         let dis = off.is_some();
         let extra = match &off {
@@ -453,6 +475,29 @@ pub fn hints(c: &mut Canvas, app: &mut App) {
         c.text(cols - 7, y, "help", p.dim, None, false);
         app.hits
             .reg(cols - 9, y, 6, 1, Click::Press(KeyCode::Char('?')));
+    }
+    if buttons {
+        // the command palette, as in the prototype's footer
+        let cx = cols - COMMANDS_FROM_RIGHT;
+        c.text(cx, y, ":", p.accent, None, true);
+        c.text(cx + 2, y, "commands", p.dim, None, false);
+        app.hits.reg(cx, y, 10, 1, Click::Press(KeyCode::Char(':')));
+        // layouts: a click goes to the next one
+        let lx = cx - BUTTON_STEP;
+        let layout = matches!(
+            app.screen(),
+            Screen::Results | Screen::Split | Screen::Tree | Screen::Timeline
+        );
+        c.text(lx, y, "1–4", p.accent, None, true);
+        c.text(
+            lx + 4,
+            y,
+            "layout",
+            if layout { p.dim } else { p.faint },
+            None,
+            false,
+        );
+        app.hits.reg(lx, y, 10, 1, Click::NextLayout);
     }
 }
 
@@ -491,7 +536,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
                     "◉",
                     format!("{}/{total}", harnesses.len()),
                     "harnesses",
-                    'i',
+                    'S',
                 ),
             ]
         }
@@ -507,7 +552,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
             ("⌕", "0".into(), "hits", '1'),
             ("≣", "0".into(), "sessions", '4'),
             ("◫", "0".into(), "projects", '3'),
-            ("◉", format!("0/{total}"), "harnesses", 'i'),
+            ("◉", format!("0/{total}"), "harnesses", 'S'),
         ],
         (Screen::Start | Screen::Splash, _) => vec![
             ("≣", thousands(app.stats.sessions), "sessions", '4'),
@@ -515,7 +560,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
                 "◉",
                 format!("{}/{total}", app.stats.harnesses.len()),
                 "harnesses",
-                'i',
+                'S',
             ),
             ("◫", thousands(app.stats.projects), "projects", '3'),
         ],

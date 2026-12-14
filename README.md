@@ -44,10 +44,10 @@ the harness it came from.
   `project:billing`, `branch:main`, `model:opus`. Prefix a facet with `-` to exclude it.
 - **Four layouts.** Results grouped by harness, project or day (`1`), a split view with facets,
   hits and a live transcript (`2`), a harness › project › session tree (`3`) and a timeline by
-  day (`4`). Plus `i` for the table of sources.
+  day (`4`). Plus `S` for the table of sources, and `:` for a palette of every command.
 - **A transcript reader** that jumps between hits with `n`/`N`.
 - **Act on a hit.** `enter` cds your shell into its project when aig exits, `r` resumes the
-  session in its own harness, `e` opens the project in your editor, `o` in a new terminal pane
+  session in its own harness, `e` opens the project in your editor, `w` in a new terminal pane
   (tmux, zellij, Windows Terminal, WezTerm), and `y`/`c`/`p`/`x` copy the path, the nearest code
   block, the prompt, or export the session to Markdown.
 - **Headless mode.** The same search as plain text or JSON lines, for scripts.
@@ -234,32 +234,34 @@ Invoke-Expression (& aig init pwsh | Out-String) # PowerShell $PROFILE
 
 ### Keys
 
-| Key           | Action                                        |
-| ------------- | --------------------------------------------- |
-| `/`           | focus the query                               |
-| `tab`         | match mode: literal → regex → fuzzy           |
-| `ctrl-u`      | clear the query                               |
-| `f`           | facets                                        |
-| `1`–`4`       | results · split · tree · timeline             |
-| `i`           | sources                                       |
-| `j`/`k` `↑↓`  | move                                          |
-| `h`/`l`       | collapse / expand                             |
-| `n`/`N`       | next / previous hit                           |
-| `g`           | group by harness · project · day · none       |
-| `s`           | sort by relevance · newest · oldest           |
-| `v` / `space` | open the transcript                           |
-| `enter`       | cd into the project on exit                   |
-| `r`           | resume the session in its harness             |
-| `e`           | open the project in your editor               |
-| `o`           | open the project in a new terminal pane       |
-| `y`           | copy the project path                         |
-| `c`           | copy the nearest code block                   |
-| `p`           | copy the prompt                               |
-| `x`           | export the session to Markdown                |
-| `R`           | reveal a redacted secret (re-reads the store) |
-| `t` / `T`     | dark / light theme · cycle accent             |
-| `ctrl-s`      | save the search                               |
-| `?`           | help · `esc` back · `q` quit                  |
+| Key            | Action                                        |
+| -------------- | --------------------------------------------- |
+| `/`            | focus the query                               |
+| `tab`          | match mode: literal → regex → fuzzy           |
+| `ctrl-u`       | clear the query                               |
+| `f`            | facets                                        |
+| `1`–`4`        | results · split · tree · timeline             |
+| `S`            | sources                                       |
+| `j`/`k` `↑↓`   | move                                          |
+| `h`/`l`        | collapse / expand                             |
+| `n`/`N`        | next / previous hit                           |
+| `g`            | group by harness · project · day · none       |
+| `o`            | sort by relevance · newest · oldest           |
+| `v` / `space`  | open the transcript                           |
+| `enter`        | cd into the project on exit                   |
+| `r`            | resume the session in its harness             |
+| `e`            | open the project in your editor               |
+| `w`            | open the project in a new terminal pane       |
+| `y`            | copy the project path                         |
+| `c`            | copy the nearest code block                   |
+| `p`            | copy the prompt                               |
+| `x`            | export the session to Markdown                |
+| `R`            | reveal a redacted secret (re-reads the store) |
+| `t` / `A`      | dark / light theme · cycle accent             |
+| `:` or `` ` `` | command palette: every command by name        |
+| `H`            | back to the start screen                      |
+| `ctrl-s`       | save the search                               |
+| `?`            | help · `esc` back · `q` quit                  |
 
 Every row, tab, facet and hint is clickable too.
 
