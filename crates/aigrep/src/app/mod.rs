@@ -1194,8 +1194,6 @@ impl App {
     }
 }
 
-/// Whether the query has anything to search for: free text or a facet (a facet-only query lists
-/// the sessions it admits).
 /// The key (`1`–`4`) that opens a layout.
 fn layout_key(layout: Layout) -> char {
     match layout {
@@ -1206,6 +1204,8 @@ fn layout_key(layout: Layout) -> char {
     }
 }
 
+/// Whether the query has anything to search for: free text or a facet (a facet-only query lists
+/// the sessions it admits).
 fn has_query(q: &str, mode: MatchMode) -> bool {
     aigrep_core::tokenize(q, mode).iter().any(|t| {
         matches!(

@@ -578,7 +578,6 @@ fn export(c: &mut Canvas, app: &mut App) {
     );
 }
 
-/// `R`: which message holds the secret, the redacted value, and the scrollback warning.
 /// The reveal modal, opened by turning redaction off in Settings: every session, not one.
 fn redaction_off(c: &mut Canvas, app: &mut App, b: Rect32) {
     let p = c.p;
@@ -604,6 +603,7 @@ fn redaction_off(c: &mut Canvas, app: &mut App, b: Rect32) {
     );
 }
 
+/// `R`: which message holds the secret, the redacted value, and the scrollback warning.
 fn reveal(c: &mut Canvas, app: &mut App) {
     let warn = c.p.warn;
     let b = centered_in(c, app, 84, 14, "Reveal redacted secret?", warn);
