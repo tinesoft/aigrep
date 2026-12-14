@@ -233,6 +233,13 @@ aig init fish | source                           # ~/.config/fish/config.fish
 Invoke-Expression (& aig init pwsh | Out-String) # PowerShell $PROFILE
 ```
 
+No hook? Change what `enter` does in Settings (`s`, **enter does**), saved as `[actions] on_enter`
+in `config.toml`:
+
+- `cd` (cd on exit, the default): the above.
+- `copy` (copy path): copy the project path and keep aig open.
+- `print` (print path): exit and print the project path on stdout, alone, so `cd "$(aig)"` works.
+
 ### Keys
 
 | Key            | Action                                        |
@@ -250,7 +257,7 @@ Invoke-Expression (& aig init pwsh | Out-String) # PowerShell $PROFILE
 | `g`            | group by harness · project · day · none       |
 | `o`            | sort by relevance · newest · oldest           |
 | `v` / `space`  | open the transcript                           |
-| `enter`        | cd into the project on exit                   |
+| `enter`        | cd into the project on exit (or copy / print) |
 | `r`            | resume the session in its harness             |
 | `e`            | open the project in your editor               |
 | `w`            | open the project in a new terminal pane       |

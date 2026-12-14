@@ -559,6 +559,9 @@ impl App {
         let control = self.key_event(ev);
         self.sync_reveal();
         self.fill_hits();
+        if self.printing() {
+            return Control::Quit;
+        }
         control
     }
 

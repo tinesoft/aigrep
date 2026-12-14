@@ -1,6 +1,5 @@
 ---
 source: crates/aigrep/tests/settings.rs
-assertion_line: 32
 expression: screen
 ---
    (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
@@ -23,8 +22,8 @@ expression: screen
    │   allow R to reveal             [✓] on                                   │  │  [ui]                                        │   
    │   remember searches             [✓] on                                   │  │  theme = "dark"                              │   
    │                                                                          │  │  accent = "teal"                             │   
-   │                                                                          │  │  open_on = "start"                           │   
-   │                                                                          │  │  layout = "results"                          │   
+   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  open_on = "start"                           │   
+   │   enter does                    cd on exit                               │  │  layout = "results"                          │   
    │                                                                          │  │  group_by = "harness"                        │   
    │                                                                          │  │  sort = "relevance"                          │   
    │                                                                          │  │                                              │   

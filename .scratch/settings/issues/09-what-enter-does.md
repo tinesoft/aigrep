@@ -9,11 +9,11 @@ See the [Settings spec](../spec.md), stories 57–60.
 
 **Blocked by:** 02 (Settings screen with theme and accent).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The row writes `on_enter` (`cd`, `copy`, `print`).
-- [ ] `cd`: `enter` does exactly what it does today, with and without the hook.
-- [ ] `copy`: `enter` returns a copy effect for the project path and aig stays open with a toast.
-- [ ] `print`: `enter` exits and the path is printed on stdout, with nothing else mixed into stdout.
-- [ ] Harness tests on the returned effects (seam 2), and a binary test that print path writes the path to stdout (seam 3).
-- [ ] The README and the v1 spec's exit-action decisions describe the setting.
+- [x] The row writes `on_enter` (`cd`, `copy`, `print`).
+- [x] `cd`: `enter` does exactly what it does today, with and without the hook.
+- [x] `copy`: `enter` returns a copy effect for the project path and aig stays open with a toast.
+- [x] `print`: `enter` exits and the path is printed on stdout, with nothing else mixed into stdout.
+- [x] Harness tests on the returned effects (seam 2), and a binary test that print path writes the path to stdout (seam 3).
+- [x] The README and the v1 spec's exit-action decisions describe the setting.

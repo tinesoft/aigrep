@@ -386,6 +386,10 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
 - Resume: split the template with shell-words rules, fill in placeholders per argument, check
   `argv[0]` on `PATH`, write the project to the cd file, then `exec` on Unix, or spawn, wait and
   pass the exit code through on Windows.
+- What `enter` does is the `[actions] on_enter` setting (Settings spec): `cd` is the above, `copy`
+  returns the copy effect and stays open, `print` quits and returns a print effect, performed after
+  the TUI closes: the path alone on stdout, with no summary line. When stdout isn't a terminal
+  (`cd "$(aig)"`), the TUI draws on the controlling terminal (`/dev/tty`, `CONOUT$`).
 - Panes: tmux, then zellij, then Windows Terminal, then WezTerm. Editors: config, `$VISUAL`,
   `$EDITOR`, then the platform opener. A known GUI editor is spawned detached. Anything else
   suspends the TUI.

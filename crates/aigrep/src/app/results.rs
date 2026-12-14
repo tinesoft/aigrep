@@ -166,7 +166,7 @@ impl App {
     pub(super) fn results_key(&mut self, code: KeyCode) {
         match code {
             KeyCode::Char('/') => self.focus = true,
-            KeyCode::Enter => self.cd(),
+            KeyCode::Enter => self.enter(),
             KeyCode::Char('r') => self.resume(),
             KeyCode::Char('e') => self.open_editor(),
             KeyCode::Char('w') => self.open_pane(),
