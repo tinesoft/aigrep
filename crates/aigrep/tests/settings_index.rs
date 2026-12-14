@@ -176,6 +176,17 @@ fn changing_the_location_saves_it_and_says_it_applies_at_the_next_launch() {
 }
 
 #[test]
+fn stepping_back_to_the_location_in_use_does_not_claim_a_move() {
+    let mut h = Harness::with_vars(&[("AIGREP_HOME", "")]);
+    select(&mut h, "index location");
+    h.key(KeyCode::Right);
+    h.key(KeyCode::Left);
+    assert!(selected_row(&mut h).contains("◂ data dir ▸"));
+    assert_eq!(h.app.toast().map(|t| t.text.as_str()), None);
+    assert_eq!(config_text(&h).trim_start(), "");
+}
+
+#[test]
 fn stepping_harness_sources_opens_sources() {
     let mut h = Harness::new();
     h.search("rate limit");

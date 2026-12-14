@@ -258,8 +258,9 @@ hand later. `esc` or `s` goes back to where the user came from.
 - **Subagents**: a query-time filter on session kind, in the core, so that both the TUI and the CLI
   get it. The index is unchanged.
 - **Index location**: read once at start-up, when the index is opened. `AIGREP_HOME` still overrides
-  it. A change saves and shows the toast "index moves at next launch". The old index is left where it
-  is.
+  it. A change saves, and shows the toast "index moves at next launch" when the new value differs
+  from the location this launch uses (stepping back to it claims no move). The old index is left
+  where it is.
 - **Redact**: off is confirmed by the same modal `R` uses. It applies only where aig reads the
   original transcript (the Reader), because the index never stores secrets. The row's description
   says so; see Further Notes. The `redaction off` status flag already exists and is reused.
