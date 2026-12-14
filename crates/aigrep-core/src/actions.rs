@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::config;
 use crate::hook::Platform;
 use crate::{adapters, AdapterInfo, Env, ResumeSpec, SessionKind, SessionSummary};
 
@@ -139,14 +140,38 @@ impl Pane {
     /// `$TMUX`, then `$ZELLIJ`, `$WT_SESSION`, `$WEZTERM_PANE`.
     pub fn detect(env: &Env) -> Option<Pane> {
         [
-            ("TMUX", Pane::Tmux),
-            ("ZELLIJ", Pane::Zellij),
-            ("WT_SESSION", Pane::WindowsTerminal),
-            ("WEZTERM_PANE", Pane::WezTerm),
+            Pane::Tmux,
+            Pane::Zellij,
+            Pane::WindowsTerminal,
+            Pane::WezTerm,
         ]
         .into_iter()
-        .find(|(var, _)| env.var(var).is_some())
-        .map(|(_, pane)| pane)
+        .find(|pane| pane.running(env))
+    }
+
+    /// The pane `[actions] pane` asks for: auto, the first in detection order; a named one only
+    /// while it is running; off, none.
+    pub fn chosen(setting: config::Pane, env: &Env) -> Option<Pane> {
+        let named = match setting {
+            config::Pane::Auto => return Pane::detect(env),
+            config::Pane::Off => return None,
+            config::Pane::Tmux => Pane::Tmux,
+            config::Pane::Zellij => Pane::Zellij,
+            config::Pane::Wezterm => Pane::WezTerm,
+            config::Pane::WindowsTerminal => Pane::WindowsTerminal,
+        };
+        Some(named).filter(|p| p.running(env))
+    }
+
+    /// Whether aig runs inside it (its variable is set).
+    pub fn running(self, env: &Env) -> bool {
+        let var = match self {
+            Pane::Tmux => "TMUX",
+            Pane::Zellij => "ZELLIJ",
+            Pane::WindowsTerminal => "WT_SESSION",
+            Pane::WezTerm => "WEZTERM_PANE",
+        };
+        env.var(var).is_some()
     }
 
     pub fn name(self) -> &'static str {

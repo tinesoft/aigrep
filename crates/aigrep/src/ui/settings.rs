@@ -129,7 +129,16 @@ fn preview(c: &mut Canvas, app: &mut App, r: Rect32) {
     let p = c.p;
     let title = app.display_path(&app.opts.config_path);
     c.boxed(r, Some(&title), p.border, p.fg, false);
-    let lines = app.config().lines();
+    let mut lines = app.config().lines();
+    if app.config().editor().is_none() {
+        // Unset, `e` falls back to the environment: say so where the key would be.
+        let unset = Line::Entry {
+            path: "editor".into(),
+            name: "# editor".into(),
+            value: "$VISUAL / $EDITOR".into(),
+        };
+        lines.splice(0..0, [unset, Line::Blank]);
+    }
     let key = app.setting().map_or("", |s| s.key);
     let at = lines
         .iter()

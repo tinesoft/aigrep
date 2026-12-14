@@ -249,14 +249,15 @@ everywhere it shows or writes text unless the user asks to reveal one.
 
 ### Configuration
 
-91. As a user, I want my theme, accent, editor, project roots, saved searches and every other
-    setting kept in `~/.aigrep/config.toml`, and a Settings screen (`s`) to change them, so that
-    they persist and I can edit them by hand. `[ui]` holds `theme`, `accent`, `open_on`
+91. As a user, I want my theme, accent, editor, new pane, project roots, saved searches and every
+    other setting kept in `~/.aigrep/config.toml`, and a Settings screen (`s`) to change them, so
+    that they persist and I can edit them by hand. `[ui]` holds `theme`, `accent`, `open_on`
     (`start`, `last`), `layout` (`results`, `split`, `tree`, `timeline`), `group_by` (`harness`,
     `project`, `day`, `none`) and `sort` (`relevance`, `newest`, `oldest`). `[index]` holds
     `watch` (the stores are followed live), `subagents` (subagent sessions show up) and
     `location` (`data`, `cache`: the platform dir the index lives in). `[privacy]` holds
-    `redact`, `allow_reveal` and `history` (all on by default).
+    `redact`, `allow_reveal` and `history` (all on by default). `[actions] pane` is where `w` opens
+    a new pane (`auto`, `tmux`, `zellij`, `wezterm`, `windows-terminal`, `off`).
 92. As a contributor or test author, I want `AIGREP_HOME` to override both the config and index
     locations, so that tests and fixtures never touch my real data.
 
@@ -392,7 +393,9 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
   returns the copy effect and stays open, `print` quits and returns a print effect, performed after
   the TUI closes: the path alone on stdout, with no summary line. When stdout isn't a terminal
   (`cd "$(aig)"`), the TUI draws on the controlling terminal (`/dev/tty`, `CONOUT$`).
-- Panes: tmux, then zellij, then Windows Terminal, then WezTerm. Editors: config, `$VISUAL`,
+- Panes: `[actions] pane`. `auto` (the default) tries tmux, then zellij, then Windows Terminal,
+  then WezTerm; a named one is the only one tried, and `w` says it's unavailable when it isn't
+  running; `off` turns `w` off. Editors: config, `$VISUAL`,
   `$EDITOR`, then the platform opener. A known GUI editor is spawned detached. Anything else
   suspends the TUI.
 - Clipboard: arboard, plus OSC 52 over SSH, with no display, on Linux always, and as a fallback.

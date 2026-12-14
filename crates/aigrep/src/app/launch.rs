@@ -4,28 +4,30 @@
 use std::path::{Path, PathBuf};
 
 use aigrep_core::actions::{self, Editor, Pane, Resume};
+use aigrep_core::config::Pane as PaneSetting;
 use aigrep_core::hook::Platform;
 use aigrep_core::{Env, ProjectInfo, SessionSummary};
 use ratatui::crossterm::event::KeyCode;
 
 use super::{App, Control, Effect, Modal, Screen, ToastKind};
 
-/// What `r`, `w` and `e` need from the outside world, detected once at startup.
+/// What `r`, `w` and `e` need from the outside world, detected once at startup. The pane and
+/// the editor also follow `config.toml`, which Settings changes while aig runs.
 #[derive(Debug, Clone)]
 pub struct ActionEnv {
     /// `$PATH`, to check the harness binary before leaving the TUI.
     pub path: String,
-    pub pane: Option<Pane>,
-    pub editor: Editor,
+    /// The variables `w` (`$TMUX`, …) and `e` (`$VISUAL`, `$EDITOR`) read.
+    pub env: Env,
+    pub platform: Platform,
 }
 
 impl ActionEnv {
     pub fn detect(env: &Env, platform: Platform) -> ActionEnv {
-        let config = aigrep_core::config::Config::read(env);
         ActionEnv {
             path: env.var("PATH").unwrap_or_default().to_string(),
-            pane: Pane::detect(env),
-            editor: Editor::lookup(config.editor(), env, platform),
+            env: env.clone(),
+            platform,
         }
     }
 }
@@ -95,8 +97,30 @@ impl App {
         self.target.as_ref().and_then(|t| t.project.as_ref())
     }
 
+    /// Where `w` opens a pane: `[actions] pane`, if it is around.
     pub fn pane(&self) -> Option<Pane> {
-        self.opts.actions.pane
+        Pane::chosen(self.config.actions.pane, &self.opts.actions.env)
+    }
+
+    /// Why there is no pane: none around (or `off`), or the one asked for isn't running.
+    pub fn pane_why(&self) -> String {
+        let named = match self.config.actions.pane {
+            PaneSetting::Auto | PaneSetting::Off => None,
+            PaneSetting::Tmux => Some(Pane::Tmux),
+            PaneSetting::Zellij => Some(Pane::Zellij),
+            PaneSetting::Wezterm => Some(Pane::WezTerm),
+            PaneSetting::WindowsTerminal => Some(Pane::WindowsTerminal),
+        };
+        match named {
+            Some(p) => format!("{} is unavailable", p.name()),
+            None => actions::PANE_WHY.to_string(),
+        }
+    }
+
+    /// What `e` opens: `editor` from the config, then `$VISUAL`, `$EDITOR`, the opener.
+    fn editor(&self) -> Editor {
+        let a = &self.opts.actions;
+        Editor::lookup(self.config.editor(), &a.env, a.platform)
     }
 
     /// `r`, `e`, `w` (and `enter`, in `cd`): an orphan opens the orphan modal.
@@ -157,7 +181,7 @@ impl App {
         let Some(dir) = self.folder() else {
             return;
         };
-        let editor = self.opts.actions.editor.clone();
+        let editor = self.editor();
         if editor.gui {
             let text = format!("opening {} in {}", self.display_path(&dir), editor.name());
             self.show_toast(&text, ToastKind::Info);
@@ -174,7 +198,7 @@ impl App {
             return;
         };
         let Some(pane) = self.pane() else {
-            let text = format!("no pane · {}", actions::PANE_WHY);
+            let text = format!("no pane · {}", self.pane_why());
             return self.show_toast(&text, ToastKind::Warn);
         };
         self.exit

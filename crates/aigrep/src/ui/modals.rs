@@ -140,7 +140,7 @@ fn resume(c: &mut Canvas, app: &mut App) {
     c.text(b.x + 3, b.y + 9, note, p.dim, panel, false);
     let no_pane = app.pane().is_none();
     if no_pane {
-        let why = format!("w: {}", actions::PANE_WHY);
+        let why = format!("w: {}", app.pane_why());
         c.text(b.x + 3, b.y + 10, &why, p.faint, panel, false);
     }
     keys_off(
