@@ -1,0 +1,44 @@
+---
+source: crates/aigrep/tests/settings.rs
+expression: screen
+---
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ Settings ├─────────────────────────────────────────────────────────────╮  ╭─┤ About this setting ├───────────────────────╮   
+   │                                                                          │  │                                              │   
+   │  ▍ Appearance ─────────────────────────────────────────────────────────  │  │  enter does                                  │   
+   │   theme                         dark                                     │  │  current: cd on exit                         │   
+   │   accent                        teal                                     │  │                                              │   
+   │   open on                       start screen                             │  │  cd on exit needs the shell hook. copy path  │   
+   │   results layout                results                                  │  │  and print path work without it.             │   
+   │   group results by              harness                                  │  │                                              │   
+   │   sort sessions by              relevance                                │  │                                              │   
+   │                                                                          │  │                                              │   
+   │  ▍ Search ─────────────────────────────────────────────────────────────  │  │                                              │   
+   │   match mode                    literal                                  │  ╰──────────────────────────────────────────────╯   
+   │   case                          smart                                    │                                                     
+   │   default date range            any time                                 │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
+   │   sessions per group            3                                        │  │                                              │   
+   │                                                                          │  │  mode = "literal"                          ▲ │   
+   │  ▍ Index ──────────────────────────────────────────────────────────────  │  │  case = "smart"                              │   
+   │   watch stores live             [✓] on                                   │  │  after = "any"                               │   
+   │   include subagent sessions     [✓] on                                   │  │  per_group = 3                               │   
+   │   index location                set by AIGREP_HOME                       │  │                                              │   
+   │   harness sources               open  S                                  │  │  [index]                                     │   
+   │                                                                          │  │  watch = true                                │   
+   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │  subagents = true                            │   
+   │   redact secrets in previews    [✓] on                                   │  │  location = "data"                           │   
+   │   allow R to reveal             [✓] on                                   │  │                                              │   
+   │   remember searches             [✓] on                                   │  │  [privacy]                                   │   
+   │                                                                          │  │  redact = true                               │   
+   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  allow_reveal = true                         │   
+   │   editor (e)                    $EDITOR                                  │  │  history = true                              │   
+   │   new pane (w)                  auto                                     │  │                                              │   
+   │ ▸ enter does                  ◂ cd on exit ▸                             │  │  [actions]                                   │   
+   │   shell hook                    not installed                            │  │  pane = "auto"                               │   
+   │                                                                          │  │  on_enter = "cd"                             │   
+   ╰──────────────────────────────────────────────────────────────────────────╯  ╰──────────────────────────────────────────────╯   
+                                                                                                                                    
+   ↑↓ setting  ·  ←→ change value  ·  enter toggle  ·  esc back  ·  t theme      1–4 layout   : commands   ⚙ s settings    ? help   
+                                                                                                                                    
+   ⌕ 0 hits   ≣ 0 sessions   ◫ 0 projects   ◉ 0/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

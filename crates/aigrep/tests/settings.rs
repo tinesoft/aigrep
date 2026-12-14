@@ -33,6 +33,22 @@ fn settings_screen() {
 }
 
 #[test]
+fn settings_screen_at_the_bottom_of_the_list() {
+    let mut h = settings();
+    for _ in 0..60 {
+        h.key(KeyCode::Down);
+    }
+    assert!(selected_row(&mut h).contains("shell hook"));
+    // The last row the file holds: the preview scrolls to its `[actions]` line.
+    h.key(KeyCode::Up);
+    assert!(selected_row(&mut h).contains("enter does"));
+    let screen = stable_screen(&mut h);
+    assert!(screen.contains('▲'), "{screen}");
+    assert!(screen.contains("[actions]"), "{screen}");
+    insta::assert_snapshot!(screen);
+}
+
+#[test]
 fn s_opens_settings_from_every_layout_and_esc_or_s_goes_back() {
     let mut h = Harness::new();
     h.search("rate limit");
