@@ -206,11 +206,17 @@ fn arrows_step_the_selected_setting_and_save_it_at_once() {
     assert!(selected_row(&mut h).contains("◂ indigo ▸"));
     assert_eq!(config_text(&h), "[ui]\naccent = \"indigo\"\n");
 
+    for _ in 0..60 {
+        h.key(KeyCode::Down);
+    }
+    let last = selected_row(&mut h);
     h.key(KeyCode::Down);
-    assert!(selected_row(&mut h).contains("accent"), "stops at the end");
-    h.key(KeyCode::Char('k'));
+    assert_eq!(selected_row(&mut h), last, "stops at the end");
+    for _ in 0..60 {
+        h.key(KeyCode::Char('k'));
+    }
     h.key(KeyCode::Up);
-    assert!(selected_row(&mut h).contains("theme"));
+    assert!(selected_row(&mut h).contains("theme"), "stops at the top");
 }
 
 #[test]

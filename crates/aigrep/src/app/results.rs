@@ -147,12 +147,17 @@ impl App {
 
     /// `g`: harness → project → day → none.
     pub(super) fn cycle_grouping(&mut self) {
-        self.grouping = match self.grouping {
+        self.set_grouping(match self.grouping {
             Grouping::Harness => Grouping::Project,
             Grouping::Project => Grouping::Day,
             Grouping::Day => Grouping::None,
             Grouping::None => Grouping::Harness,
-        };
+        });
+    }
+
+    /// Regroups the current run (`g`, or the Settings default).
+    pub(super) fn set_grouping(&mut self, grouping: Grouping) {
+        self.grouping = grouping;
         self.sel = None;
         self.shape.fold.clear();
         self.run();
