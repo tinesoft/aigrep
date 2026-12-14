@@ -10,7 +10,7 @@ expression: h.screen()
    │                                                                                                                            │   
    ╰─┤ / to type · facets: harness: role: after: project: ├───────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
                                                                                                                                     
-   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · s sort ├─╮   
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · o sort ├─╮   
    │  harness  ›  session  ›  hit                                                                              time  relevance  │   
    │  ▾  cla  Claude Code ● Anthropic                                                                      3 hits · 2 sessions  │   
    │    ▾ 2026-11-02 14:03  /tmp/demo                     ⎇ main                                              11111111  2 hits  │   
@@ -39,6 +39,6 @@ expression: h.screen()
    │                            │  │  semantic  off                   │  │                                                      │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
                                                                                                                                     
-   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  s sort  ·  enter cd  ·  r resume  ·  e editor  ·  v read              ? help   
+   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  o sort  ·  enter cd  ·  r resume         1–4 layout   : commands      ? help   
                                                                                                                                     
    ⌕ 6 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 2/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

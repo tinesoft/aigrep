@@ -243,7 +243,7 @@ fn readme_media() {
         ('2', "split"),
         ('3', "tree"),
         ('4', "timeline"),
-        ('i', "sources"),
+        ('S', "sources"),
     ] {
         h.key(KeyCode::Char(key));
         m.shot(&mut h, name);
@@ -271,9 +271,9 @@ fn readme_media() {
     m.key(&mut h, KeyCode::Char('2'), 2200);
     m.key(&mut h, KeyCode::Char('3'), 2200);
     m.key(&mut h, KeyCode::Char('4'), 2200);
-    m.key(&mut h, KeyCode::Char('i'), 2200);
+    m.key(&mut h, KeyCode::Char('S'), 2200);
     m.key(&mut h, KeyCode::Char('1'), 1000);
     m.key(&mut h, KeyCode::Char('t'), 1600);
-    m.key(&mut h, KeyCode::Char('T'), 2400);
+    m.key(&mut h, KeyCode::Char('A'), 2400);
     m.finish();
 }

@@ -10,7 +10,7 @@ expression: screen
    │                                                                                                                            │   
    ╰─┤ / to type · facets: harness: role: after: project: ├───────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
                                                                                                                                     
-   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · s sort ├─╮   
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · o sort ├─╮   
    │  harness  ›  session  ›  hit                                                                              time  relevance  │   
    │  ▾  cla  Claude Code ● Anthropic                                                                  500 hits · 500 sessions  │   
    │    ▾ 2026-11-28 10:00  /tmp/extra-0                  ⎇ main                                               00000027  1 hit  │   
@@ -39,6 +39,6 @@ expression: screen
    │                            │  │  semantic  off                   │  │                                                      │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
                                                                                                                                     
-   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  s sort  ·  enter cd  ·  r resume  ·  e editor  ·  v read              ? help   
+   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  o sort  ·  enter cd  ·  r resume         1–4 layout   : commands      ? help   
                                                                                                                                     
    ⌕ ≥500 hits · partial   ≣ ≥500 sessions   ◫ 1 projects   ◉ 1/19 harnesses                             read-only · redaction on

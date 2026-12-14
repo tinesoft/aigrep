@@ -1,4 +1,4 @@
-//! `r` resume, `o` pane, `e` editor, and the orphan modal (the prototype's `act` for those
+//! `r` resume, `w` pane, `e` editor, and the orphan modal (the prototype's `act` for those
 //! keys). The commands come from `aigrep_core::actions`; the App only returns [`Effect`]s.
 
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use ratatui::crossterm::event::KeyCode;
 
 use super::{App, Control, Effect, Modal, Screen, ToastKind};
 
-/// What `r`, `o` and `e` need from the outside world, detected once at startup.
+/// What `r`, `w` and `e` need from the outside world, detected once at startup.
 #[derive(Debug, Clone)]
 pub struct ActionEnv {
     /// `$PATH`, to check the harness binary before leaving the TUI.
@@ -99,7 +99,7 @@ impl App {
         self.opts.actions.pane
     }
 
-    /// `r`, `e`, `o` (and `enter`, in `cd`): an orphan opens the orphan modal.
+    /// `r`, `e`, `w` (and `enter`, in `cd`): an orphan opens the orphan modal.
     pub(crate) fn open_orphan(&mut self) {
         let Some(session) = self.acted_session() else {
             return;
@@ -115,7 +115,7 @@ impl App {
         self.modals.push(Modal::Orphan);
     }
 
-    /// The hit's project folder for `e` and `o`, or why there is none (toast or orphan modal).
+    /// The hit's project folder for `e` and `w`, or why there is none (toast or orphan modal).
     fn folder(&mut self) -> Option<PathBuf> {
         let s = self.acted_session()?;
         let Some(dir) = s.project.clone() else {
@@ -168,7 +168,7 @@ impl App {
         });
     }
 
-    /// `o`: a new pane in the project.
+    /// `w`: a new pane in the project.
     pub(crate) fn open_pane(&mut self) {
         let Some(dir) = self.folder() else {
             return;
@@ -246,7 +246,7 @@ impl App {
         Control::Quit
     }
 
-    /// The resume modal: `enter` resumes here, `o` in a new pane, `c` copies the command.
+    /// The resume modal: `enter` resumes here, `w` in a new pane, `c` copies the command.
     pub(crate) fn resume_key(&mut self, code: KeyCode) -> Control {
         match code {
             KeyCode::Enter => {
@@ -259,7 +259,7 @@ impl App {
                 let cd = self.target().is_some_and(|s| s.project.is_some());
                 return self.start_resume(plan, cd);
             }
-            KeyCode::Char('o') => {
+            KeyCode::Char('w') => {
                 let Some(pane) = self.pane() else {
                     return Control::Continue;
                 };

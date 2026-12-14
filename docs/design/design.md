@@ -30,14 +30,14 @@ feel, same chrome, same component vocabulary, its own identity. If you can't ope
   selFg #f0f0f5/#1b1a17 · good #84d48f/#2f8a3f · warn #e3b673/#a9701a · bad #ef8c7d/#cb5341 ·
   info #7cc2e8/#2f76a8 · headerBg #0b0b0e/#ebe7dd
 - **Accents.** teal #5fd6bf/#1c9685 (**aigrep default**), indigo #93a4ff/#5159d4, amber #e6b552/#b07414.
-- **Toggles.** `t` toggles dark/light and `T` cycles accent, as in AIKill.
+- **Toggles.** `t` toggles dark/light and `A` cycles accent.
 
 ## The product (for context)
 `aigrep` / `aig` indexes every AI coding session stored on the machine, across all harnesses. The user can:
 - search the sessions
 - jump to the related project folder (`enter` = cd into it on exit)
 - resume the session in its original harness (`r`)
-- open the folder in an editor (`e`) or in a new terminal pane (`o`)
+- open the folder in an editor (`e`) or in a new terminal pane (`w`)
 - copy the path (`y`)
 
 It is local-only, read-only, and redacts secrets in previews by default.
@@ -105,7 +105,7 @@ only the sessions from their CLI store).
 ## Other screens
 - **Indexing splash** (first run, `ctrl-r` to replay): lens logo, wordmark, tagline, progress bar, and a
   streaming log of `✓`/`⏵` + chip + source path + session count. Footer: `esc start searching now`.
-- **Sources (`i`):** a table of every harness with chip, name, support level, store path, sessions, size,
+- **Sources (`S`):** a table of every harness with chip, name, support level, store path, sessions, size,
   last indexed and status. Undetected harnesses appear in faint as "not found"; one row shows an adapter
   warning.
 - **Transcript reader (`v`/`space`):** full screen.
@@ -130,21 +130,23 @@ only the sessions from their CLI store).
 | `j/k` `↑/↓` | move |
 | `h/l` | collapse/expand |
 | `g` | grouping |
-| `s` | sort (relevance → newest → oldest) |
+| `o` | sort (relevance → newest → oldest) |
 | `f` | facets |
 | `enter` | cd modal/toast |
 | `r` | resume |
 | `e` | editor |
-| `o` | pane |
+| `w` | pane |
 | `y` | copy path |
 | `c` | copy code |
 | `p` | copy prompt |
 | `v` | transcript |
 | `n/N` | next/previous hit |
 | `x` | export |
-| `i` | sources |
+| `S` | sources |
 | `R` | reveal redacted |
-| `t` / `T` | theme / accent |
+| `t` / `A` | theme / accent |
+| `:` / `` ` `` | command palette |
+| `H` | start screen |
 | `?` | help |
 | `q` | quit |
 | `esc` | back |

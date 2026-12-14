@@ -25,7 +25,7 @@ a{color:#5fd6bf}a:hover{color:#8fe6d4}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "hook": {"editor": "enum", "options": ["none", "rc", "active"], "default": "none", "tsType": "string", "section": "Environment"}, "pane": {"editor": "enum", "options": ["tmux", "none"], "default": "tmux", "tsType": "string", "section": "Environment"}, "$preview": {"width": 1280, "height": 800}}'>
+<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "settings", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "hook": {"editor": "enum", "options": ["none", "rc", "active"], "default": "none", "tsType": "string", "section": "Environment"}, "pane": {"editor": "enum", "options": ["tmux", "none"], "default": "tmux", "tsType": "string", "section": "Environment"}, "$preview": {"width": 1280, "height": 800}}'>
 const COLS = 132, ROWS = 40, LH = 1.3;
 // screen grid: header 0 · query 2–6 · content 8–35 · hints 37 · status 39 · side margins 3 cols
 const TODAY = Date.UTC(2026, 11, 10);
@@ -95,6 +95,7 @@ const SCREENS = [
   {g:'Layouts', id:'timeline', l:'4 · Timeline'},
   {g:'Screens', id:'splash',   l:'Indexing splash'},
   {g:'Screens', id:'sources',  l:'Sources'},
+  {g:'Screens', id:'settings', l:'Settings'},
   {g:'Screens', id:'reader',   l:'Transcript reader'},
   {g:'Modals',  id:'resume',   l:'Resume confirm'},
   {g:'Modals',  id:'orphan',   l:'Orphaned project'},
@@ -244,7 +245,7 @@ class Component extends DCLogic {
   constructor(props){
     super(props);
     const sv = String(props.startView || 'home');
-    const VIEWS = {home:'home', results:1, split:2, tree:3, timeline:4, '1':1,'2':2,'3':3,'4':4, splash:'splash', sources:'sources', reader:'reader'};
+    const VIEWS = {home:'home', results:1, split:2, tree:3, timeline:4, '1':1,'2':2,'3':3,'4':4, splash:'splash', sources:'sources', settings:'settings', reader:'reader'};
     const view = VIEWS[sv] || 1;
     this.still = props.still === 'yes';
     this.state = {
@@ -257,6 +258,7 @@ class Component extends DCLogic {
       modal: props.startModal && props.startModal!=='none' ? {kind:props.startModal} : null,
       toast:null, revealed:false, hook:['rc','active'].includes(props.hook)?props.hook:'none', hookAdded:null, pane:props.pane==='none'?null:'tmux', pendingCd:null, exported:{tools:true, out:true, redact:true, hits:false, fm:false}, exSel:0, shell:'zsh',
       scanPct: this.still ? 64 : 0, exited:false,
+      setSel:1, cfg:{startOn:'start screen', caseMode:'smart', range:'any time', per:3, watch:true, sub:true, idx:'~/.cache/aigrep', allowReveal:true, history:true, editor:'$EDITOR', enter:'cd on exit'},
     };
     this.rScrollTop = 0; this.listScroll = 0; this.treeScroll = 0; this.tlScroll = 0;
     this.fs = 15; this.cellW = 9; this.cellH = 17.4; this.click = []; this.tick = 0;
@@ -277,7 +279,7 @@ class Component extends DCLogic {
     const M = k => ({modal:{kind:k}});
     const o = {
       start:{view:'home', query:'', prevView:1}, results:res, split:{view:2, prevView:2}, tree:{view:3, prevView:3},
-      timeline:{view:4, prevView:4}, splash:{view:'splash', prevView:1, scanPct:this.still?64:0}, sources:{view:'sources', prevView:1}, reader:rd,
+      timeline:{view:4, prevView:4}, splash:{view:'splash', prevView:1, scanPct:this.still?64:0}, sources:{view:'sources', prevView:1}, settings:{view:'settings', prevView:1, setSel:1}, reader:rd,
       resume:Object.assign({},res,M('resume')), orphan:Object.assign({},res,M('orphan')), export:Object.assign({},rd,M('export'),{exSel:0}),
       reveal:Object.assign({},rd,M('reveal'),{rHit:5}), init:Object.assign({},res,M('init')), help:Object.assign({},res,M('help')), quit:Object.assign({},res,M('quit')),
       'light-indigo':Object.assign({},res,{theme:'light', accent:'indigo'}), 'light-amber':{view:4, prevView:4, theme:'light', accent:'amber'},
@@ -521,7 +523,7 @@ class Component extends DCLogic {
     });
     groups.sort((a,b) => gm==='harness' && st.sort==='relevance' ? b.hits-a.hits : st.sort==='oldest' ? a.tsMin-b.tsMin : st.sort==='newest' ? b.ts-a.ts : b.hits-a.hits);
     groups.forEach((g,i) => { g.idx = i;
-      const lim = (gm==='none' ? 40 : 3) + (st.more['g:'+g.key]||0);
+      const lim = (gm==='none' ? 40 : ((st.cfg&&st.cfg.per)||3)) + (st.more['g:'+g.key]||0);
       g.shown = g.sess.slice(0, lim); g.more = g.n - g.shown.length; });
     let tot;
     if(mock){
@@ -593,7 +595,7 @@ class Component extends DCLogic {
       if(r.k==='i') return {S:r.x.S, mi:r.mi}; if(r.k==='s') return {S:r.x.S, mi:r.x.hits[0]};
       if(r.k==='p') return {S:r.list[0].S, mi:r.list[0].hits[0]}; return {S:r.sess[0].S, mi:r.sess[0].hits[0]}; }
     if(v===4){ const D = this.days(this.results()); const day = D[Math.min(st.tlDay,D.length-1)]; const x = day && day.list[Math.min(st.tlBlk, day.list.length-1)]; return x ? {S:x.S, mi:x.hits[0]} : null; }
-    if(v==='sources' ) return this.lastCur || {S:DEF[0], mi:0};
+    if(v==='sources' || v==='settings') return this.lastCur || {S:DEF[0], mi:0};
     const rows = this.flatRows(this.results()); const r = rows[this.effSel(rows)]; if(!r) return null;
     if(r.k==='h') return {S:r.x.S, mi:r.mi}; if(r.k==='s') return {S:r.x.S, mi:r.x.hits[0]};
     const x = r.k==='m' ? r.g.shown[r.g.shown.length-1] : r.g.shown[0]; return x ? {S:x.S, mi:x.hits[0]} : null;
@@ -629,6 +631,7 @@ class Component extends DCLogic {
       const r = {x:3, y:8, w:COLS-6, h:28};
       if(v===1) this.drawResults(r); else if(v===2) this.drawSplit(r); else if(v===3) this.drawTree(r); else this.drawTimeline(r);
     } else if(v==='sources') this.drawSources({x:3, y:2, w:COLS-6, h:34});
+    else if(v==='settings') this.drawSettings({x:3, y:2, w:COLS-6, h:34});
     else if(v==='reader') this.drawReader({x:3, y:2, w:COLS-6, h:34});
     this.drawHints(); this.drawStatus();
     if(st.toast) this.drawToast();
@@ -647,12 +650,11 @@ class Component extends DCLogic {
     this.text(17,0,'›',C('faint'),hb);
     this.text(19,0,'npx aigrep@1.0',C('dim'),hb);
     this.text(36,0,'indexed 19 harnesses · 4,812 sessions · 0.04s',C('faint'),hb);
-    this.text(86,0,'`',C('accent'),hb,true); this.text(88,0,'screens',C('dim'),hb); this.reg(86,0,9,1,()=>this.openJump());
     const names = {1:'Results',2:'Split',3:'Tree',4:'Timeline'};
-    const pos = typeof st.view==='number' ? st.view+'/4  '+names[st.view] : st.view==='sources' ? '◫ Sources' : st.view==='home' ? '⌕ Search' : '≣ Transcript';
+    const pos = typeof st.view==='number' ? st.view+'/4  '+names[st.view] : st.view==='sources' ? '◫ Sources' : st.view==='settings' ? '⚙ Settings' : st.view==='home' ? '⌕ Search' : '≣ Transcript';
     const th = st.theme==='dark' ? '◖ dark' : '◗ light', ac = '◆ '+st.accent;
     let x = COLS-3-ac.length;
-    this.text(x,0,'◆',C('accent'),hb); this.text(x+2,0,st.accent,C('dim'),hb); this.reg(x,0,ac.length,1,()=>this.press('T'));
+    this.text(x,0,'◆',C('accent'),hb); this.text(x+2,0,st.accent,C('dim'),hb); this.reg(x,0,ac.length,1,()=>this.press('A'));
     x -= 2+th.length; this.text(x,0,th,C('dim'),hb); this.reg(x,0,th.length,1,()=>this.press('t'));
     x -= 3+pos.length; this.text(x,0,pos,C('dim'),hb);
   }
@@ -711,35 +713,49 @@ class Component extends DCLogic {
     let hints;
     const m = st.modal && st.modal.kind;
     if(m==='jump') hints = [['↑↓','pick'],['enter','open'],['esc','close']];
-    else if(m==='resume') hints = [['enter','resume'],['o','in new pane',!st.pane,PANE_WHY],['c','copy command'],['esc','cancel']];
+    else if(m==='palette') hints = [['type','filter'],['↑↓','navigate'],['enter','run'],['esc','close']];
+    else if(m==='resume') hints = [['enter','resume'],['w','in new pane',!st.pane,PANE_WHY],['c','copy command'],['esc','cancel']];
     else if(m==='orphan') hints = [['a','copy aikill command'],['r','resume in ~',!inHome,homeWhy],['y','copy path'],['esc','close']];
     else if(m==='export') hints = [['↑↓','option'],['space','toggle'],['enter','export'],['esc','cancel']];
     else if(m==='reveal') hints = [['enter','reveal'],['esc','keep hidden']];
     else if(m==='init') hints = [['enter','append to '+rcOf(st.shell)],['c','copy'],['tab','shell'],['esc','not now']];
     else if(m==='quit') hints = [['q','quit'],['esc','stay']];
     else if(m) hints = [['esc','close']];
-    else if(st.view==='home') hints = [['type','query'],['enter','search'],['↑↓','pick a suggestion'],['tab','mode: '+st.mode],['ctrl-u','clear'],['1–4','browse without a query']];
+    else if(st.view==='home') hints = [['type','query'],['enter','search'],['↑↓','pick a suggestion'],['tab','mode: '+st.mode],['ctrl-u','clear']];
     else if(st.qFocus) hints = [['type','query'],['tab','mode: '+st.mode],['enter','run'],['ctrl-u','clear'],['esc','leave']];
     else if(st.view==='reader') hints = [['n/N','next/prev hit'],['j/k','scroll'],['c','copy code'],['p','copy prompt'],['x','export'],['R', st.revealed?'hide secret':'reveal'],resume,['esc','back']];
     else if(st.view==='sources') hints = [['↑↓','move'],['enter','reindex'],['esc','back']];
-    else if(st.view===2) hints = st.splitFocus==='facets' ? [['↑↓','facet'],['space','toggle'],['f','back to hits'],['/','search'],['tab','mode']] : [['/','search'],['↑↓','hit'],['f','facets'],['enter','cd'],resume,['v','read'],['y','copy path'],['s','sort']];
-    else if(st.view===3) hints = [['/','search'],['↑↓','move'],['h/l','collapse/expand'],['enter','cd'],resume,['e','editor'],['o','pane',!st.pane,PANE_WHY],['v','read']];
+    else if(st.view==='settings') hints = [['↑↓','setting'],['←→','change value'],['enter','toggle'],['esc','back'],['t','theme'],['A','accent']];
+    else if(st.view===2) hints = st.splitFocus==='facets' ? [['↑↓','facet'],['space','toggle'],['f','back to hits'],['/','search'],['tab','mode']] : [['/','search'],['↑↓','hit'],['f','facets'],['enter','cd'],resume,['v','read'],['y','copy path'],['o','sort']];
+    else if(st.view===3) hints = [['/','search'],['↑↓','move'],['h/l','collapse/expand'],['enter','cd'],resume,['e','editor'],['w','pane',!st.pane,PANE_WHY],['v','read']];
     else if(st.view===4) hints = [['/','search'],['↑↓','day'],['←→ h/l','session'],['enter','cd'],resume,['v','read'],['y','copy path']];
-    else hints = [['/','search'],['↑↓','move'],['h/l','fold'],['g','group'],['s','sort'],['enter','cd'],resume,['e','editor'],['v','read']];
+    else hints = [['/','search'],['↑↓','move'],['h/l','fold'],['g','group'],['o','sort'],['enter','cd'],resume,['e','editor'],['v','read']];
     if(orph && !m && !st.qFocus) hints = hints.map(h => h[0]==='enter' ? ['enter','cd',true,'folder deleted'] : h);
-    let x = 3; const lim = COLS-13;
+    let x = 3; const lim = COLS-54;
     for(const h of hints){
       const [k,d,dis,why] = h; const extra = dis && why ? ' ('+why+')' : '';
       const need = k.length+1+d.length+extra.length;
       if(x+need>lim) break;
       if(x>3){ this.text(x,y,'  ·  ',C('faint')); x += 5; }
-      const kk = k, act = k==='↑↓'||k==='j/k'||k==='type'||k==='←→ h/l'||k==='1–4' ? null : (k==='enter'?'Enter':k==='esc'?'Escape':k==='space'?' ':k==='ctrl-u'?'C-u':k==='tab'?'Tab':k==='n/N'?'n':k==='h/l'?'l':k);
+      const kk = k, act = k==='←→'||k==='↑↓'||k==='j/k'||k==='type'||k==='←→ h/l'||k==='1–4' ? null : (k==='enter'?'Enter':k==='esc'?'Escape':k==='space'?' ':k==='ctrl-u'?'C-u':k==='tab'?'Tab':k==='n/N'?'n':k==='h/l'?'l':k);
       this.text(x,y,kk,dis?C('faint'):C('accent'),null,!dis); const x0 = x; x += kk.length+1;
       this.text(x,y,d,dis?C('faint'):C('dim')); x += d.length;
       if(extra){ this.text(x,y,extra,C('faint')); x += extra.length; }
       if(act) this.reg(x0,y,x-x0,1,()=>this.press(act));
     }
-    if(!m){ this.text(COLS-9,y,'?',C('accent'),null,true); this.text(COLS-7,y,'help',C('dim')); this.reg(COLS-9,y,6,1,()=>this.press('?')); }
+    if(!m){
+      this.text(COLS-9,y,'?',C('accent'),null,true); this.text(COLS-7,y,'help',C('dim')); this.reg(COLS-9,y,6,1,()=>this.press('?'));
+      // settings entry, as in AIKill: ⚙ key label, highlighted while open
+      const on = st.view==='settings', sx = COLS-25;
+      this.text(sx,y,'⚙',on?C('accent'):C('dim')); this.text(sx+2,y,'s',C('accent'),null,true); this.text(sx+4,y,'settings',on?C('accent'):C('dim'),null,on);
+      this.reg(sx,y,12,1,()=>this.press('s'));
+      // command palette, as in the Spec-Kit TUI
+      const cx = sx-13; this.text(cx,y,':',C('accent'),null,true); this.text(cx+2,y,'commands',C('dim')); this.reg(cx,y,10,1,()=>this.press(':'));
+      // layouts: click cycles to the next one
+      const lx = cx-13; const lay = typeof st.view==='number';
+      this.text(lx,y,'1–4',C('accent'),null,true); this.text(lx+4,y,'layout',lay?C('dim'):C('faint'));
+      this.reg(lx,y,10,1,()=>{ const v = this.state.view; if(typeof v==='number') return this.press(String(v%4+1)); this.browse('1'); });
+    }
   }
   drawStatus(){
     const C = k=>this.C(k), y = 39, st = this.state, P = C('panel');
@@ -870,7 +886,7 @@ class Component extends DCLogic {
       });
     });
     // browse without a query
-    const by2 = 33; const items = [['1','results'],['2','split'],['3','tree'],['4','timeline'],['i','sources']];
+    const by2 = 33; const items = [['1','results'],['2','split'],['3','tree'],['4','timeline'],['S','sources']];
     const lead = 'or browse everything   ';
     const tw = lead.length + items.reduce((a,[k,l])=>a+k.length+l.length+6,0);
     let bx2 = cx-Math.floor(tw/2);
@@ -878,7 +894,7 @@ class Component extends DCLogic {
     items.forEach(([k,l]) => { const x0 = bx2; bx2 += this.text(bx2,by2,k,C('accent'),null,true)+1; bx2 += this.text(bx2,by2,l,C('dim'))+5; this.reg(x0,by2,k.length+1+l.length,1,()=>this.browse(k)); });
   }
   search(q,mode){ const st = this.state; this.setState({query:q, mode:mode||st.mode, view: typeof st.prevView==='number'?st.prevView:1, qFocus:false, sel:-1, splitSel:0, treeSel:0, sug:-1}); }
-  browse(k){ const st = this.state; const q = st.query || DEFAULT_Q; if(k==='i'){ this.setState({query:q}); this.lastCur = null; return this.setState({view:'sources', prevView:1}); } this.setState({query:q, view:Number(k), prevView:Number(k), sel:-1, sug:-1}); }
+  browse(k){ const st = this.state; const q = st.query || DEFAULT_Q; if(k==='S'){ this.setState({query:q}); this.lastCur = null; return this.setState({view:'sources', prevView:1}); } this.setState({query:q, view:Number(k), prevView:Number(k), sel:-1, sug:-1}); }
   goHome(){ const st = this.state; this.setState({view:'home', query:'', qFocus:false, sug:-1, modal:null, prevView: typeof st.view==='number'?st.view:(st.prevView||1)}); }
 
   // ---------- 1 · results ----------
@@ -890,7 +906,7 @@ class Component extends DCLogic {
     const sortL = {relevance:'relevance ↓', newest:'newest first', oldest:'oldest first'}[st.sort];
     const gl = st.group==='none' ? 'ungrouped' : 'grouped by '+st.group;
     this.box(bx,by,bw,mh,'Results · '+gl+' · '+sortL,C('accent'),{titleFg:C('accent'),bold:true});
-    this.inset(bx+bw-22,by,'g group · s sort',C('faint'));
+    this.inset(bx+bw-22,by,'g group · o sort',C('faint'));
     const ix = bx+3, re = bx+bw-4, meterW = 8, meterX = re-meterW+1, timeX = meterX-7;
     // column header
     const hy = by+1; const PA = C('panelAlt');
@@ -1152,10 +1168,10 @@ class Component extends DCLogic {
       ];
       kv.forEach(([k,v,col],i) => { this.text(px+3,r.y+4+i,k,C('dim')); this.text(px+13,r.y+4+i,this.clip(v,pw-16),col); });
       this.chip(px+pw-8,r.y+6,last.h);
-      const acts = [['enter','cd'],['r','resume'],['e','editor'],['o','pane']];
+      const acts = [['enter','cd'],['r','resume'],['e','editor'],['w','pane']];
       let ax = px+3; const ay = r.y+10;
       const ro = resOf(S), rs = ro.cmd;
-      acts.forEach(([k,l]) => { const dis = orph || (k==='r' && !rs) || (k==='o' && !st.pane) || (k!=='r' && S.p===NOP); this.text(ax,ay,'['+k+']',dis?C('faint'):C('accent'),null,!dis); ax += k.length+3; this.text(ax,ay,l,dis?C('faint'):C('fg')); this.reg(ax-k.length-3,ay,k.length+3+l.length,1,()=>this.press(k==='enter'?'Enter':k)); ax += l.length+2; });
+      acts.forEach(([k,l]) => { const dis = orph || (k==='r' && !rs) || (k==='w' && !st.pane) || (k!=='r' && S.p===NOP); this.text(ax,ay,'['+k+']',dis?C('faint'):C('accent'),null,!dis); ax += k.length+3; this.text(ax,ay,l,dis?C('faint'):C('fg')); this.reg(ax-k.length-3,ay,k.length+3+l.length,1,()=>this.press(k==='enter'?'Enter':k)); ax += l.length+2; });
       if(orph){ this.text(px+3,r.y+12,'[a]',C('accent'),null,true); this.text(px+7,r.y+12,'clean up leftovers with aikill',C('fg')); this.reg(px+3,r.y+12,34,1,()=>this.setState({modal:{kind:'orphan'}})); }
       else if(!rs){ this.text(px+3,r.y+12,this.clip('resume: '+ro.why,pw-6),C('faint')); }
       else this.text(px+3,r.y+12,this.clip('$ '+fillCmd(rs,S,this.short(S.id)+'…'),pw-6),C('faint'));
@@ -1389,8 +1405,8 @@ class Component extends DCLogic {
       this.text(b.x+3,b.y+6,'branch',C('dim'),P); this.text(b.x+15,b.y+6,'⎇ '+S.br+' · checked out, nothing to switch',C('fg'),P);
       this.text(b.x+3,b.y+7,'runs in',C('dim'),P); this.text(b.x+15,b.y+7,'this terminal · aig exits first',C('fg'),P);
       this.text(b.x+3,b.y+9,'aig only reads the store; the harness picks up where it stopped.',C('dim'),P);
-      if(!st.pane) this.text(b.x+3,b.y+10,'o: '+PANE_WHY,C('faint'),P);
-      this.keys(b.x+3,b.y+11,[['enter','resume','','Enter'],['o','in a new pane',!st.pane],['c','copy command'],['esc','cancel','','Escape']]);
+      if(!st.pane) this.text(b.x+3,b.y+10,'w: '+PANE_WHY,C('faint'),P);
+      this.keys(b.x+3,b.y+11,[['enter','resume','','Enter'],['w','in a new pane',!st.pane],['c','copy command'],['esc','cancel','','Escape']]);
     }
     else if(kind==='orphan'){
       const b = this.centeredBox(84,17,'Project folder is gone',C('accent'));
@@ -1447,12 +1463,30 @@ class Component extends DCLogic {
     else if(kind==='help'){
       const b = this.centeredBox(104,26,'aigrep · keys');
       const L = [['Search',[['/','focus the query'],['tab','literal → regex → fuzzy'],['ctrl-u','clear query'],['f','facets'],['esc','empty query → start']]],
-        ['Move',[['1–4','results · split · tree · timeline'],['j/k ↑↓','move'],['h/l','collapse / expand'],['n/N','next / previous hit'],['g','group: harness·project·day·none'],['s','sort: relevance·newest·oldest']]],
-        ['Read',[['v space','open transcript'],['i','sources'],['esc','back']]]];
-      const Rr = [['Act on a hit',[['enter','cd into the project on exit'],['r','resume in its harness'],['e','open folder in $EDITOR'],['o','open folder in a new pane'],['y','copy path'],['c','copy nearest code block'],['p','copy the prompt'],['x','export to Markdown']]],
-        ['Look',[['`','jump to any screen'],['t','dark / light'],['T','accent: teal·indigo·amber'],['R','reveal a redacted secret'],['ctrl-r','replay the indexing splash'],['?','this help'],['q','quit']]]];
+        ['Move',[['1–4','results · split · tree · timeline'],['j/k ↑↓','move'],['h/l','collapse / expand'],['n/N','next / previous hit'],['g','group: harness·project·day·none'],['o','sort: relevance·newest·oldest']]],
+        ['Read',[['v space','open transcript'],['S','sources'],['H','start screen'],['esc','back']]]];
+      const Rr = [['Act on a hit',[['enter','cd into the project on exit'],['r','resume in its harness'],['e','open folder in $EDITOR'],['w','open folder in a new pane'],['y','copy path'],['c','copy nearest code block'],['p','copy the prompt'],['x','export to Markdown']]],
+        ['Look',[[': `','command palette'],['s','settings'],['t','dark / light'],['A','accent: teal·indigo·amber'],['R','reveal a redacted secret'],['ctrl-r','replay the indexing splash'],['?','this help'],['q','quit']]]];
       const col = (x,groups) => { let y = b.y+2; groups.forEach(([g,rows]) => { this.text(x,y,'▍ '+g,C('accent'),P,true); y++; rows.forEach(([k,d]) => { this.text(x+2,y,k,C('fg'),P,true); this.text(x+13,y,d,C('dim'),P); y++; }); y++; }); };
       col(b.x+3,L); col(b.x+54,Rr);
+    }
+    else if(kind==='palette'){
+      const cmds = this.paletteCmds(), w = 66, h = 28, b = this.centeredBox(w,h,'Command Palette');
+      this.text(b.x+3,b.y+2,'›',C('accent'),P,true);
+      this.text(b.x+5,b.y+2,st.palQuery||'type to filter…',st.palQuery?C('fg'):C('faint'),P,!!st.palQuery);
+      if(st.palQuery && (this.still || this.tick%8<5)) this.put(b.x+5+st.palQuery.length,b.y+2,' ',P,C('accent'));
+      this.rtext(b.x+w-4,b.y+2,cmds.length+' commands',C('faint'),P);
+      this.hline(b.x+2,b.y+3,w-4,C('border'));
+      const vis = h-6, sel = Math.min(st.palSel||0, Math.max(0,cmds.length-1));
+      const start = Math.max(0, Math.min(sel-vis+1, cmds.length-vis)) > 0 && sel>=vis ? sel-vis+1 : 0;
+      if(!cmds.length) this.text(b.x+3,b.y+4,'no command matches',C('dim'),P);
+      cmds.slice(start,start+vis).forEach((cmd,k) => { const i = start+k, yy = b.y+4+k, on = i===sel, bg = on?C('sel'):P;
+        if(on){ this.fill(b.x+1,yy,w-2,1,C('sel')); this.put(b.x+1,yy,'▌',C('accent'),C('sel')); }
+        this.text(b.x+3,yy,cmd.label,on?C('selFg'):cmd.hint==='demo'?C('dim'):C('fg'),bg,on);
+        if(cmd.hint) this.rtext(b.x+w-4,yy,cmd.hint,cmd.hint==='demo'?C('faint'):C('accent'),bg,cmd.hint!=='demo');
+        this.reg(b.x+1,yy,w-2,1,()=>{ this.setState({palSel:i}); cmd.run(); }); });
+      if(start>0) this.put(b.x+w-2,b.y+4,'▲',C('faint'),P);
+      if(start+vis<cmds.length) this.put(b.x+w-2,b.y+h-3,'▼',C('faint'),P);
     }
     else if(kind==='jump'){
       const b = this.centeredBox(84,21,'Jump to a screen');
@@ -1479,7 +1513,122 @@ class Component extends DCLogic {
   // ---------- actions ----------
   toast(text, kind){ clearTimeout(this._toastT); this.setState({toast:{text, kind:kind||'good'}}); this._toastT = setTimeout(()=>this.setState({toast:null}), 2600); }
   closeModal(){ this.setState({modal:null}); }
-  openJump(){ this.setState({modal:{kind:'jump'}, jSel:Math.max(0,this.state.jSel||0)}); }
+  openJump(){ this.openPalette(); }
+  openPalette(){ this.setState({modal:{kind:'palette'}, palQuery:'', palSel:0}); }
+  paletteCmds(){
+    const st = this.state, close = () => this.setState({modal:null});
+    const lay = n => () => { close(); if(st.view==='home') return this.browse(String(n)); this.setState({view:n, prevView:n}); };
+    const all = [
+      {label:'Search', hint:'/', run:()=>{ close(); this.setState({qFocus:true, view: typeof st.view==='number'?st.view:(st.prevView||1)}); }},
+      {label:'Go to start screen', hint:'H', run:()=>{ close(); this.goHome(); }},
+      {label:'Layout: Results', hint:'1', run:lay(1)},
+      {label:'Layout: Split', hint:'2', run:lay(2)},
+      {label:'Layout: Tree', hint:'3', run:lay(3)},
+      {label:'Layout: Timeline', hint:'4', run:lay(4)},
+      {label:'Open transcript', hint:'v', run:()=>{ close(); this.openReader(this.cur()); }},
+      {label:'Open Sources', hint:'S', run:()=>{ close(); this.openSources(); }},
+      {label:'Open Settings', hint:'s', run:()=>{ close(); if(st.view!=='settings') this.openSettings(); }},
+      {label:'Cycle grouping', hint:'g', run:()=>{ close(); this.press('g'); }},
+      {label:'Cycle sort order', hint:'o', run:()=>{ close(); this.press('o'); }},
+      {label:'Cycle match mode', hint:'tab', run:()=>{ close(); this.cycleMode(); }},
+      {label:'Toggle theme (dark / light)', hint:'t', run:()=>{ close(); this.setState({theme:st.theme==='dark'?'light':'dark'}); }},
+      {label:'Cycle accent', hint:'A', run:()=>{ close(); this.setState({accent:ACC_ORDER[(ACC_ORDER.indexOf(st.accent)+1)%3]}); }},
+      {label:'Replay indexing splash', hint:'ctrl-r', run:()=>{ close(); this.jump('splash'); }},
+      {label:'Help', hint:'?', run:()=>this.setState({modal:{kind:'help'}})},
+      {label:'Quit', hint:'q', run:()=>this.setState({modal:{kind:'quit'}})},
+    ].concat(SCREENS.filter(sc=>sc.g==='Modals'||sc.g==='Themes').map(sc => ({label:'Preview: '+sc.l, hint:'demo', run:()=>{ close(); this.jump(sc.id); }})));
+    const q = (st.palQuery||'').toLowerCase();
+    return q ? all.filter(c => c.label.toLowerCase().indexOf(q)>=0) : all;
+  }
+  openSettings(){ const st = this.state; if(st.view==='settings') return this.setState({view:st.prevView||1});
+    this.lastCur = st.view==='settings'||st.view==='sources' ? this.lastCur : this.cur();
+    this.setState({view:'settings', prevView: typeof st.view==='number'?st.view:(st.prevView||1)}); }
+  settingsRows(){
+    const st = this.state, c = st.cfg;
+    const set = o => this.setState({cfg:Object.assign({},c,o)});
+    const en = (key,label,desc,opts,cur,apply) => ({t:'row',key,label,desc,disp:String(cur), cyc:d => apply(opts[(opts.indexOf(cur)+d+opts.length)%opts.length])});
+    const bool = (key,label,desc,v,apply,warnOff) => ({t:'row',key,label,desc,disp:v?'[✓] on':'[ ] off',ok:v,warnOff,cyc:()=>apply(!v)});
+    const LAY = {1:'results',2:'split',3:'tree',4:'timeline'}, lay = LAY[st.prevView]||'results';
+    const paneOpts = ['tmux','zellij','wezterm','windows terminal','off'];
+    return [
+      {t:'sec',label:'Appearance'},
+      en('theme','theme','Base palette. Light is tuned for paper-white terminals and Solarized-ish profiles. Same as t.',['dark','light'],st.theme,v=>this.setState({theme:v})),
+      en('accent','accent','Accent hue for selection, matches, bars and the aigrep wordmark. Same as A.',ACC_ORDER,st.accent,v=>this.setState({accent:v})),
+      en('start','open on','What aig shows when launched without a query: the big search box, or straight into the last layout with your previous query.',['start screen','last layout'],c.startOn,v=>set({startOn:v})),
+      en('layout','results layout','Layout used after a search. 1–4 still switch at any time.',['results','split','tree','timeline'],lay,v=>{ const n = {results:1,split:2,tree:3,timeline:4}[v]; this.setState({prevView:n}); }),
+      en('group','group results by','Default grouping for the Results layout. g cycles it for the current session.',['harness','project','day','none'],st.group,v=>this.setState({group:v, sel:-1})),
+      en('sort','sort sessions by','Default order of sessions inside each group. o cycles it for the current session.',['relevance','newest','oldest'],st.sort,v=>this.setState({sort:v})),
+      {t:'sec',label:'Search'},
+      en('mode','match mode','Mode a new query starts in. tab cycles literal → regex → fuzzy. Semantic search is coming in v1.1.',['literal','regex','fuzzy'],st.mode,v=>this.setState({mode:v})),
+      en('case','case','Smart: case-insensitive unless the query has a capital letter.',['smart','ignore','exact'],c.caseMode,v=>set({caseMode:v})),
+      en('range','default date range','Adds an after: facet to every new query. Facets you type always win.',['any time','90 days','30 days','7 days'],c.range,v=>set({range:v})),
+      en('per','sessions per group','How many sessions each Results group shows before "… more sessions". l loads 5 more.',[3,5,10],c.per,v=>set({per:v})),
+      {t:'sec',label:'Index'},
+      bool('watch','watch stores live','Re-index as harnesses write new sessions. Off: aig rescans on every launch instead.',c.watch,v=>set({watch:v})),
+      bool('sub','include subagent sessions','Index sessions spawned by another agent. They resume through their parent.',c.sub,v=>set({sub:v})),
+      en('idx','index location','Where the search index lives. Transcripts themselves are never copied.',['~/.cache/aigrep','~/.local/share/aigrep'],c.idx,v=>set({idx:v})),
+      {t:'row',key:'sources',label:'harness sources',desc:'Which harness stores are found, their paths and adapter warnings. Opens the Sources screen.',disp:'open  S',cyc:()=>this.openSources()},
+      {t:'sec',label:'Privacy'},
+      bool('redact','redact secrets in previews','API keys, tokens and passwords show as sk-…████. Turning this off shows them everywhere, including scrollback.',!st.revealed,v=>this.setState({revealed:!v}),true),
+      bool('reveal','allow R to reveal','Lets R show one redacted value after a confirmation. Off: secrets stay hidden in the reader too.',c.allowReveal,v=>set({allowReveal:v})),
+      bool('history','remember searches','Keep recent searches for the start screen. Stored next to the index, never synced.',c.history,v=>set({history:v})),
+      {t:'sec',label:'Actions'},
+      en('editor','editor (e)','Command used to open a project folder.',['$EDITOR','code','zed','nvim','cursor'],c.editor,v=>set({editor:v})),
+      en('pane','new pane (w)','Where w and "resume in a new pane" open. Off when no multiplexer is available.',paneOpts,st.pane||'off',v=>this.setState({pane:v==='off'?null:v})),
+      en('enter','enter does','cd on exit needs the shell hook. copy path and print path work without it.',['cd on exit','copy path','print path'],c.enter,v=>set({enter:v})),
+      {t:'row',key:'hook',label:'shell hook',desc:'Lets enter cd into a project after aig exits. Added once with aig init.',disp:st.hook==='active'?'active':st.hook==='rc'?'in rc · restart shell':'not installed', ok:st.hook==='active'?true:undefined,
+        cyc:()=> st.hook==='active' ? this.toast('shell hook is active','info') : this.setState({modal:{kind:'init'}})},
+    ];
+  }
+  drawSettings(r){
+    const C = k=>this.C(k), st = this.state, lw = 76;
+    this.box(r.x,r.y,lw,r.h,'Settings',C('accent'),{titleFg:C('accent'),bold:true});
+    const rows = this.settingsRows();
+    const sel = rows[st.setSel] && rows[st.setSel].t==='row' ? st.setSel : 1;
+    let y = r.y+2;
+    rows.forEach((row,i) => {
+      if(row.t==='sec'){
+        if(i>0) y++;
+        this.text(r.x+3,y,'▍ '+row.label,C('accent'),null,true);
+        this.hline(r.x+6+row.label.length,y,lw-9-row.label.length,C('border'));
+        y++; return;
+      }
+      const on = i===sel, ry = y, bg = on?C('sel'):null;
+      if(on){ this.fill(r.x+1,ry,lw-2,1,C('sel')); this.text(r.x+2,ry,'▸',C('accent'),bg,true); }
+      this.text(r.x+4,ry,row.label,on?C('selFg'):C('fg'),bg,on);
+      const vx = r.x+34;
+      const vc = row.ok===false ? (row.warnOff?C('warn'):C('faint')) : row.ok===true ? C('good') : C('accent');
+      if(on){ this.text(vx-2,ry,'◂',C('dim'),bg); this.text(vx,ry,row.disp,vc,bg,true); this.text(vx+Array.from(row.disp).length+1,ry,'▸',C('dim'),bg); }
+      else this.text(vx,ry,row.disp,row.ok===false?(row.warnOff?C('warn'):C('faint')):C('dim'),bg);
+      this.reg(r.x+1,ry,lw-2,1,()=>{ if(i===sel) row.cyc(1); else this.setState({setSel:i}); });
+      y++;
+    });
+    // right rail: about + config preview
+    const px = r.x+lw+2, pw = r.w-lw-2, cur = rows[sel];
+    this.box(px,r.y,pw,12,'About this setting',C('border'),{titleFg:C('fg')});
+    this.text(px+3,r.y+2,this.clip(cur.label,pw-6),C('accent'),null,true);
+    this.text(px+3,r.y+3,this.clip('current: '+cur.disp,pw-6),C('dim'));
+    this.wrapCells(this.cells(cur.desc),pw-6).slice(0,6).forEach((l,i) => this.drawCells(px+3,r.y+5+i,l,pw-6,C('fg')));
+    const c = st.cfg, LAY = {1:'results',2:'split',3:'tree',4:'timeline'};
+    const q = v => typeof v==='boolean'||typeof v==='number' ? String(v) : '"'+v+'"';
+    const toml = [
+      ['[appearance]'],['theme',q(st.theme),'theme'],['accent',q(st.accent),'accent'],['open_on',q(c.startOn==='start screen'?'start':'last')+'','start'],['layout',q(LAY[st.prevView]||'results'),'layout'],['group_by',q(st.group),'group'],['sort',q(st.sort),'sort'],
+      [''],['[search]'],['mode',q(st.mode),'mode'],['case',q(c.caseMode),'case'],['after',q({'any time':'any','90 days':'90d','30 days':'30d','7 days':'7d'}[c.range]),'range'],['per_group',q(c.per),'per'],
+      [''],['[index]'],['watch',q(c.watch),'watch'],['subagents',q(c.sub),'sub'],['path',q(c.idx),'idx'],
+      [''],['[privacy]'],['redact',q(!st.revealed),'redact'],['allow_reveal',q(c.allowReveal),'reveal'],['history',q(c.history),'history'],
+      [''],['[actions]'],['editor',q(c.editor),'editor'],['pane',q(st.pane||'off'),'pane'],['on_enter',q(c.enter.replace(/ /g,'_')),'enter'],
+    ];
+    const ty0 = r.y+13, th = r.h-13, vis = th-3;
+    this.box(px,ty0,pw,th,'~/.aigrep/config.toml',C('border'),{titleFg:C('fg')});
+    const at = Math.max(0, toml.findIndex(t => t[2]===cur.key));
+    const start = Math.max(0, Math.min(at-Math.floor(vis/2), toml.length-vis));
+    toml.slice(start, start+vis).forEach(([k,v,key],i) => { const yy = ty0+2+i, on = key && key===cur.key, bg = on?C('sel'):null;
+      if(on) this.fill(px+1,yy,pw-2,1,C('sel'));
+      if(v===undefined){ this.text(px+3,yy,k,k?C('warn'):C('dim')); return; }
+      this.text(px+3,yy,k,on?C('selFg'):C('dim'),bg,on); this.text(px+3+k.length,yy,' = ',C('faint'),bg);
+      this.text(px+6+k.length,yy,this.clip(v,pw-10-k.length),/^(true|false|\d+)$/.test(v)?C('info'):C('good'),bg); });
+    if(start>0) this.put(px+pw-3,ty0+2,'▲',C('faint')); if(start+vis<toml.length) this.put(px+pw-3,ty0+th-2,'▼',C('faint'));
+  }
   openSources(){ const st = this.state; this.lastCur = this.cur(); this.setState({view:'sources', prevView: typeof st.view==='number'?st.view:st.prevView}); }
   openReader(c){ if(!c) return; const st = this.state; const hs = this.hitsOf(c.S); this.setState({view:'reader', rid:c.S.id, rHit:Math.max(0,hs.indexOf(c.mi)), rScroll:null, prevView: typeof st.view==='number'?st.view:st.prevView}); }
   foldRow(row){ const f = Object.assign({},this.state.fold); f[row.key] = !row.fold; this.setState({fold:f}); }
@@ -1498,11 +1647,11 @@ class Component extends DCLogic {
   applyFacet(row){ if(row.t==='radio') this.setFacet('after', cur => cur[0]===row.v ? [] : [row.v]); else this.toggleFacet(row.key,row.v); }
   act(k){
     const c = this.cur(); if(!c) return; const S = c.S, orph = this.orphan(S);
-    if(S.p===NOP && (k==='Enter'||k==='e'||k==='o'||k==='y')) return this.toast('no project recorded · cd, editor and pane are off','warn');
+    if(S.p===NOP && (k==='Enter'||k==='e'||k==='w'||k==='y')) return this.toast('no project recorded · cd, editor and pane are off','warn');
     if(k==='Enter'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(this.state.hook==='none') return this.setState({modal:{kind:'init'}, pickedCd:S.p}); if(this.state.hook==='rc') return this.toast('this aig didn\'t start through the hook · path copied · run "aig"','warn'); this.setState({pendingCd:S.p}); return this.toast('on exit your shell will cd '+S.p+' · q to leave'); }
     if(k==='r'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!resOf(S).cmd) return this.toast(H[S.h].n+' can\'t resume this session · '+resOf(S).why,'warn'); return this.setState({modal:{kind:'resume'}}); }
     if(k==='e'){ if(orph) return this.setState({modal:{kind:'orphan'}}); return this.toast('opening '+S.p+' in $EDITOR (code)','info'); }
-    if(k==='o'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!this.state.pane) return this.toast('no pane · '+PANE_WHY,'warn'); return this.toast('opened a new tmux pane in '+S.p,'info'); }
+    if(k==='w'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!this.state.pane) return this.toast('no pane · '+PANE_WHY,'warn'); return this.toast('opened a new tmux pane in '+S.p,'info'); }
     if(k==='y') return this.toast('copied '+S.p+(orph?' (folder deleted)':''));
     if(k==='c'){ for(let i=c.mi;i<Math.min(S.msgs.length,c.mi+4);i++){ const m = S.msgs[i]; if(m.code||m.lines) return this.toast('copied '+(m.code||m.lines).length+' lines · '+(m.lang||'diff')+' from '+m.x.split(' ')[0]); } return this.toast('no code block near this hit','warn'); }
     if(k==='p'){ for(let i=c.mi;i>=0;i--){ const m = S.msgs[i]; if(m.r==='user') return this.toast('copied prompt · “'+this.clip(this.plain(m.x),52)+'”'); } return this.toast('no prompt before this hit','warn'); }
@@ -1523,6 +1672,15 @@ class Component extends DCLogic {
       stop(); const kind = st.modal.kind;
       if(k==='Escape') return this.closeModal();
       if(kind==='help' && (k==='?'||k==='q')) return this.closeModal();
+      if(kind==='palette'){
+        const cmds = this.paletteCmds(), sel = Math.min(st.palSel||0, Math.max(0,cmds.length-1));
+        if(k==='ArrowDown') return this.setState({palSel:Math.min(cmds.length-1, sel+1)});
+        if(k==='ArrowUp') return this.setState({palSel:Math.max(0, sel-1)});
+        if(k==='Enter'){ const c2 = cmds[sel]; if(c2) c2.run(); return; }
+        if(k==='Backspace') return this.setState({palQuery:(st.palQuery||'').slice(0,-1), palSel:0});
+        if(k===':' && !st.palQuery) return this.closeModal();
+        if(k.length===1) return this.setState({palQuery:(st.palQuery||'')+k, palSel:0});
+        return; }
       if(kind==='jump'){
         const n = SCREENS.length, j = st.jSel||0;
         if(k==='ArrowDown'||k==='j') return this.setState({jSel:(j+1)%n});
@@ -1532,7 +1690,7 @@ class Component extends DCLogic {
         return; }
       if(kind==='quit'){ if(k==='q'||k==='Enter'){ clearInterval(this._t); this.setState({modal:null, exited:true}); } return; }
       const c = this.cur(); const S = c && c.S;
-      if(kind==='resume'){ if(k==='Enter'){ this.closeModal(); this.toast('handing the terminal to '+H[S.h].ag+' · prototype, nothing runs','info'); } if(k==='o' && st.pane){ this.closeModal(); this.toast('resuming in a new pane · '+S.p,'info'); } if(k==='c') this.toast('copied '+fillCmd(resOf(S).cmd,S)); return; }
+      if(kind==='resume'){ if(k==='Enter'){ this.closeModal(); this.toast('handing the terminal to '+H[S.h].ag+' · prototype, nothing runs','info'); } if(k==='w' && st.pane){ this.closeModal(); this.toast('resuming in a new pane · '+S.p,'info'); } if(k==='c') this.toast('copied '+fillCmd(resOf(S).cmd,S)); return; }
       if(kind==='orphan'){ if(k==='a'){ this.closeModal(); this.toast('copied npx aikill'); } if(k==='y'){ this.closeModal(); this.toast('copied '+ORPHAN+' (folder deleted)'); } if(k==='r' && S && resOf(S).cmd && !resOf(S).np){ this.closeModal(); this.toast('resuming in ~ · '+fillCmd(resOf(S).cmd,S,this.short(S.id)+'…'),'info'); } return; }
       if(kind==='export'){ const keys = ['tools','out','redact','hits','fm'];
         if(k==='ArrowDown'||k==='j') return this.setState({exSel:Math.min(4,st.exSel+1)});
@@ -1549,7 +1707,7 @@ class Component extends DCLogic {
         return; }
       return;
     }
-    if(k==='`' && !st.qFocus){ stop(); return this.openJump(); }
+    if((k===':'||k==='`') && !st.qFocus && !(st.view==='home' && st.query)){ stop(); return this.openPalette(); }
     if(st.view==='home'){
       const S = this.homeSugs();
       if(k==='Enter'){ stop(); if(st.sug>=0) return this.search(S[st.sug].q, S[st.sug].mode); return this.search(st.query.trim()?st.query:DEFAULT_Q, st.mode); }
@@ -1559,8 +1717,9 @@ class Component extends DCLogic {
       if(k==='Backspace'){ stop(); return this.setState({query:st.query.slice(0,-1), sug:-1}); }
       if(k==='C-u'||k==='Escape'){ stop(); return this.setState({query:'', sug:-1}); }
       if(k==='C-r'){ stop(); this.setState({view:'splash', prevView:1}); if(!this.still) this.runScan(); return; }
-      if(!st.query && ((k>='1'&&k<='4'&&k.length===1)||k==='i')){ stop(); return this.browse(k); }
+      if(!st.query && ((k>='1'&&k<='4'&&k.length===1)||k==='S')){ stop(); return this.browse(k); }
       if(!st.query && k==='?'){ stop(); return this.setState({modal:{kind:'help'}}); }
+      if(!st.query && k==='s'){ stop(); return this.openSettings(); }
       if(k.length===1){ stop(); return this.setState({query:st.query+k, sug:-1}); }
       return;
     }
@@ -1575,16 +1734,28 @@ class Component extends DCLogic {
     }
     const v = st.view;
     const handled = () => stop();
+    if(k==='s'){ handled(); return this.openSettings(); }
+    if(k==='H'){ handled(); return this.goHome(); }
+    if(v==='settings'){
+      const rows = this.settingsRows(), idxs = rows.map((r,i)=>r.t==='row'?i:-1).filter(i=>i>=0);
+      const cur = rows[st.setSel] && rows[st.setSel].t==='row' ? st.setSel : idxs[0];
+      const move = d => { const p = idxs.indexOf(cur); this.setState({setSel:idxs[Math.max(0,Math.min(idxs.length-1,p+d))]}); };
+      if(k==='Escape'){ handled(); return this.setState({view:st.prevView||1}); }
+      if(k==='ArrowDown'||k==='j'){ handled(); return move(1); }
+      if(k==='ArrowUp'||k==='k'){ handled(); return move(-1); }
+      if(k==='ArrowRight'||k==='l'||k==='Enter'||k===' '){ handled(); return rows[cur].cyc(1); }
+      if(k==='ArrowLeft'||k==='h'){ handled(); return rows[cur].cyc(-1); }
+    }
     if(k==='C-r'){ handled(); this.setState({view:'splash', prevView: typeof v==='number'?v:st.prevView}); if(!this.still) this.runScan(); return; }
     if(k==='/'){ handled(); return this.setState({qFocus:true, view: typeof v==='number'?v:st.prevView}); }
     if(k==='Tab'){ handled(); return this.cycleMode(); }
     if(k==='t'){ handled(); return this.setState({theme:st.theme==='dark'?'light':'dark'}); }
-    if(k==='T'){ handled(); return this.setState({accent:ACC_ORDER[(ACC_ORDER.indexOf(st.accent)+1)%3]}); }
+    if(k==='A'){ handled(); return this.setState({accent:ACC_ORDER[(ACC_ORDER.indexOf(st.accent)+1)%3]}); }
     if(k==='?'){ handled(); return this.setState({modal:{kind:'help'}}); }
     if(k==='q'){ handled(); return this.setState({modal:{kind:'quit'}}); }
     if(k>='1'&&k<='4'&&k.length===1){ handled(); return this.setState({view:Number(k), prevView:Number(k)}); }
-    if(k==='i'){ handled(); return v==='sources' ? this.setState({view:st.prevView||1}) : this.openSources(); }
-    if(k==='Escape'){ handled(); if(v==='reader'||v==='sources') return this.setState({view:st.prevView||1}); if(typeof v==='number' && !st.query.trim()) return this.goHome(); if(v===2 && st.splitFocus==='facets') return this.setState({splitFocus:'hits'}); return; }
+    if(k==='S'){ handled(); return v==='sources' ? this.setState({view:st.prevView||1}) : this.openSources(); }
+    if(k==='Escape'){ handled(); if(v==='reader'||v==='sources'||v==='settings') return this.setState({view:st.prevView||1}); if(typeof v==='number' && !st.query.trim()) return this.goHome(); if(v===2 && st.splitFocus==='facets') return this.setState({splitFocus:'hits'}); return; }
     if(v==='sources'){
       if(k==='ArrowDown'||k==='j'){ handled(); return this.setState({srcSel:Math.min(21,st.srcSel+1)}); }
       if(k==='ArrowUp'||k==='k'){ handled(); return this.setState({srcSel:Math.max(0,st.srcSel-1)}); }
@@ -1599,14 +1770,14 @@ class Component extends DCLogic {
       if(k==='ArrowDown'||k==='j'){ handled(); return this.setState({rScroll:Math.min(max,(this.rScrollTop||0)+1)}); }
       if(k==='ArrowUp'||k==='k'){ handled(); return this.setState({rScroll:Math.max(0,(this.rScrollTop||0)-1)}); }
       if(k==='PageDown'||k===' '){ handled(); return this.setState({rScroll:Math.min(max,(this.rScrollTop||0)+15)}); }
-      if(['Enter','r','e','o','y','c','p','x','R'].includes(k)){ handled(); return this.act(k); }
+      if(['Enter','r','e','w','y','c','p','x','R'].includes(k)){ handled(); return this.act(k); }
       return;
     }
     if(k==='f'){ handled(); if(v===2) return this.setState({splitFocus:st.splitFocus==='facets'?'hits':'facets'}); return this.setState({view:2, prevView:2, splitFocus:'facets'}); }
-    if(k==='s'){ handled(); const o = ['relevance','newest','oldest']; const n = o[(o.indexOf(st.sort)+1)%3]; this.setState({sort:n}); return this.toast('sort · '+n,'info'); }
+    if(k==='o'){ handled(); const o = ['relevance','newest','oldest']; const n = o[(o.indexOf(st.sort)+1)%3]; this.setState({sort:n}); return this.toast('sort · '+n,'info'); }
     if(k==='g'){ handled(); const o = ['harness','project','day','none']; return this.setState({group:o[(o.indexOf(st.group)+1)%4], sel:-1, fold:{}, view:1}); }
     if(k==='v'||k===' '){ handled(); return this.openReader(this.cur()); }
-    if(['Enter','r','e','o','y','c','p','x','R'].includes(k)){
+    if(['Enter','r','e','w','y','c','p','x','R'].includes(k)){
       if(v===2 && st.splitFocus==='facets' && k==='Enter'){ handled(); const fr = this.facetRows(this.results()).filter(r=>r.t==='chk'||r.t==='radio'); return this.applyFacet(fr[st.facetSel]); }
       handled(); return this.act(k);
     }

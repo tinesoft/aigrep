@@ -1,4 +1,4 @@
-//! Sources (`i`, the prototype's `drawSources`): a row per registered harness, then a detail
+//! Sources (`S`, the prototype's `drawSources`): a row per registered harness, then a detail
 //! block for the selected one.
 
 use aigrep_core::{reads, Support};

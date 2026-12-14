@@ -196,7 +196,7 @@ fn reindexing_a_harness_in_sources_runs_on_the_background_indexer() {
     assert!(h.tick_until(10, |h| h.app.screen() == Screen::Splash));
     h.key(KeyCode::Esc);
     h.search("rate limit");
-    h.key(KeyCode::Char('i'));
+    h.key(KeyCode::Char('S'));
     assert_eq!(h.app.watch(), aigrep::app::Watch::Live);
     h.key(KeyCode::Enter);
     assert!(

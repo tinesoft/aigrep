@@ -81,6 +81,17 @@ impl App {
         self.screen = self.src.back.take().unwrap_or(Screen::Results);
     }
 
+    /// `/` from Sources or the reader: back to the layout, with the query focused (Start's
+    /// search box takes typing as it is).
+    pub(super) fn focus_query(&mut self) {
+        match self.screen {
+            Screen::Sources => self.close_sources(),
+            Screen::Reader => self.close_reader(),
+            _ => {}
+        }
+        self.focus = self.screen != Screen::Start;
+    }
+
     pub(super) fn sources_key(&mut self, code: KeyCode) {
         let n = self.src.rows.len();
         match code {
@@ -93,17 +104,14 @@ impl App {
                     self.src.reindex = Some((s.info.id, false));
                 }
             }
-            KeyCode::Esc | KeyCode::Char('i') => self.close_sources(),
+            KeyCode::Esc | KeyCode::Char('S') => self.close_sources(),
             KeyCode::Char(c @ '1'..='4') => {
                 self.src.back = None;
                 self.open_layout(c);
             }
-            KeyCode::Char('/') => {
-                self.close_sources();
-                self.focus = self.screen != Screen::Start;
-            }
+            KeyCode::Char('/') => self.focus_query(),
             KeyCode::Char('t') => self.toggle_theme(),
-            KeyCode::Char('T') => self.cycle_accent(),
+            KeyCode::Char('A') => self.cycle_accent(),
             KeyCode::Char('?') => self.modals.push(Modal::Help),
             KeyCode::Char('q') => self.modals.push(Modal::Quit),
             _ => {}

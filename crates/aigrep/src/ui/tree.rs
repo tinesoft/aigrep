@@ -243,9 +243,9 @@ fn project(c: &mut Canvas, app: &mut App, r: Rect32) {
         ("r", "resume", KeyCode::Char('r'), orphan || off.is_some()),
         ("e", "editor", KeyCode::Char('e'), orphan || no_project),
         (
-            "o",
+            "w",
             "pane",
-            KeyCode::Char('o'),
+            KeyCode::Char('w'),
             orphan || no_project || no_pane,
         ),
     ];

@@ -1,6 +1,5 @@
 ---
 source: crates/aigrep/tests/tree.rs
-assertion_line: 170
 expression: panel(&mut h)
 ---
                        3/4  Tree   ◖ dark  ◆ teal   
@@ -21,7 +20,7 @@ al  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │
  │  sessions  2 across 1 harness                │   
  │                                              │   
  │                                              │   
- │  [enter] cd  [r] resume  [e] editor  [o] pane│   
+ │  [enter] cd  [r] resume  [e] editor  [w] pane│   
  │  $ claude --resume 11111111…                 │   
  │  pane: needs tmux, zellij, Windows Termina…  │   
  ╰──────────────────────────────────────────────╯   
@@ -40,6 +39,6 @@ al  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │
  │  click to load · ctrl-s save current         │   
  ╰──────────────────────────────────────────────╯   
                                                     
-editor                                     ? help   
+editor        1–4 layout   : commands      ? help   
                                                     
 ██ 100% · just now       read-only · redaction on

@@ -156,7 +156,7 @@ fn tab_cycles_the_match_mode_and_semantic_is_off() {
 }
 
 #[test]
-fn g_cycles_grouping_and_s_cycles_sort() {
+fn g_cycles_grouping_and_o_cycles_sort() {
     let mut h = Harness::new();
     h.search("rate limit");
     h.key(KeyCode::Char('g'));
@@ -170,11 +170,11 @@ fn g_cycles_grouping_and_s_cycles_sort() {
     h.key(KeyCode::Char('g'));
     assert!(h.screen().contains("Results · grouped by harness"));
 
-    h.key(KeyCode::Char('s'));
+    h.key(KeyCode::Char('o'));
     let screen = h.screen();
     assert!(screen.contains("· newest first"));
     assert!(screen.contains("sort · newest"));
-    h.key(KeyCode::Char('s'));
+    h.key(KeyCode::Char('o'));
     assert!(h.screen().contains("· oldest first"));
 }
 
@@ -282,7 +282,7 @@ fn theme_and_accent_toggle_and_are_remembered() {
     let mut h = Harness::new();
     h.search("rate limit");
     h.key(KeyCode::Char('t'));
-    h.key(KeyCode::Char('T'));
+    h.key(KeyCode::Char('A'));
     assert!(h.screen().contains("◗ light  ◆ indigo"));
     let path = h.aigrep_home.path().join("config.toml");
     let cfg = aigrep::config::Config::load(&path);
@@ -374,7 +374,7 @@ fn degrades_at_80_by_24() {
 fn toasts_go_away_after_a_while() {
     let mut h = Harness::new();
     h.search("rate limit");
-    h.key(KeyCode::Char('s'));
+    h.key(KeyCode::Char('o'));
     assert!(h.app.toast().is_some());
     for _ in 0..30 {
         h.app.tick();

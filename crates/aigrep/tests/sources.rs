@@ -10,7 +10,7 @@ use ratatui::crossterm::event::KeyCode;
 fn sources() -> Harness {
     let mut h = Harness::new();
     h.search("rate limit");
-    h.key(KeyCode::Char('i'));
+    h.key(KeyCode::Char('S'));
     h
 }
 
@@ -139,19 +139,19 @@ fn watching_reads_faint_when_the_watcher_fell_back_to_polling() {
 }
 
 #[test]
-fn esc_and_i_go_back_to_the_layout() {
+fn esc_and_shift_s_go_back_to_the_layout() {
     let mut h = sources();
     h.key(KeyCode::Esc);
     assert_eq!(h.app.screen(), Screen::Results);
-    h.key(KeyCode::Char('i'));
-    h.key(KeyCode::Char('i'));
+    h.key(KeyCode::Char('S'));
+    h.key(KeyCode::Char('S'));
     assert_eq!(h.app.screen(), Screen::Results);
 }
 
 #[test]
-fn i_on_start_opens_sources() {
+fn shift_s_on_start_opens_sources() {
     let mut h = Harness::new();
-    h.key(KeyCode::Char('i'));
+    h.key(KeyCode::Char('S'));
     assert_eq!(h.app.screen(), Screen::Sources);
     h.key(KeyCode::Esc);
     assert_eq!(h.app.screen(), Screen::Results);

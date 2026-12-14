@@ -1,0 +1,44 @@
+---
+source: crates/aigrep/tests/palette.rs
+expression: screen
+---
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harnes╭─┤ Command Palette ├────────────────────────────────────────────╮ semantic · coming in v1.1 ├─╯   
+                                 │                                                                │                                 
+   ╭─┤ Results · grouped by harne│  › type to filter…                                16 commands  │────────┤ g group · o sort ├─╮   
+   │  harness  ›  session  ›  hit│ ────────────────────────────────────────────────────────────── │            time  relevance  │   
+   │  ▾  cla  Claude Code ● Anthr│▌ Search                                                     /  │        5 hits · 3 sessions  │   
+   │    ▾ 2026-11-02 14:03  /tmp/│  Go to start screen                                         H  │           11111111  3 hits  │   
+   │▌       ▸  Why does the API c│  Layout: Results                                            1  │            14:03  ▰▰▰▰▰▰▰▰  │   
+   │        ◇  The client retries│  Layout: Split                                              2  │            14:05  ▰▰▰▰▰▰▰▰  │   
+   │        ▸  /compact keep rate│  Layout: Tree                                               3  │            14:09  ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-02 14:05  /tmp/│  Layout: Timeline                                           4  │            agent-a1  1 hit  │   
+   │        ▸  Find every place t│  Open transcript                                            v  │            14:05  ▰▰▰▰▰▰▰▱  │   
+   │    ▾ 2026-10-20 09:00  /tmp/│  Open Sources                                               S  │    ✗ folder deleted  1 hit  │   
+   │─────────────────────────────│  Cycle grouping                                             g  │─────────────────────────────│   
+   │  ▍ context ±3 ·  cla  /tmp/d│  Cycle sort order                                           o  │          v open transcript  │   
+   │▌   14:03 ▸  Why does the API│  Cycle match mode                                         tab  │                             │   
+   │    14:04 ◇  Let me look at t│  Toggle theme (dark / light)                                t  │                             │   
+   │    14:04 ⚙  Grep /tmp/demo/s│  Cycle accent                                               A  │                             │   
+   │    14:05 ◇  The client retri│  Replay indexing splash                                ctrl-r  │                             │   
+   │    14:05 ‹› let delay = back│  Help                                                       ?  │                             │   
+   │    14:05 ◇  That spaces out │  Quit                                                       q  │                             │   
+   │    14:06 ±  /tmp/demo/src/cl│                                                                │                             │   
+   ╰─────────────────────────────│                                                                │─────────────────────────────╯   
+   ╭─┤ By harness ├─────────────╮│                                                                │─────────────────────────────╮   
+   │                            ││                                                                │                             │   
+   │   cla  ███████████       5 ││                                                                │ limit" --harness cla --json │   
+   │                            ││                                                                │e src/auth.rs                │   
+   │                            ││                                                                │                             │   
+   │                            │╰────────────────────────────────────────────────────────────────╯                             │   
+   │                            │  │  semantic  off                   │  │                                                      │   
+   ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   type filter  ·  ↑↓ navigate  ·  enter run  ·  esc close                                                                          
+                                                                                                                                    
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

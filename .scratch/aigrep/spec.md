@@ -127,7 +127,8 @@ everywhere it shows or writes text unless the user asks to reveal one.
     fits my terminal.
 42. As a user, I want aig to degrade gracefully below 132×40 and say when the terminal is too small,
     so that it doesn't render garbage.
-43. As a user, I want `?` to show every key, so that I can learn the tool.
+43. As a user, I want `?` to show every key and `:` to list every command by name, so that I can
+    learn the tool and run a command whose key I forgot.
 
 ### Reading
 
@@ -164,7 +165,7 @@ everywhere it shows or writes text unless the user asks to reveal one.
     so that I don't land on a "command not found".
 58. As a user, I want sessions that can't resume to show why (on the key hint and as a toast), so
     that I know what to do instead.
-59. As a user, I want `o` to open the project in a new tmux, zellij, Windows Terminal or WezTerm pane
+59. As a user, I want `w` to open the project in a new tmux, zellij, Windows Terminal or WezTerm pane
     (or resume there), so that aig keeps running.
 60. As a user, I want `e` to open the project in my editor, with GUI editors detached and terminal
     editors suspending the TUI, so that both kinds work.

@@ -140,7 +140,7 @@ fn resume(c: &mut Canvas, app: &mut App) {
     c.text(b.x + 3, b.y + 9, note, p.dim, panel, false);
     let no_pane = app.pane().is_none();
     if no_pane {
-        let why = format!("o: {}", actions::PANE_WHY);
+        let why = format!("w: {}", actions::PANE_WHY);
         c.text(b.x + 3, b.y + 10, &why, p.faint, panel, false);
     }
     keys_off(
@@ -150,7 +150,7 @@ fn resume(c: &mut Canvas, app: &mut App) {
         b.y + 11,
         &[
             ("enter", "resume", KeyCode::Enter, false),
-            ("o", "in a new pane", KeyCode::Char('o'), no_pane),
+            ("w", "in a new pane", KeyCode::Char('w'), no_pane),
             ("c", "copy command", KeyCode::Char('c'), false),
             ("esc", "cancel", KeyCode::Esc, false),
         ],
@@ -246,6 +246,61 @@ pub fn draw(c: &mut Canvas, app: &mut App, modal: Modal) {
         Modal::Orphan => orphan(c, app),
         Modal::Export => export(c, app),
         Modal::Reveal => reveal(c, app),
+        Modal::Palette => palette(c, app),
+    }
+}
+
+/// The command palette (the prototype's `palette` modal): the filter line, then one row per
+/// matching command with its key on the right.
+fn palette(c: &mut Canvas, app: &mut App) {
+    let (w, h) = (66, 28);
+    let b = centered(c, app, w, h, "Command Palette");
+    let p = c.p;
+    let panel = Some(p.panel);
+    let query = app.palette_state().query.clone();
+    let cmds = app.palette_commands();
+    c.text(b.x + 3, b.y + 2, "›", p.accent, panel, true);
+    if query.is_empty() {
+        c.text(b.x + 5, b.y + 2, "type to filter…", p.faint, panel, false);
+    } else {
+        let end = b.x + 5 + c.text(b.x + 5, b.y + 2, &query, p.fg, panel, true);
+        if app.tick % 8 < 5 {
+            c.put(end, b.y + 2, ' ', p.panel, Some(p.accent), false);
+        }
+    }
+    c.rtext(
+        b.x + w - 4,
+        b.y + 2,
+        &format!("{} commands", cmds.len()),
+        p.faint,
+        panel,
+        false,
+    );
+    c.hline(b.x + 2, b.y + 3, w - 4, p.border);
+    if cmds.is_empty() {
+        c.text(b.x + 3, b.y + 4, "no command matches", p.dim, panel, false);
+        return;
+    }
+    let vis = (h - 6) as usize;
+    let sel = app.palette_state().sel.min(cmds.len() - 1);
+    let start = (sel + 1).saturating_sub(vis);
+    for (k, (label, key, _)) in cmds.iter().enumerate().skip(start).take(vis) {
+        let y = b.y + 4 + (k - start) as i32;
+        let on = k == sel;
+        let bg = if on { Some(p.sel) } else { panel };
+        if on {
+            c.fill(b.x + 1, y, w - 2, 1, p.sel);
+            c.put(b.x + 1, y, '▌', p.accent, bg, false);
+        }
+        c.text(b.x + 3, y, label, if on { p.sel_fg } else { p.fg }, bg, on);
+        c.rtext(b.x + w - 4, y, key, p.accent, bg, true);
+        app.hits.reg(b.x + 1, y, w - 2, 1, Click::PaletteRow(k));
+    }
+    if start > 0 {
+        c.put(b.x + w - 2, b.y + 4, '▲', p.faint, panel, false);
+    }
+    if start + vis < cmds.len() {
+        c.put(b.x + w - 2, b.y + h - 3, '▼', p.faint, panel, false);
     }
 }
 
@@ -270,14 +325,15 @@ const HELP_LEFT: [Group; 3] = [
             ("h/l", "collapse / expand"),
             ("n/N", "next / previous hit"),
             ("g", "group: harness·project·day·none"),
-            ("s", "sort: relevance·newest·oldest"),
+            ("o", "sort: relevance·newest·oldest"),
         ],
     ),
     (
         "Read",
         &[
             ("v space", "open transcript"),
-            ("i", "sources"),
+            ("S", "sources"),
+            ("H", "start screen"),
             ("esc", "back"),
         ],
     ),
@@ -290,7 +346,7 @@ const HELP_RIGHT: [Group; 2] = [
             ("enter", "cd into the project on exit"),
             ("r", "resume in its harness"),
             ("e", "open folder in $EDITOR"),
-            ("o", "open folder in a new pane"),
+            ("w", "open folder in a new pane"),
             ("y", "copy path"),
             ("c", "copy nearest code block"),
             ("p", "copy the prompt"),
@@ -300,8 +356,9 @@ const HELP_RIGHT: [Group; 2] = [
     (
         "Look",
         &[
+            (": `", "command palette"),
             ("t", "dark / light"),
-            ("T", "accent: teal·indigo·amber"),
+            ("A", "accent: teal·indigo·amber"),
             ("R", "reveal a redacted secret"),
             ("ctrl-r", "replay the indexing splash"),
             ("?", "this help"),

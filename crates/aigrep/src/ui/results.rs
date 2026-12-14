@@ -60,7 +60,7 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
         p.accent,
         true,
     );
-    c.inset(bx + bw - 22, by, "g group · s sort", p.faint, false);
+    c.inset(bx + bw - 22, by, "g group · o sort", p.faint, false);
     let ix = bx + 3;
     let re = bx + bw - 4;
     let meter_w = 8;

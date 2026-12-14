@@ -20,7 +20,7 @@ expression: h.screen()
    │          ├ ▸  /compact keep rate limit notes                       14:09 │  │  sessions  1 across 1 harness                │   
    │        ▸ 2026-11-02 14:05  agent-a1  ⎇ worktree-agent-a1b2…        1 hit │  │                                              │   
    │▌    ▸ /tmp/gone ✗ orphaned                                     1 session │  │                                              │   
-   │                                                                          │  │  [enter] cd  [r] resume  [e] editor  [o] pane│   
+   │                                                                          │  │  [enter] cd  [r] resume  [e] editor  [w] pane│   
    │                                                                          │  │  [a] clean up leftovers with aikill          │   
    │                                                                          │  │                                              │   
    │                                                                          │  ╰──────────────────────────────────────────────╯   
@@ -39,6 +39,6 @@ expression: h.screen()
    │                                                                          │  │  click to load · ctrl-s save current         │   
    ╰──────────────────────────────────────────────────────────────────────────╯  ╰──────────────────────────────────────────────╯   
                                                                                                                                     
-   / search  ·  ↑↓ move  ·  h/l collapse/expand  ·  enter cd (folder deleted)  ·  r resume  ·  e editor                    ? help   
+   / search  ·  ↑↓ move  ·  h/l collapse/expand  ·  enter cd (folder deleted)  ·  r resume    1–4 layout   : commands      ? help   
                                                                                                                                     
    ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on
