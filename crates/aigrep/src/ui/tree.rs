@@ -302,12 +302,19 @@ fn project(c: &mut Canvas, app: &mut App, r: Rect32) {
 
 fn searches(c: &mut Canvas, app: &mut App, r: Rect32) {
     let p = c.p;
-    c.boxed(r, Some("Saved & recent searches"), p.border, p.fg, false);
+    // With remember searches off, the box lists saved searches only.
+    let with_recent = app.shows_recent();
+    let title = if with_recent {
+        "Saved & recent searches"
+    } else {
+        "Saved searches"
+    };
+    c.boxed(r, Some(title), p.border, p.fg, false);
     let (px, pw) = (r.x, r.w);
     let foot = r.y + r.h - 2;
     let now = app.now();
     let saved = app.config().saved.clone();
-    let recent = app.config().recent.clone();
+    let recent = app.recent().to_vec();
     let mut yy = r.y + 2;
     c.text(px + 3, yy, "▍ saved", p.accent, None, true);
     yy += 1;
@@ -317,8 +324,9 @@ fn searches(c: &mut Canvas, app: &mut App, r: Rect32) {
         yy += 1;
     }
     // Saved searches leave room for the recent header and one recent search.
+    let saved_end = if with_recent { foot - 4 } else { foot - 1 };
     for (i, s) in saved.iter().enumerate() {
-        if yy >= foot - 4 {
+        if yy >= saved_end {
             break;
         }
         let on = app.query() == s.query;
@@ -329,11 +337,11 @@ fn searches(c: &mut Canvas, app: &mut App, r: Rect32) {
         yy += 1;
     }
     yy += 1;
-    if yy < foot - 1 {
+    if with_recent && yy < foot - 1 {
         c.text(px + 3, yy, "▍ recent", p.accent, None, true);
         yy += 1;
     }
-    if recent.is_empty() && yy < foot - 1 {
+    if with_recent && recent.is_empty() && yy < foot - 1 {
         let none = "your searches show up here";
         c.text(px + 5, yy, &clip(none, pw - 8), p.faint, None, false);
     }

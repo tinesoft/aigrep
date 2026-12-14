@@ -190,3 +190,32 @@ fn with_history_off_searches_are_not_remembered_and_start_shows_no_recent_list()
     assert!(screen.contains("rate limit"), "{screen}");
     assert!(!screen.contains("old query"), "{screen}");
 }
+
+#[test]
+fn with_history_off_browsing_uses_the_default_query_and_the_tree_lists_no_recent() {
+    let mut config = Config::default();
+    config.privacy.history = false;
+    config.recent.push(StoredSearch {
+        query: "old query".into(),
+        mode: MatchMode::Literal,
+        at: Some("2026-12-09T12:00:00Z".into()),
+    });
+    config.saved.push(StoredSearch {
+        query: "kept search".into(),
+        mode: MatchMode::Literal,
+        at: None,
+    });
+    let mut h = Harness::with_config(config.clone());
+    // enter on an empty Start query
+    h.key(KeyCode::Enter);
+    assert_eq!(h.app.query(), aigrep::app::DEFAULT_QUERY);
+
+    // a layout key with an empty query
+    let mut h = Harness::with_config(config);
+    h.key(KeyCode::Char('3'));
+    assert_eq!(h.app.query(), aigrep::app::DEFAULT_QUERY);
+    let screen = h.screen();
+    assert!(!screen.contains("old query"), "{screen}");
+    assert!(!screen.contains("▍ recent"), "{screen}");
+    assert!(screen.contains("kept search"), "{screen}");
+}
