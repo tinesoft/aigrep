@@ -5,6 +5,16 @@ use aigrep_core::MatchMode;
 
 use super::{cycle, Setting, Value};
 
+/// The row's words for each `after` (the file holds `any`, `90d`, …).
+fn after_label(v: After) -> &'static str {
+    match v {
+        After::Any => "any time",
+        After::Days90 => "90 days",
+        After::Days30 => "30 days",
+        After::Days7 => "7 days",
+    }
+}
+
 pub(super) const ROWS: &[Setting] = &[
     Setting {
         key: Some("search.mode"),
@@ -31,7 +41,7 @@ pub(super) const ROWS: &[Setting] = &[
         key: Some("search.after"),
         label: "default date range",
         desc: "Adds an after: facet to every new query. Facets you type always win.",
-        value: |app| Value::choice(app.config.search.after.label()),
+        value: |app| Value::choice(after_label(app.config.search.after)),
         step: |app, d| {
             app.config.search.after = cycle(After::ALL, app.config.search.after, d);
             app.run();
