@@ -330,9 +330,9 @@ impl App {
         }
         let current = self.outcome.results().cloned();
         let now = self.now();
-        let (core, mode) = (&self.core, self.mode);
+        let (core, mode, case) = (&self.core, self.mode, self.config.search.case);
         let search = |q: &str| {
-            core.search_at(&Query::new(q, mode), now)
+            core.search_at(&Query::new(q, mode).with_case(case), now)
                 .unwrap_or_default()
         };
         // An empty query counts over every session.

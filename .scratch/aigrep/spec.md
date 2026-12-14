@@ -332,7 +332,11 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
 
 - Facets are parsed in every mode. Literal mode: terms ANDed within one message, `"…"` for a phrase,
   `-term` drops whole sessions. Regex mode: the rest is one pattern. Fuzzy mode: one nucleo pattern.
-  Case-insensitive everywhere.
+  A case option (`[search] case`: smart, ignore, exact) travels with the mode in the query input.
+  Smart, the default, ignores case unless the text has a capital letter: per term in literal mode,
+  per atom in fuzzy mode (nucleo's own smart case), over the pattern's literals in regex mode
+  (escapes and classes like `\W` don't count). Exact mode checks the trigram index's case-folded
+  candidates with a case-sensitive match. `(?-i)` and `(?i)` still work inside a regex.
 - The parser produces typed tokens (facet key, valid value, invalid value or token, free text),
   which the query bar uses for highlighting.
 - FTS5 finds and ranks candidates (`bm25()`). Regex mode prefilters with trigrams taken from the

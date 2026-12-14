@@ -135,6 +135,7 @@ fn rescan_reports_progress_per_harness() {
 
 // ---- Full query language ----
 
+use aigrep_core::config::Case;
 use aigrep_core::{Error, Grouping, MatchMode, Sort};
 use chrono::{DateTime, TimeZone, Utc};
 
@@ -212,7 +213,10 @@ fn a_minus_term_drops_every_session_that_mentions_it() {
 #[test]
 fn literal_search_ignores_case_beyond_ascii() {
     let fx = Fixture::new("cla");
-    assert_eq!(run(&fx, &Query::literal("RATE LIMIT")).hit_count, 5);
+    assert_eq!(
+        run(&fx, &Query::literal("RATE LIMIT").with_case(Case::Ignore)).hit_count,
+        5
+    );
 }
 
 #[test]
@@ -294,7 +298,10 @@ fn an_invalid_regex_is_an_error() {
 #[test]
 fn fuzzy_mode_matches_every_atom_ignoring_case() {
     let fx = Fixture::new("cla");
-    let results = run(&fx, &Query::new("RETR backof", MatchMode::Fuzzy));
+    let results = run(
+        &fx,
+        &Query::new("RETR backof", MatchMode::Fuzzy).with_case(Case::Ignore),
+    );
     let found: Vec<(String, Role)> = hits(&results)
         .into_iter()
         .map(|(id, role, _)| (id, role))
