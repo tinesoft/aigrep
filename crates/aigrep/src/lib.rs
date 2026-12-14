@@ -179,8 +179,15 @@ impl Cli {
     }
 }
 
+/// This process's environment, with the index where `[index] location` puts it.
+fn env() -> Env {
+    let env = Env::from_process();
+    let location = config::Config::read(&env).index.location;
+    env.with_index_location(location)
+}
+
 fn open() -> Result<Aigrep, Failure> {
-    let mut core = Aigrep::open(Env::from_process())?;
+    let mut core = Aigrep::open(env())?;
     core.rescan(&mut |_| {})?;
     Ok(core)
 }
@@ -196,13 +203,14 @@ fn search(cli: &Cli, text: &str) -> Result<(), Failure> {
         }
     }
     let core = open()?;
-    let settings = config::Config::load(&config::path(&Env::from_process()));
+    let settings = config::Config::read(core.env());
     // Scripts get every hit; only the TUI needs the as-you-type cap.
     let query = Query::new(text, mode)
         .with_case(settings.search.case)
         .with_limit(cli.limit)
         .with_max_hits(None)
-        .with_default_after(settings.search.after);
+        .with_default_after(settings.search.after)
+        .with_subagents(settings.index.subagents);
     let results = match core.search(&query) {
         Err(Error::InvalidRegex(e)) => {
             return Err(Failure::InvalidQuery(format!("invalid regex: {e}")))
@@ -250,7 +258,7 @@ fn sources(json: bool) -> Result<(), Failure> {
 }
 
 fn index(rebuild: bool) -> Result<(), Failure> {
-    let mut core = Aigrep::open(Env::from_process())?;
+    let mut core = Aigrep::open(env())?;
     let (verb, summary) = if rebuild {
         ("rebuilt", core.rebuild(&mut |_| {})?)
     } else {

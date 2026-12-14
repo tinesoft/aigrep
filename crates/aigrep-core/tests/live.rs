@@ -236,3 +236,43 @@ fn reindexing_on_request_reports_its_own_start() {
         .iter()
         .any(|e| matches!(e, IndexEvent::Started(Trigger::Reindex))));
 }
+
+#[test]
+fn following_the_stores_can_be_turned_off_and_on_while_the_indexer_runs() {
+    let fx = Fixture::new("cla");
+    let core = Aigrep::open(fx.env()).unwrap();
+    let reader = core.reader().unwrap();
+    let ix = Indexer::spawn(core, LiveOptions::default());
+    let mut events = vec![];
+    assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
+
+    ix.follow(false);
+    assert!(wait_for(&ix, 10, &mut events, |e| e.last()
+        == Some(&IndexEvent::Watching(Watching::Off))));
+    add_session(fx.home.path(), "wallabyte");
+    assert!(
+        !wait_for(&ix, 2, &mut events, |_| hits(&reader, "wallabyte") > 0),
+        "indexed while not following: {events:?}"
+    );
+
+    // Back on: what changed meanwhile is picked up, and new changes are followed.
+    ix.follow(true);
+    assert!(wait_for(&ix, 10, &mut events, |_| hits(
+        &reader,
+        "wallabyte"
+    ) == 1));
+    assert!(matches!(
+        events.iter().rev().find(|e| matches!(e, IndexEvent::Watching(_))),
+        Some(IndexEvent::Watching(Watching::Live { roots })) if *roots > 0
+    ));
+}
+
+#[test]
+fn an_indexer_can_start_without_following_the_stores() {
+    let fx = Fixture::new("cla");
+    let core = Aigrep::open(fx.env()).unwrap();
+    let ix = Indexer::spawn(core, LiveOptions::default().following(false));
+    let mut events = vec![];
+    assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
+    assert_eq!(events[0], IndexEvent::Watching(Watching::Off));
+}

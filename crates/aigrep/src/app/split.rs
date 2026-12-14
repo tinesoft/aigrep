@@ -333,10 +333,12 @@ impl App {
         let now = self.now();
         let (core, mode) = (&self.core, self.mode);
         let (case, after) = (self.config.search.case, self.config.search.after);
+        let subagents = self.config.index.subagents;
         let search = |q: &str, after: After| {
             let query = Query::new(q, mode)
                 .with_case(case)
-                .with_default_after(after);
+                .with_default_after(after)
+                .with_subagents(subagents);
             core.search_at(&query, now).unwrap_or_default()
         };
         // An empty query counts over every session. The date counts ignore the default range.

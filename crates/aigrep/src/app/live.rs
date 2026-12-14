@@ -57,6 +57,16 @@ impl App {
         self.live.indexer = Some(indexer);
     }
 
+    /// `[index] watch`: starts or stops following the stores at once. Off shows at once too.
+    pub(crate) fn follow_stores(&mut self, on: bool) {
+        if let Some(ix) = &self.live.indexer {
+            ix.follow(on);
+        }
+        if !on {
+            self.index_event(IndexEvent::Watching(Watching::Off));
+        }
+    }
+
     pub fn live(&self) -> &Live {
         &self.live
     }

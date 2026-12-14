@@ -253,7 +253,9 @@ everywhere it shows or writes text unless the user asks to reveal one.
     setting kept in `~/.aigrep/config.toml`, and a Settings screen (`s`) to change them, so that
     they persist and I can edit them by hand. `[ui]` holds `theme`, `accent`, `open_on`
     (`start`, `last`), `layout` (`results`, `split`, `tree`, `timeline`), `group_by` (`harness`,
-    `project`, `day`, `none`) and `sort` (`relevance`, `newest`, `oldest`). `[privacy]` holds
+    `project`, `day`, `none`) and `sort` (`relevance`, `newest`, `oldest`). `[index]` holds
+    `watch` (the stores are followed live), `subagents` (subagent sessions show up) and
+    `location` (`data`, `cache`: the platform dir the index lives in). `[privacy]` holds
     `redact`, `allow_reveal` and `history` (all on by default).
 92. As a contributor or test author, I want `AIGREP_HOME` to override both the config and index
     locations, so that tests and fixtures never touch my real data.
@@ -425,7 +427,11 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
   `history`; `[actions]` `pane`, `on_enter`; then `saved` and `recent` searches. Each setting reads
   on its own and is written only when it isn't its default. The Settings screen (`s`) changes them
   and previews the file (see the [Settings spec](../settings/spec.md)). Index in the platform data
-  dir (`dirs`). `AIGREP_HOME` overrides both.
+  dir (`dirs`), or its cache dir with `[index] location = "cache"`, read once when the index is
+  opened (a change applies at the next launch; the old index stays where it is). `AIGREP_HOME`
+  overrides both. `[index] watch = false` stops the watcher and polling (live, from Settings);
+  `[index] subagents = false` leaves subagent sessions out of TUI and headless results at query
+  time, without touching the index.
 
 ### Packaging and release
 

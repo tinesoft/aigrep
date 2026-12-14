@@ -20,19 +20,19 @@ expression: screen
    │   default date range            any time                                 │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
    │   sessions per group            3                                        │  │                                              │   
    │                                                                          │  │  [ui]                                        │   
-   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │  theme = "dark"                              │   
-   │   redact secrets in previews    [✓] on                                   │  │  accent = "teal"                             │   
-   │   allow R to reveal             [✓] on                                   │  │  open_on = "start"                           │   
-   │   remember searches             [✓] on                                   │  │  layout = "results"                          │   
-   │                                                                          │  │  group_by = "harness"                        │   
-   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  sort = "relevance"                          │   
-   │   enter does                    cd on exit                               │  │                                              │   
-   │                                                                          │  │  [search]                                    │   
-   │                                                                          │  │  mode = "literal"                            │   
-   │                                                                          │  │  case = "smart"                              │   
+   │  ▍ Index ──────────────────────────────────────────────────────────────  │  │  theme = "dark"                              │   
+   │   watch stores live             [✓] on                                   │  │  accent = "teal"                             │   
+   │   include subagent sessions     [✓] on                                   │  │  open_on = "start"                           │   
+   │   index location                set by AIGREP_HOME                       │  │  layout = "results"                          │   
+   │   harness sources               open  S                                  │  │  group_by = "harness"                        │   
+   │                                                                          │  │  sort = "relevance"                          │   
+   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │                                              │   
+   │   redact secrets in previews    [✓] on                                   │  │  [search]                                    │   
+   │   allow R to reveal             [✓] on                                   │  │  mode = "literal"                            │   
+   │   remember searches             [✓] on                                   │  │  case = "smart"                              │   
    │                                                                          │  │  after = "any"                               │   
-   │                                                                          │  │  per_group = 3                               │   
-   │                                                                          │  │                                              │   
+   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  per_group = 3                               │   
+   │   enter does                    cd on exit                               │  │                                              │   
    │                                                                          │  │  [index]                                     │   
    │                                                                          │  │  watch = true                                │   
    │                                                                          │  │  subagents = true                            │   

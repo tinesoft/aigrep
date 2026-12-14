@@ -29,6 +29,9 @@ pub struct LiveOptions {
     /// yet (nothing to watch): a harness installed while aig runs is followed from its first
     /// session on.
     pub discover: Option<Duration>,
+    /// Follow the stores at all (`[index] watch`). Off, there is neither watching nor polling:
+    /// the indexer rescans on open and on request only, until [`Indexer::follow`] turns it on.
+    pub follow: bool,
 }
 
 impl Default for LiveOptions {
@@ -40,6 +43,7 @@ impl Default for LiveOptions {
             debounce: Duration::from_millis(500),
             poll: Some(Duration::from_secs(30)),
             discover: Some(Duration::from_secs(5)),
+            follow: true,
         }
     }
 }
@@ -52,6 +56,11 @@ impl LiveOptions {
             poll: None,
             ..LiveOptions::default()
         }
+    }
+
+    /// These options, following the stores or not ([`LiveOptions::follow`]).
+    pub fn following(self, follow: bool) -> Self {
+        LiveOptions { follow, ..self }
     }
 }
 
@@ -95,6 +104,7 @@ enum Cmd {
     Reindex,
     Harness(HarnessId),
     Changed(Vec<PathBuf>),
+    Follow(bool),
     Stop,
 }
 
@@ -128,6 +138,12 @@ impl Indexer {
         let _ = self.cmds.send(Cmd::Harness(harness));
     }
 
+    /// Starts or stops following the stores (watching, or polling where watching fails), at
+    /// once. Turning it on rescans, to catch up with what changed meanwhile.
+    pub fn follow(&self, on: bool) {
+        let _ = self.cmds.send(Cmd::Follow(on));
+    }
+
     /// The next event, if one is waiting.
     pub fn try_recv(&self) -> Option<IndexEvent> {
         self.events.try_recv().ok()
@@ -152,6 +168,9 @@ struct Worker {
     core: Aigrep,
     options: LiveOptions,
     events: Sender<IndexEvent>,
+    /// Where the watcher sends what changed.
+    cmds: Sender<Cmd>,
+    follow: bool,
     watcher: Option<notify::RecommendedWatcher>,
     roots: Vec<Root>,
     failed: Option<String>,
@@ -164,33 +183,52 @@ impl Worker {
         events: Sender<IndexEvent>,
         cmds: Sender<Cmd>,
     ) -> Self {
-        let mut failed = None;
-        let watcher = if options.watch {
-            let handler = move |res: notify::Result<notify::Event>| {
-                if let Ok(ev) = res {
-                    if !matches!(ev.kind, EventKind::Access(_)) {
-                        let _ = cmds.send(Cmd::Changed(ev.paths));
-                    }
-                }
-            };
-            match notify::recommended_watcher(handler) {
-                Ok(w) => Some(w),
-                Err(e) => {
-                    failed = Some(format!("watching unavailable · {e}"));
-                    None
-                }
-            }
-        } else {
-            None
-        };
-        Worker {
+        let mut worker = Worker {
             core,
+            follow: options.follow,
             options,
             events,
-            watcher,
+            cmds,
+            watcher: None,
             roots: vec![],
-            failed,
+            failed: None,
+        };
+        worker.start_watcher();
+        worker
+    }
+
+    /// Creates the watcher, when following with watching on.
+    fn start_watcher(&mut self) {
+        self.failed = None;
+        if !(self.follow && self.options.watch) {
+            return;
         }
+        let cmds = self.cmds.clone();
+        let handler = move |res: notify::Result<notify::Event>| {
+            if let Ok(ev) = res {
+                if !matches!(ev.kind, EventKind::Access(_)) {
+                    let _ = cmds.send(Cmd::Changed(ev.paths));
+                }
+            }
+        };
+        match notify::recommended_watcher(handler) {
+            Ok(w) => self.watcher = Some(w),
+            Err(e) => self.failed = Some(format!("watching unavailable · {e}")),
+        }
+    }
+
+    /// Starts or stops following the stores.
+    fn set_follow(&mut self, on: bool) {
+        self.follow = on;
+        if on {
+            self.start_watcher();
+            self.follow_roots();
+        } else {
+            self.watcher = None;
+            self.roots.clear();
+            self.failed = None;
+        }
+        self.send(IndexEvent::Watching(self.watching()));
     }
 
     fn send(&self, ev: IndexEvent) {
@@ -205,9 +243,9 @@ impl Worker {
 
         let mut pending: HashSet<HarnessId> = HashSet::new();
         let mut due: Option<Instant> = None;
-        let poll = self.poll_every();
+        let mut poll = self.poll_every();
         let mut next_poll = poll.map(|p| Instant::now() + p);
-        let discover = self.options.discover.filter(|_| self.watcher.is_some());
+        let mut discover = self.discover_every();
         let mut next_discover = discover.map(|d| Instant::now() + d);
         let index_dir = self.core.env.index_dir();
         loop {
@@ -219,6 +257,21 @@ impl Worker {
                 Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Cmd::Reindex) => self.rescan(Trigger::Reindex, None),
                 Ok(Cmd::Harness(h)) => self.rescan(Trigger::Harness(h), Some(&[h])),
+                Ok(Cmd::Follow(on)) if on != self.follow => {
+                    self.set_follow(on);
+                    pending.clear();
+                    due = None;
+                    poll = self.poll_every();
+                    next_poll = poll.map(|p| Instant::now() + p);
+                    discover = self.discover_every();
+                    next_discover = discover.map(|d| Instant::now() + d);
+                    if on {
+                        self.rescan(Trigger::Changed, None);
+                    }
+                }
+                Ok(Cmd::Follow(_)) => {}
+                // Changes noticed just before the watcher stopped.
+                Ok(Cmd::Changed(_)) if !self.follow => {}
                 Ok(Cmd::Changed(paths)) => {
                     let before = pending.len();
                     for path in paths.iter().filter(|p| !p.starts_with(&index_dir)) {
@@ -268,7 +321,11 @@ impl Worker {
 
     fn poll_every(&self) -> Option<Duration> {
         let needed = self.watcher.is_none() || self.failed.is_some();
-        self.options.poll.filter(|_| needed)
+        self.options.poll.filter(|_| self.follow && needed)
+    }
+
+    fn discover_every(&self) -> Option<Duration> {
+        self.options.discover.filter(|_| self.watcher.is_some())
     }
 
     fn watching(&self) -> Watching {
