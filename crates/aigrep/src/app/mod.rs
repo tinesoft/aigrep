@@ -733,6 +733,7 @@ impl App {
             .with_sort(self.sort)
             .with_grouping(self.grouping)
             .with_default_after(self.config.search.after)
+            .with_subagents(self.config.index.subagents)
     }
 
     /// The default date range (`after:30d`) while it applies to the query, for the query bar.

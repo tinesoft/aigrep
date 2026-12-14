@@ -102,6 +102,11 @@ impl Aigrep {
         self.index.state
     }
 
+    /// The environment the index was opened with.
+    pub fn env(&self) -> &Env {
+        &self.env
+    }
+
     /// A second, read-only facade on the same index: it sees each batch another facade (an
     /// [`Indexer`]) commits, without waiting for the rescan to finish.
     pub fn reader(&self) -> Result<Aigrep> {

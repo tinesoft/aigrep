@@ -95,6 +95,9 @@ pub struct Query {
     /// The default date range (`[search] after`): an `after:` facet added when the text has no
     /// `after:` or `before:` of its own. The text is left as typed.
     pub default_after: After,
+    /// Include sessions a harness started on its own (`[index] subagents`). Off, they stay
+    /// indexed and are only left out of the results.
+    pub subagents: bool,
 }
 
 impl Query {
@@ -108,6 +111,7 @@ impl Query {
             limit: None,
             max_hits: Some(Query::MAX_HITS),
             default_after: After::Any,
+            subagents: true,
         }
     }
 
@@ -146,6 +150,11 @@ impl Query {
 
     pub fn with_default_after(mut self, after: After) -> Self {
         self.default_after = after;
+        self
+    }
+
+    pub fn with_subagents(mut self, subagents: bool) -> Self {
+        self.subagents = subagents;
         self
     }
 
@@ -549,6 +558,7 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
             .filter(|f| f.key == FacetKey::Role)
             .collect(),
         excluded,
+        subagents: query.subagents,
         now,
     };
     let mut sessions = Sessions::default();
@@ -735,6 +745,8 @@ struct Admission<'a> {
     role: Vec<&'a Facet>,
     /// Session rows dropped by a `-term`.
     excluded: HashSet<i64>,
+    /// Subagent sessions are admitted.
+    subagents: bool,
     now: DateTime<Utc>,
 }
 
@@ -750,10 +762,13 @@ impl Admission<'_> {
             return Ok(false);
         }
         Ok(match sessions.get(conn, row)? {
-            Some(summary) => self
-                .session
-                .iter()
-                .all(|f| session_matches(f, summary, self.now) != f.negated),
+            Some(summary) => {
+                (self.subagents || summary.kind != SessionKind::Subagent)
+                    && self
+                        .session
+                        .iter()
+                        .all(|f| session_matches(f, summary, self.now) != f.negated)
+            }
             None => false,
         })
     }

@@ -31,9 +31,17 @@ fn help_names_the_invoked_binary() {
 
 /// Runs `aig <args>` over the Claude Code fixture home, with the index in a temp `AIGREP_HOME`.
 fn aig_on_fixture(args: &[&str]) -> (std::process::Output, tempfile::TempDir) {
+    aig_on_fixture_with("", args)
+}
+
+/// [`aig_on_fixture`] with this `config.toml` in `AIGREP_HOME`.
+fn aig_on_fixture_with(config: &str, args: &[&str]) -> (std::process::Output, tempfile::TempDir) {
     let home = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../aigrep-core/tests/fixtures/cla/home");
     let aigrep_home = tempfile::TempDir::new().unwrap();
+    if !config.is_empty() {
+        std::fs::write(aigrep_home.path().join("config.toml"), config).unwrap();
+    }
     let out = Command::new(env!("CARGO_BIN_EXE_aig"))
         .args(args)
         .env("HOME", &home)
@@ -629,4 +637,47 @@ fn a_saved_default_range_narrows_headless_results_unless_the_query_has_its_own()
     let (ok, out) = aig_in(aigrep_home.path(), &["rate limit after:2026-10-01"]);
     assert!(ok);
     assert!(out.ends_with("\n5 hits · 3 sessions\n"), "{out}");
+}
+
+#[test]
+fn headless_search_leaves_subagent_sessions_out_when_the_config_says_so() {
+    let (out, _home) = aig_on_fixture(&["--json", "rate limit"]);
+    assert!(stdout_of(&out).contains("agent-a1b2c3"));
+    let (out, _home) =
+        aig_on_fixture_with("[index]\nsubagents = false\n", &["--json", "rate limit"]);
+    let json = stdout_of(&out);
+    assert!(!json.contains("agent-a1b2c3"), "{json}");
+    assert!(
+        json.contains("11111111-1111-4111-8111-111111111111"),
+        "{json}"
+    );
+}
+
+/// The platform dirs below are Linux's (`dirs` with no `XDG_*` set).
+#[cfg(target_os = "linux")]
+#[test]
+fn the_index_opens_in_the_dir_index_location_names() {
+    let home = tempfile::TempDir::new().unwrap();
+    let aig_index = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_aig"))
+            .arg("index")
+            .env_clear()
+            .env("HOME", home.path())
+            .output()
+            .expect("binary runs");
+        assert!(out.status.success(), "{out:?}");
+    };
+    let data = home.path().join(".local/share/aigrep/index.db");
+    let cache = home.path().join(".cache/aigrep/index.db");
+    aig_index();
+    assert!(data.is_file() && !cache.exists());
+
+    std::fs::create_dir_all(home.path().join(".aigrep")).unwrap();
+    std::fs::write(
+        home.path().join(".aigrep/config.toml"),
+        "[index]\nlocation = \"cache\"\n",
+    )
+    .unwrap();
+    aig_index();
+    assert!(cache.is_file());
 }

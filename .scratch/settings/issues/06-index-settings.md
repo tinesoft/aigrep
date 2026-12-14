@@ -10,11 +10,11 @@ See the [Settings spec](../spec.md): stories 40–46 and 65.
 
 **Blocked by:** 02 (Settings screen with theme and accent).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The rows write `watch`, `subagents` and `location` (`data`, `cache`).
-- [ ] Watch off stops live updates in the same run, and the Index block says so. Watch on starts them again.
-- [ ] Subagents off removes subagent sessions from results in the TUI and the headless CLI; on brings them back without a rescan.
-- [ ] Changing the location shows the toast, and the next launch opens the index in the new place. With `AIGREP_HOME` set, the row is locked and says why.
-- [ ] Stepping the harness sources row opens Sources.
-- [ ] Harness tests (seam 2), a core test for the subagent filter (seam 1), and the v1 spec's story 91 and "Configuration and locations" updated.
+- [x] The rows write `watch`, `subagents` and `location` (`data`, `cache`).
+- [x] Watch off stops live updates in the same run, and the Index block says so. Watch on starts them again.
+- [x] Subagents off removes subagent sessions from results in the TUI and the headless CLI; on brings them back without a rescan.
+- [x] Changing the location shows the toast, and the next launch opens the index in the new place. With `AIGREP_HOME` set, the row is locked and says why.
+- [x] Stepping the harness sources row opens Sources.
+- [x] Harness tests (seam 2), a core test for the subagent filter (seam 1), and the v1 spec's story 91 and "Configuration and locations" updated.

@@ -1,7 +1,74 @@
-//! Index settings (none yet).
+//! Index: watch stores live, include subagent sessions, index location, harness sources.
 
-// Entries use `cycle` and `Value`, as in `appearance.rs`.
-#[allow(unused_imports)]
-use super::{cycle, Setting, Value};
+use aigrep_core::config::IndexLocation;
 
-pub(super) const ROWS: &[Setting] = &[];
+use super::{cycle, Setting, Tone, Value};
+use crate::app::{App, ToastKind};
+
+pub(super) const ROWS: &[Setting] = &[
+    Setting {
+        key: "index.watch",
+        label: "watch stores live",
+        desc: "Re-index as harnesses write new sessions. Off: aig rescans on every launch instead.",
+        value: |app| Value::flag(app.config.index.watch),
+        step: |app, _| {
+            app.config.index.watch ^= true;
+            app.follow_stores(app.config.index.watch);
+        },
+    },
+    Setting {
+        key: "index.subagents",
+        label: "include subagent sessions",
+        desc: "Index sessions spawned by another agent. They resume through their parent.",
+        value: |app| Value::flag(app.config.index.subagents),
+        step: |app, _| {
+            app.config.index.subagents ^= true;
+            app.run();
+        },
+    },
+    Setting {
+        key: "index.location",
+        label: "index location",
+        desc: "Where the search index lives: the platform data dir (~/.local/share/aigrep on \
+               Linux) or cache dir (~/.cache/aigrep), to keep it out of backups. Applies at the \
+               next launch; AIGREP_HOME overrides it. Transcripts are never copied.",
+        value: |app| {
+            if app.index_home_set() {
+                return Value {
+                    text: "set by AIGREP_HOME".into(),
+                    tone: Tone::Off,
+                };
+            }
+            Value::choice(match app.config.index.location {
+                IndexLocation::Data => "data dir",
+                IndexLocation::Cache => "cache dir",
+            })
+        },
+        step: |app, d| {
+            if app.index_home_set() {
+                app.show_toast("AIGREP_HOME sets the index location", ToastKind::Info);
+                return;
+            }
+            app.config.index.location = cycle(IndexLocation::ALL, app.config.index.location, d);
+            app.show_toast("index moves at next launch", ToastKind::Info);
+        },
+    },
+    Setting {
+        key: "",
+        label: "harness sources",
+        desc: "Which harness stores are found, their paths and adapter warnings. Opens the \
+               Sources screen.",
+        value: |_| Value::choice("open  S"),
+        step: |app, _| {
+            app.close_settings();
+            app.open_sources();
+        },
+    },
+];
+
+impl App {
+    /// `AIGREP_HOME` is set: it decides where the index lives.
+    fn index_home_set(&self) -> bool {
+        self.core.env().aigrep_home().is_some()
+    }
+}

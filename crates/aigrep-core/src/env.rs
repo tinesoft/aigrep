@@ -3,34 +3,54 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::config::IndexLocation;
+
 /// Home and data directories plus environment variables, as seen by aigrep.
 #[derive(Debug, Clone)]
 pub struct Env {
     home: PathBuf,
     data_dir: PathBuf,
+    cache_dir: PathBuf,
+    location: IndexLocation,
     vars: BTreeMap<String, String>,
 }
 
 impl Env {
     /// `data_dir` is the platform data dir (the index goes in its `aigrep` folder unless
-    /// `AIGREP_HOME` is set in `vars`).
+    /// `AIGREP_HOME` is set in `vars`). The cache dir is `~/.cache` until
+    /// [`Env::with_cache_dir`].
     pub fn new(
         home: PathBuf,
         data_dir: PathBuf,
         vars: impl IntoIterator<Item = (String, String)>,
     ) -> Self {
         Env {
+            cache_dir: home.join(".cache"),
             home,
             data_dir,
+            location: IndexLocation::default(),
             vars: vars.into_iter().collect(),
         }
+    }
+
+    /// The platform cache dir, for `[index] location = "cache"`.
+    pub fn with_cache_dir(mut self, cache_dir: PathBuf) -> Self {
+        self.cache_dir = cache_dir;
+        self
+    }
+
+    /// Which platform dir holds the index (`[index] location`); `AIGREP_HOME` still wins.
+    pub fn with_index_location(mut self, location: IndexLocation) -> Self {
+        self.location = location;
+        self
     }
 
     /// The real environment of this process. Only the binary calls this.
     pub fn from_process() -> Self {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
         let data_dir = dirs::data_dir().unwrap_or_else(|| home.join(".local/share"));
-        Env::new(home, data_dir, std::env::vars())
+        let cache_dir = dirs::cache_dir().unwrap_or_else(|| home.join(".cache"));
+        Env::new(home, data_dir, std::env::vars()).with_cache_dir(cache_dir)
     }
 
     pub fn home(&self) -> &PathBuf {
@@ -45,14 +65,21 @@ impl Env {
             .filter(|v| !v.is_empty())
     }
 
-    fn aigrep_home(&self) -> Option<PathBuf> {
+    /// `AIGREP_HOME`, which decides where the config and the index live.
+    pub fn aigrep_home(&self) -> Option<PathBuf> {
         self.var("AIGREP_HOME").map(PathBuf::from)
     }
 
-    /// Where the index lives: `AIGREP_HOME`, else the platform data dir's `aigrep` folder.
+    /// Where the index lives: `AIGREP_HOME`, else the `aigrep` folder of the platform data dir
+    /// or cache dir ([`Env::with_index_location`]).
     pub fn index_dir(&self) -> PathBuf {
-        self.aigrep_home()
-            .unwrap_or_else(|| self.data_dir.join("aigrep"))
+        self.aigrep_home().unwrap_or_else(|| {
+            match self.location {
+                IndexLocation::Data => &self.data_dir,
+                IndexLocation::Cache => &self.cache_dir,
+            }
+            .join("aigrep")
+        })
     }
 
     /// A path as the user wrote it: `~` and `~/…` are the home, a relative path is under the

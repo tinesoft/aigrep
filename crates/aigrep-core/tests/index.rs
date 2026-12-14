@@ -295,3 +295,30 @@ fn a_file_that_is_not_an_index_is_replaced() {
     core.rescan(&mut |_| {}).unwrap();
     assert_eq!(found(&core, "alpha"), [pair("s1", "new")]);
 }
+
+#[test]
+fn the_index_opens_in_the_data_or_cache_dir_unless_aigrep_home_is_set() {
+    use aigrep_core::config::IndexLocation;
+    let home = tempfile::TempDir::new().unwrap();
+    let data = home.path().join("data");
+    let cache = home.path().join("cache");
+    let env = |vars: Vec<(String, String)>, at: IndexLocation| {
+        Env::new(home.path().to_path_buf(), data.clone(), vars)
+            .with_cache_dir(cache.clone())
+            .with_index_location(at)
+    };
+
+    Aigrep::open(env(vec![], IndexLocation::Data)).unwrap();
+    assert!(data.join("aigrep/index.db").is_file());
+    assert!(!cache.join("aigrep").exists());
+
+    Aigrep::open(env(vec![], IndexLocation::Cache)).unwrap();
+    assert!(cache.join("aigrep/index.db").is_file());
+    // The old index is left where it is.
+    assert!(data.join("aigrep/index.db").is_file());
+
+    let own = home.path().join("own");
+    let vars = vec![("AIGREP_HOME".to_string(), own.display().to_string())];
+    Aigrep::open(env(vars, IndexLocation::Cache)).unwrap();
+    assert!(own.join("index.db").is_file());
+}

@@ -446,6 +446,21 @@ fn sort_orders_sessions_by_time() {
 }
 
 #[test]
+fn subagent_sessions_can_be_left_out_of_results_without_touching_the_index() {
+    let fx = Fixture::new("cla");
+    let mut core = Aigrep::open(fx.env()).unwrap();
+    core.rescan(&mut |_| {}).unwrap();
+    let q = Query::literal("rate limit").with_sort(Sort::Newest);
+    let at = |q: &Query| sessions(&core.search_at(q, now()).unwrap());
+
+    assert_eq!(at(&q.clone().with_subagents(false)), [S1, S2]);
+    // An empty query lists sessions: the filter holds there too.
+    assert!(!at(&Query::literal("").with_subagents(false)).contains(&SUB.to_string()));
+    // Back on, with no rescan in between.
+    assert_eq!(at(&q), [S1, SUB, S2]);
+}
+
+#[test]
 fn grouping_by_project_orders_groups_by_hit_count() {
     let fx = Fixture::new("cla");
     let results = run(
