@@ -258,7 +258,7 @@ class Component extends DCLogic {
       modal: props.startModal && props.startModal!=='none' ? {kind:props.startModal} : null,
       toast:null, revealed:false, hook:['rc','active'].includes(props.hook)?props.hook:'none', hookAdded:null, pane:props.pane==='none'?null:'tmux', pendingCd:null, exported:{tools:true, out:true, redact:true, hits:false, fm:false}, exSel:0, shell:'zsh',
       scanPct: this.still ? 64 : 0, exited:false,
-      setSel:1, cfg:{startOn:'start screen', caseMode:'smart', range:'any time', per:3, watch:true, sub:true, idx:'~/.cache/aigrep', allowReveal:true, history:true, editor:'$EDITOR', enter:'cd on exit'},
+      setSel:1, cfg:{startOn:'start screen', caseMode:'smart', range:'any time', per:3, watch:true, sub:true, idx:'data dir', allowReveal:true, history:true, editor:'$EDITOR', enter:'cd on exit', pane:'auto'}, envPane:props.pane==='none'?null:'tmux',
     };
     this.rScrollTop = 0; this.listScroll = 0; this.treeScroll = 0; this.tlScroll = 0;
     this.fs = 15; this.cellW = 9; this.cellH = 17.4; this.click = []; this.tick = 0;
@@ -1549,7 +1549,7 @@ class Component extends DCLogic {
     const en = (key,label,desc,opts,cur,apply) => ({t:'row',key,label,desc,disp:String(cur), cyc:d => apply(opts[(opts.indexOf(cur)+d+opts.length)%opts.length])});
     const bool = (key,label,desc,v,apply,warnOff) => ({t:'row',key,label,desc,disp:v?'[✓] on':'[ ] off',ok:v,warnOff,cyc:()=>apply(!v)});
     const LAY = {1:'results',2:'split',3:'tree',4:'timeline'}, lay = LAY[st.prevView]||'results';
-    const paneOpts = ['tmux','zellij','wezterm','windows terminal','off'];
+    const paneOpts = ['auto','tmux','zellij','wezterm','windows terminal','off'];
     return [
       {t:'sec',label:'Appearance'},
       en('theme','theme','Base palette. Light is tuned for paper-white terminals and Solarized-ish profiles. Same as t.',['dark','light'],st.theme,v=>this.setState({theme:v})),
@@ -1566,15 +1566,15 @@ class Component extends DCLogic {
       {t:'sec',label:'Index'},
       bool('watch','watch stores live','Re-index as harnesses write new sessions. Off: aig rescans on every launch instead.',c.watch,v=>set({watch:v})),
       bool('sub','include subagent sessions','Index sessions spawned by another agent. They resume through their parent.',c.sub,v=>set({sub:v})),
-      en('idx','index location','Where the search index lives. Transcripts themselves are never copied.',['~/.cache/aigrep','~/.local/share/aigrep'],c.idx,v=>set({idx:v})),
+      en('idx','index location','Where the search index lives: the platform data dir (~/.local/share/aigrep on Linux) or cache dir (~/.cache/aigrep), to keep it out of backups. Applies at the next launch; AIGREP_HOME overrides it. Transcripts are never copied.',['data dir','cache dir'],c.idx,v=>{ set({idx:v}); this.toast('index moves at next launch','info'); }),
       {t:'row',key:'sources',label:'harness sources',desc:'Which harness stores are found, their paths and adapter warnings. Opens the Sources screen.',disp:'open  S',cyc:()=>this.openSources()},
       {t:'sec',label:'Privacy'},
-      bool('redact','redact secrets in previews','API keys, tokens and passwords show as sk-…████. Turning this off shows them everywhere, including scrollback.',!st.revealed,v=>this.setState({revealed:!v}),true),
+      bool('redact','redact secrets in previews','API keys, tokens and passwords show as sk-…████. Off shows them in the Reader, after a confirmation. Result previews stay redacted: the index never stores secrets.',!st.revealed,v=>this.setState({revealed:!v}),true),
       bool('reveal','allow R to reveal','Lets R show one redacted value after a confirmation. Off: secrets stay hidden in the reader too.',c.allowReveal,v=>set({allowReveal:v})),
-      bool('history','remember searches','Keep recent searches for the start screen. Stored next to the index, never synced.',c.history,v=>set({history:v})),
+      bool('history','remember searches','Keep recent searches for the start screen. Stored in config.toml, never synced. Saved searches are kept either way.',c.history,v=>set({history:v})),
       {t:'sec',label:'Actions'},
       en('editor','editor (e)','Command used to open a project folder.',['$EDITOR','code','zed','nvim','cursor'],c.editor,v=>set({editor:v})),
-      en('pane','new pane (w)','Where w and "resume in a new pane" open. Off when no multiplexer is available.',paneOpts,st.pane||'off',v=>this.setState({pane:v==='off'?null:v})),
+      en('pane','new pane (w)','Where w and "resume in a new pane" open. Auto tries tmux, then zellij, Windows Terminal and WezTerm. Off turns w off.',paneOpts,c.pane,v=>this.setState({cfg:Object.assign({},c,{pane:v}), pane: v==='off' ? null : v==='auto' ? st.envPane : v})),
       en('enter','enter does','cd on exit needs the shell hook. copy path and print path work without it.',['cd on exit','copy path','print path'],c.enter,v=>set({enter:v})),
       {t:'row',key:'hook',label:'shell hook',desc:'Lets enter cd into a project after aig exits. Added once with aig init.',disp:st.hook==='active'?'active':st.hook==='rc'?'in rc · restart shell':'not installed', ok:st.hook==='active'?true:undefined,
         cyc:()=> st.hook==='active' ? this.toast('shell hook is active','info') : this.setState({modal:{kind:'init'}})},
@@ -1612,11 +1612,11 @@ class Component extends DCLogic {
     const c = st.cfg, LAY = {1:'results',2:'split',3:'tree',4:'timeline'};
     const q = v => typeof v==='boolean'||typeof v==='number' ? String(v) : '"'+v+'"';
     const toml = [
-      ['[appearance]'],['theme',q(st.theme),'theme'],['accent',q(st.accent),'accent'],['open_on',q(c.startOn==='start screen'?'start':'last')+'','start'],['layout',q(LAY[st.prevView]||'results'),'layout'],['group_by',q(st.group),'group'],['sort',q(st.sort),'sort'],
+      c.editor==='$EDITOR' ? ['# editor','$VISUAL / $EDITOR','editor'] : ['editor',q(c.editor),'editor'],[''],['[ui]'],['theme',q(st.theme),'theme'],['accent',q(st.accent),'accent'],['open_on',q(c.startOn==='start screen'?'start':'last')+'','start'],['layout',q(LAY[st.prevView]||'results'),'layout'],['group_by',q(st.group),'group'],['sort',q(st.sort),'sort'],
       [''],['[search]'],['mode',q(st.mode),'mode'],['case',q(c.caseMode),'case'],['after',q({'any time':'any','90 days':'90d','30 days':'30d','7 days':'7d'}[c.range]),'range'],['per_group',q(c.per),'per'],
-      [''],['[index]'],['watch',q(c.watch),'watch'],['subagents',q(c.sub),'sub'],['path',q(c.idx),'idx'],
+      [''],['[index]'],['watch',q(c.watch),'watch'],['subagents',q(c.sub),'sub'],['location',q(c.idx==='cache dir'?'cache':'data'),'idx'],
       [''],['[privacy]'],['redact',q(!st.revealed),'redact'],['allow_reveal',q(c.allowReveal),'reveal'],['history',q(c.history),'history'],
-      [''],['[actions]'],['editor',q(c.editor),'editor'],['pane',q(st.pane||'off'),'pane'],['on_enter',q(c.enter.replace(/ /g,'_')),'enter'],
+      [''],['[actions]'],['pane',q(c.pane),'pane'],['on_enter',q({'cd on exit':'cd','copy path':'copy','print path':'print'}[c.enter]),'enter'],
     ];
     const ty0 = r.y+13, th = r.h-13, vis = th-3;
     this.box(px,ty0,pw,th,'~/.aigrep/config.toml',C('border'),{titleFg:C('fg')});
