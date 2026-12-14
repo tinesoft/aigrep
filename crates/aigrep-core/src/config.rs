@@ -157,16 +157,6 @@ impl After {
             After::Days7 => Some(7),
         }
     }
-
-    /// As the Settings screen shows it: `any time`, `90 days`, …
-    pub fn label(self) -> &'static str {
-        match self {
-            After::Any => "any time",
-            After::Days90 => "90 days",
-            After::Days30 => "30 days",
-            After::Days7 => "7 days",
-        }
-    }
 }
 
 choices!(
