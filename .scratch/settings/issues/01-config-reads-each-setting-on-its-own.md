@@ -4,10 +4,10 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] An invalid theme, accent, search mode or other typed value reads as that setting's default, while the file's other keys still load.
-- [ ] A file that isn't valid TOML still reads as all defaults, and saving still refuses to overwrite it.
-- [ ] Saving after loading a file with one bad value keeps the user's comments and unknown keys.
-- [ ] A setting left at its default isn't written to the file.
-- [ ] Tested through the core's config interface (seam 1), following the existing round-trip tests.
+- [x] An invalid theme, accent, search mode or other typed value reads as that setting's default, while the file's other keys still load.
+- [x] A file that isn't valid TOML still reads as all defaults, and saving still refuses to overwrite it.
+- [x] Saving after loading a file with one bad value keeps the user's comments and unknown keys.
+- [x] A setting left at its default isn't written to the file.
+- [x] Tested through the core's config interface (seam 1), following the existing round-trip tests.

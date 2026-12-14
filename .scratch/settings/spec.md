@@ -214,6 +214,9 @@ hand later. `esc` or `s` goes back to where the user came from.
 - Each setting reads on its own: an invalid value falls back to that setting's default instead of the
   whole file reading as defaults. Today a single bad value resets the whole file, and that stays true
   only for a file that isn't valid TOML at all.
+- Saving leaves a key as the user wrote it while it still reads as the value being saved: a default
+  written by hand stays, and so does a bad value until that setting is changed. A bad entry in
+  `saved` or `recent` is skipped on reading; the other entries load.
 - "Open on: last layout" needs the last layout and the last query. They come from the most recent
   entry in `recent` and the `layout` key, so nothing new is stored. With remember searches off,
   "last layout" opens that layout with no query.
