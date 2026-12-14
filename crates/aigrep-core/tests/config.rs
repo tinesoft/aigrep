@@ -255,8 +255,8 @@ fn the_new_settings_default_when_missing() {
     assert_eq!(cfg.ui.layout, Layout::Results);
     assert_eq!(cfg.search.case, Case::Smart);
     assert_eq!(cfg.search.after, After::Any);
-    assert_eq!(cfg.search.per_group, PerGroup::Five);
-    assert_eq!(cfg.search.per_group.count(), 5);
+    assert_eq!(cfg.search.per_group, PerGroup::Three);
+    assert_eq!(cfg.search.per_group.count(), 3);
     assert!(cfg.index.watch && cfg.index.subagents);
     assert_eq!(cfg.index.location, IndexLocation::Data);
     assert!(cfg.privacy.redact && cfg.privacy.allow_reveal && cfg.privacy.history);
@@ -299,7 +299,7 @@ on_enter = \"copy\"
     let cfg = Config::load(&path);
     assert_eq!(cfg.ui.layout, Layout::Results);
     assert_eq!(cfg.ui.sort, aigrep_core::Sort::Newest);
-    assert_eq!(cfg.search.per_group, PerGroup::Five);
+    assert_eq!(cfg.search.per_group, PerGroup::Three);
     assert_eq!(cfg.search.after, After::Days7);
     assert_eq!(cfg.search.case, Case::Smart);
     assert!(cfg.index.watch);
@@ -345,7 +345,7 @@ fn the_preview_lists_every_setting_with_its_value_as_saved() {
             "mode = \"literal\"  (search.mode)",
             "case = \"smart\"  (search.case)",
             "after = \"any\"  (search.after)",
-            "per_group = 5  (search.per_group)",
+            "per_group = 3  (search.per_group)",
             "",
             "[index]",
             "watch = true  (index.watch)",

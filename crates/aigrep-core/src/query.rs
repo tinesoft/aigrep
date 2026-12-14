@@ -17,9 +17,9 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::config::Case;
+use crate::config::{After, Case};
 use crate::model::{HarnessId, Hit, Role, SessionKey, SessionKind};
-use crate::parse::{parse, unquote, Facet, FacetKey, FacetValue, MatchMode, Parsed};
+use crate::parse::{parse, unquote, Facet, FacetKey, FacetValue, MatchMode, Parsed, When};
 use crate::{Error, Result};
 
 /// How sessions are ordered inside a group.
@@ -92,6 +92,9 @@ pub struct Query {
     /// when a common word hits most messages. Counts still cover every hit, except in
     /// [`Search::partial`] results.
     pub max_hits: Option<usize>,
+    /// The default date range (`[search] after`): an `after:` facet added when the text has no
+    /// `after:` or `before:` of its own. The text is left as typed.
+    pub default_after: After,
 }
 
 impl Query {
@@ -104,6 +107,7 @@ impl Query {
             grouping: Grouping::default(),
             limit: None,
             max_hits: Some(Query::MAX_HITS),
+            default_after: After::Any,
         }
     }
 
@@ -139,6 +143,39 @@ impl Query {
         self.max_hits = max_hits;
         self
     }
+
+    pub fn with_default_after(mut self, after: After) -> Self {
+        self.default_after = after;
+        self
+    }
+
+    /// Whether the default range applies: it is set and the text has no `after:` or `before:`
+    /// (negated or not) of its own.
+    pub fn uses_default_after(&self) -> bool {
+        self.default_after.days().is_some() && !has_range(&parse(&self.text, self.mode))
+    }
+
+    /// The parsed text, with the default range's `after:` added when it applies.
+    fn parsed(&self) -> Parsed {
+        let mut parsed = parse(&self.text, self.mode);
+        match self.default_after.days() {
+            Some(days) if !has_range(&parsed) => parsed.facets.push(Facet {
+                negated: false,
+                key: FacetKey::After,
+                values: vec![FacetValue::Time(When::Ago(chrono::Duration::days(days)))],
+            }),
+            _ => {}
+        }
+        parsed
+    }
+}
+
+/// Whether the text has an `after:` or `before:` facet of its own.
+fn has_range(parsed: &Parsed) -> bool {
+    parsed
+        .facets
+        .iter()
+        .any(|f| matches!(f.key, FacetKey::After | FacetKey::Before))
 }
 
 /// A session's fields without its messages, as shown in results.
@@ -492,7 +529,7 @@ pub const HITS_PER_SESSION: usize = 20;
 const SCAN_BYTES: usize = 8 << 20;
 
 pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Result<Search> {
-    let parsed = parse(&query.text, query.mode);
+    let parsed = query.parsed();
     let plan = plan(&query.text, &parsed, query.mode, query.case)?;
     let spans = Spans::visible(conn)?;
     let excludes = match &plan {

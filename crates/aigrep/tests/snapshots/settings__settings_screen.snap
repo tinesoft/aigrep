@@ -15,23 +15,23 @@ expression: screen
    │   sort sessions by              relevance                                │  │                                              │   
    │                                                                          │  │                                              │   
    │  ▍ Search ─────────────────────────────────────────────────────────────  │  │                                              │   
-   │   case                          smart                                    │  ╰──────────────────────────────────────────────╯   
-   │                                                                          │                                                     
-   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
-   │   redact secrets in previews    [✓] on                                   │  │                                              │   
-   │   allow R to reveal             [✓] on                                   │  │  [ui]                                        │   
-   │   remember searches             [✓] on                                   │  │  theme = "dark"                              │   
-   │                                                                          │  │  accent = "teal"                             │   
-   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  open_on = "start"                           │   
-   │   enter does                    cd on exit                               │  │  layout = "results"                          │   
+   │   match mode                    literal                                  │  ╰──────────────────────────────────────────────╯   
+   │   case                          smart                                    │                                                     
+   │   default date range            any time                                 │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
+   │   sessions per group            3                                        │  │                                              │   
+   │                                                                          │  │  [ui]                                        │   
+   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │  theme = "dark"                              │   
+   │   redact secrets in previews    [✓] on                                   │  │  accent = "teal"                             │   
+   │   allow R to reveal             [✓] on                                   │  │  open_on = "start"                           │   
+   │   remember searches             [✓] on                                   │  │  layout = "results"                          │   
    │                                                                          │  │  group_by = "harness"                        │   
-   │                                                                          │  │  sort = "relevance"                          │   
-   │                                                                          │  │                                              │   
+   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  sort = "relevance"                          │   
+   │   enter does                    cd on exit                               │  │                                              │   
    │                                                                          │  │  [search]                                    │   
    │                                                                          │  │  mode = "literal"                            │   
    │                                                                          │  │  case = "smart"                              │   
    │                                                                          │  │  after = "any"                               │   
-   │                                                                          │  │  per_group = 5                               │   
+   │                                                                          │  │  per_group = 3                               │   
    │                                                                          │  │                                              │   
    │                                                                          │  │  [index]                                     │   
    │                                                                          │  │  watch = true                                │   

@@ -398,19 +398,22 @@ fn select_row_with(h: &mut Harness, text: &str) -> u16 {
 }
 
 #[test]
-fn more_sessions_load_five_at_a_time() {
+fn more_sessions_load_three_at_a_time() {
+    // `[search] per_group` defaults to 3 (tests/settings_search.rs covers 5 and 10).
     let mut h = Harness::with_sessions(10, 1);
     h.search("rate limit");
-    select_row_with(&mut h, "… 10 more sessions   l load 5 more");
+    select_row_with(&mut h, "… 10 more sessions   l load 3 more");
     h.key(KeyCode::Char('l'));
     // clicking the selected "more" row loads more too
-    let y = select_row_with(&mut h, "… 5 more sessions");
-    h.click(20, y);
-    assert!(
-        !h.screen().contains("more sessions   l load"),
-        "{}",
-        h.screen()
-    );
+    for more in [
+        "… 7 more sessions",
+        "… 4 more sessions",
+        "… 1 more session ",
+    ] {
+        let y = select_row_with(&mut h, more);
+        h.click(20, y);
+    }
+    assert!(!h.screen().contains("l load 3 more"), "{}", h.screen());
 }
 
 #[test]

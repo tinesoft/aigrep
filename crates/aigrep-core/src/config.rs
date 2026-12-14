@@ -147,6 +147,28 @@ choices!(
     }
 );
 
+impl After {
+    /// The range in days; `None` for any time.
+    pub fn days(self) -> Option<i64> {
+        match self {
+            After::Any => None,
+            After::Days90 => Some(90),
+            After::Days30 => Some(30),
+            After::Days7 => Some(7),
+        }
+    }
+
+    /// As the Settings screen shows it: `any time`, `90 days`, …
+    pub fn label(self) -> &'static str {
+        match self {
+            After::Any => "any time",
+            After::Days90 => "90 days",
+            After::Days30 => "30 days",
+            After::Days7 => "7 days",
+        }
+    }
+}
+
 choices!(
     /// `[index] location`: the platform data dir or cache dir.
     IndexLocation {
@@ -182,8 +204,8 @@ choices!(
 /// `[search] per_group`: how many sessions a Results group shows (3, 5 or 10).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum PerGroup {
-    Three,
     #[default]
+    Three,
     Five,
     Ten,
 }

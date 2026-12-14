@@ -24,6 +24,9 @@ pub enum MatchMode {
 }
 
 impl MatchMode {
+    /// Every mode, in `tab` order.
+    pub const ALL: &'static [MatchMode] = &[MatchMode::Literal, MatchMode::Regex, MatchMode::Fuzzy];
+
     pub fn name(self) -> &'static str {
         match self {
             MatchMode::Literal => "literal",
@@ -33,9 +36,7 @@ impl MatchMode {
     }
 
     pub fn from_name(name: &str) -> Option<MatchMode> {
-        [MatchMode::Literal, MatchMode::Regex, MatchMode::Fuzzy]
-            .into_iter()
-            .find(|m| m.name() == name)
+        MatchMode::ALL.iter().copied().find(|m| m.name() == name)
     }
 }
 

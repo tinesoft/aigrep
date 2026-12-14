@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/settings_search.rs
+assertion_line: 152
+expression: h.screen()
+---
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 23 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  rate limit                                                      literal  ·  regex  ·  fuzzy  ·  semantic  │ 15 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├───────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
+                                                                                                                                    
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · o sort ├─╮   
+   │  harness  ›  session  ›  hit                                                                              time  relevance  │   
+   │        ▸  extra rate limit question 8                                                                     10:00  ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-08 10:00  /tmp/extra-0                  ⎇ main                                               00000007  1 hit  │   
+   │        ▸  extra rate limit question 7                                                                     10:00  ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-07 10:00  /tmp/extra-0                  ⎇ main                                               00000006  1 hit  │   
+   │        ▸  extra rate limit question 6                                                                     10:00  ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-06 10:00  /tmp/extra-0                  ⎇ main                                               00000005  1 hit  │   
+   │        ▸  extra rate limit question 5                                                                     10:00  ▰▰▰▰▰▰▰▰  │   
+   │▌       … 8 more sessions   l load 5 more                                                                                   │   
+   │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
+   │  ▍ context ±3 ·  cla  /tmp/extra-0 · 00000005 · msg 1/1                                                 v open transcript  │   
+   │▌   10:00 ▸  extra rate limit question 5                                                                                    │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+   ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
+   │                            │  │                                  │  │                                                      │   
+   │   cla  ███████████      15 │  │  sessions  23 in 5 stores        │  │  as JSON     $ aig "rate limit" --harness cla --json │   
+   │                            │  │  on disk   24 KB · index ▒▒ KB   │  │  by file     $ aig --file src/auth.rs                │   
+   │                            │  │  updated   now · incremental     │  │  for agents  $ aig mcp                               │   
+   │                            │  │  watching  off · rescan on start │  │                                                      │   
+   │                            │  │  semantic  off                   │  │                                                      │   
+   ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  o sort  ·  enter cd         1–4 layout   : commands   ⚙ s settings    ? help   
+                                                                                                                                    
+   ⌕ 15 hits   ≣ 13 sessions   ◫ 3 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now     read-only · redaction on

@@ -20,7 +20,7 @@ expression: screen
    │        ▸  extra rate limit question 55                                                                    10:00  ▰▰▰▰▰▰▰▰  │   
    │    ▾ 2026-11-28 10:00  /tmp/extra-0                  ⎇ main                                               00000083  1 hit  │   
    │        ▸  extra rate limit question 83                                                                    10:00  ▰▰▰▰▰▰▰▰  │   
-   │        … 497 more sessions   l load 5 more                                                                                 │   
+   │        … 497 more sessions   l load 3 more                                                                                 │   
    │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
    │  ▍ context ±3 ·  cla  /tmp/extra-0 · 00000027 · msg 1/1                                                 v open transcript  │   
    │▌   10:00 ▸  extra rate limit question 27                                                                                   │   

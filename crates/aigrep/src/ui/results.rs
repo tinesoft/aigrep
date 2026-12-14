@@ -308,7 +308,8 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
                     false,
                 ) + 3;
                 mx += c.text(mx, y, "l", p.accent, bg, true) + 1;
-                c.text(mx, y, "load 5 more", p.faint, bg, false);
+                let more = format!("load {} more", app.per_group());
+                c.text(mx, y, &more, p.faint, bg, false);
             }
         }
         app.hits.reg(bx + 1, y, bw - 2, 1, Click::Row(i));

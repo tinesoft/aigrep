@@ -207,7 +207,7 @@ hand later. `esc` or `s` goes back to where the user came from.
   - `[ui]`: `open_on` (`start`, `last`), `layout` (`results`, `split`, `tree`, `timeline`), `group_by`
     (`harness`, `project`, `day`, `none`), `sort` (`relevance`, `newest`, `oldest`).
   - `[search]`: `mode` (`literal`, `regex`, `fuzzy`), `case` (`smart`, `ignore`, `exact`), `after`
-    (`any`, `90d`, `30d`, `7d`), `per_group` (3, 5, 10).
+    (`any`, `90d`, `30d`, `7d`), `per_group` (3, 5, 10; 3 by default, the count Results showed before).
   - `[index]`: `watch` (bool), `subagents` (bool), `location` (`data`, `cache`).
   - `[privacy]`: `redact` (bool), `allow_reveal` (bool), `history` (bool).
   - `[actions]`: `pane` (`auto`, `tmux`, `zellij`, `wezterm`, `windows-terminal`, `off`), `on_enter`
@@ -249,7 +249,9 @@ hand later. `esc` or `s` goes back to where the user came from.
   over the pattern's literals in regex mode. Stepping the row re-runs the current query.
 - **Default range**: the App adds the range when it runs a query, unless the query already has a
   typed `after:` or `before:`. The query text itself is never changed. The query bar shows the
-  default faintly. The headless CLI applies the same rule.
+  default faintly after the query, as `after:30d · default`. The Split layout's date facet counts
+  ignore the default range, so they still show what a wider range would find. The headless CLI
+  applies the same rule.
 - **Per group**: replaces the fixed count used for the initial group size and for `l`.
 - **Watch**: the indexer's watcher is started or stopped live. The Index block's `watching` line and
   the meter already reflect `Watching::Off`.

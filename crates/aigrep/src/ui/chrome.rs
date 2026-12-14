@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use aigrep_core::{adapters, HarnessId, MatchMode, ResumeSpec, SessionSummary};
 use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Color;
 
 use super::canvas::{clip, width, Canvas, Rect32};
 use super::text;
@@ -151,6 +152,7 @@ pub fn query(c: &mut Canvas, app: &mut App) {
     if foc && app.tick % 8 < 5 {
         c.put(end, qy, ' ', panel, Some(p.accent), false);
     }
+    default_range(c, app, end + 2, qy, qx0 + qmax, panel);
 
     if let Outcome::Error(e) = app.outcome() {
         let e = e.clone();
@@ -175,6 +177,17 @@ pub fn query(c: &mut Canvas, app: &mut App) {
     let sem = "semantic · coming in v1.1";
     if w > 110 {
         c.inset(x + w - 3 - width(sem) - 3, y + h - 1, sem, p.faint, false);
+    }
+}
+
+/// The default date range after the query text, faint and marked as a default
+/// (`after:30d · default`), while it applies; nothing when it doesn't fit before `limit`.
+pub fn default_range(c: &mut Canvas, app: &App, x: i32, y: i32, limit: i32, bg: Color) {
+    if let Some(range) = app.default_range() {
+        let label = format!("{range} · default");
+        if x + width(&label) <= limit {
+            c.text(x, y, &label, c.p.faint, Some(bg), false);
+        }
     }
 }
 

@@ -613,3 +613,20 @@ fn print_path_prints_only_the_project_on_stdout() {
     };
     assert_eq!(stdout, format!("{}\n", project.display()));
 }
+
+#[test]
+fn a_saved_default_range_narrows_headless_results_unless_the_query_has_its_own() {
+    let aigrep_home = tempfile::TempDir::new().unwrap();
+    // The fixture sessions are from October and November 2026: older than 7 days.
+    std::fs::write(
+        aigrep_home.path().join("config.toml"),
+        "[search]\nafter = \"7d\"\n",
+    )
+    .unwrap();
+    let (ok, out) = aig_in(aigrep_home.path(), &["rate limit"]);
+    assert!(ok);
+    assert_eq!(out, "0 hits\n");
+    let (ok, out) = aig_in(aigrep_home.path(), &["rate limit after:2026-10-01"]);
+    assert!(ok);
+    assert!(out.ends_with("\n5 hits · 3 sessions\n"), "{out}");
+}
