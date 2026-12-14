@@ -245,7 +245,8 @@ hand later. `esc` or `s` goes back to where the user came from.
   the current run.
 - **Case**: a case option travels with the match mode in the core's query input. Exact mode
   post-filters trigram candidates with a case-sensitive check. Fuzzy maps to the matcher's own
-  smart/ignore/respect setting.
+  smart/ignore/respect setting. Smart decides per term in literal mode (as nucleo does per atom), and
+  over the pattern's literals in regex mode. Stepping the row re-runs the current query.
 - **Default range**: the App adds the range when it runs a query, unless the query already has a
   typed `after:` or `before:`. The query text itself is never changed. The query bar shows the
   default faintly. The headless CLI applies the same rule.

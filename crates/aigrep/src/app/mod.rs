@@ -725,6 +725,7 @@ impl App {
     /// The query as last run.
     fn search_query(&self) -> Query {
         Query::new(self.query.clone(), self.mode)
+            .with_case(self.config.search.case)
             .with_sort(self.sort)
             .with_grouping(self.grouping)
     }

@@ -17,6 +17,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::config::Case;
 use crate::model::{HarnessId, Hit, Role, SessionKey, SessionKind};
 use crate::parse::{parse, unquote, Facet, FacetKey, FacetValue, MatchMode, Parsed};
 use crate::{Error, Result};
@@ -80,6 +81,8 @@ impl Grouping {
 pub struct Query {
     pub text: String,
     pub mode: MatchMode,
+    /// Smart (the default) ignores case unless the free text has a capital letter.
+    pub case: Case,
     pub sort: Sort,
     pub grouping: Grouping,
     /// Keep only the first sessions, in sort order.
@@ -96,6 +99,7 @@ impl Query {
         Query {
             text: text.into(),
             mode,
+            case: Case::default(),
             sort: Sort::default(),
             grouping: Grouping::default(),
             limit: None,
@@ -106,9 +110,14 @@ impl Query {
     /// The default [`Query::max_hits`].
     pub const MAX_HITS: usize = 500;
 
-    /// Literal mode: every term must appear in one message, in any order, ignoring case.
+    /// Literal mode: every term must appear in one message, in any order.
     pub fn literal(text: impl Into<String>) -> Self {
         Query::new(text, MatchMode::Literal)
+    }
+
+    pub fn with_case(mut self, case: Case) -> Self {
+        self.case = case;
+        self
     }
 
     pub fn with_sort(mut self, sort: Sort) -> Self {
@@ -205,10 +214,34 @@ pub struct Search {
 /// Terms shorter than this can't use the trigram index, so they are matched by a scan.
 const TRIGRAM: usize = 3;
 
+/// A literal term or phrase: lowercased, unless it is matched case-sensitively.
+#[derive(Clone)]
+pub(crate) struct Term {
+    text: String,
+    exact: bool,
+}
+
+impl Term {
+    /// Smart case decides per term, as nucleo does per fuzzy atom.
+    fn new(raw: &str, case: Case) -> Term {
+        let exact = match case {
+            Case::Smart => raw.chars().any(char::is_uppercase),
+            Case::Ignore => false,
+            Case::Exact => true,
+        };
+        let text = if exact {
+            raw.to_owned()
+        } else {
+            raw.to_lowercase()
+        };
+        Term { text, exact }
+    }
+}
+
 /// Finds hit ranges in one message for the current match mode.
 enum Matcher {
-    /// Lowercased terms and phrases, all required.
-    Literal(Vec<String>),
+    /// Terms and phrases, all required.
+    Literal(Vec<Term>),
     Regex(Regex),
     Fuzzy(Box<Pattern>, Box<nucleo_matcher::Matcher>),
 }
@@ -271,23 +304,26 @@ struct Plan {
     matcher: Matcher,
     /// FTS5 MATCH expression; `None` scans every message.
     fts: Option<String>,
-    /// Literal mode: lowercased terms whose sessions are dropped.
-    excludes: Vec<String>,
+    /// Literal mode: terms whose sessions are dropped.
+    excludes: Vec<Term>,
     /// A session's score is its best hit's (bm25, nucleo) rather than its hit count.
     best_hit: bool,
-    /// The FTS match alone decides a hit: every term goes to the trigram index.
+    /// The FTS match alone decides a hit: every term goes to the (case-folding) trigram index,
+    /// and none is matched case-sensitively.
     exact: bool,
 }
 
-fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
+fn plan(text: &str, parsed: &Parsed, mode: MatchMode, case: Case) -> Result<Option<Plan>> {
     match mode {
         MatchMode::Literal => {
-            let (includes, excludes) = literal_terms(text, parsed);
+            let (includes, excludes) = literal_terms(text, parsed, case);
             if includes.is_empty() {
                 return Ok(None);
             }
-            let fts = fts_expr(includes.iter().map(String::as_str));
-            let exact = includes.iter().all(|t| t.chars().count() >= TRIGRAM);
+            let fts = fts_expr(includes.iter().map(|t| t.text.as_str()));
+            let exact = includes
+                .iter()
+                .all(|t| !t.exact && t.text.chars().count() >= TRIGRAM);
             Ok(Some(Plan {
                 exact,
                 best_hit: fts.is_some(),
@@ -301,8 +337,13 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
             if pattern.trim().is_empty() {
                 return Ok(None);
             }
+            let sensitive = match case {
+                Case::Smart => has_capital(&pattern),
+                Case::Ignore => false,
+                Case::Exact => true,
+            };
             let re = RegexBuilder::new(&pattern)
-                .case_insensitive(true)
+                .case_insensitive(!sensitive)
                 .build()
                 .map_err(|e| Error::InvalidRegex(e.to_string()))?;
             let literals = required_literals(&pattern);
@@ -319,8 +360,12 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
             if atoms.is_empty() {
                 return Ok(None);
             }
-            let pattern =
-                Pattern::parse(&atoms.join(" "), CaseMatching::Ignore, Normalization::Smart);
+            let case = match case {
+                Case::Smart => CaseMatching::Smart,
+                Case::Ignore => CaseMatching::Ignore,
+                Case::Exact => CaseMatching::Respect,
+            };
+            let pattern = Pattern::parse(&atoms.join(" "), case, Normalization::Smart);
             Ok(Some(Plan {
                 matcher: Matcher::Fuzzy(
                     Box::new(pattern),
@@ -335,8 +380,8 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode) -> Result<Option<Plan>> {
     }
 }
 
-/// Literal mode's lowercased terms: (required, excluded by `-term`).
-fn literal_terms(text: &str, parsed: &Parsed) -> (Vec<String>, Vec<String>) {
+/// Literal mode's terms: (required, excluded by `-term`).
+fn literal_terms(text: &str, parsed: &Parsed, case: Case) -> (Vec<Term>, Vec<Term>) {
     let mut includes = vec![];
     let mut excludes = vec![];
     for span in parsed.free_text() {
@@ -345,18 +390,18 @@ fn literal_terms(text: &str, parsed: &Parsed) -> (Vec<String>, Vec<String>) {
             Some(rest) if !rest.is_empty() => (&mut excludes, rest),
             _ => (&mut includes, token),
         };
-        let term = unquote(term).to_lowercase();
+        let term = unquote(term);
         if !term.is_empty() {
-            list.push(term);
+            list.push(Term::new(term, case));
         }
     }
     (includes, excludes)
 }
 
 /// The `-term` exclusions of a query (literal mode only).
-fn literal_excludes(text: &str, parsed: &Parsed, mode: MatchMode) -> Vec<String> {
+fn literal_excludes(text: &str, parsed: &Parsed, mode: MatchMode, case: Case) -> Vec<Term> {
     match mode {
-        MatchMode::Literal => literal_terms(text, parsed).1,
+        MatchMode::Literal => literal_terms(text, parsed, case).1,
         _ => vec![],
     }
 }
@@ -394,6 +439,26 @@ fn regex_pattern(text: &str, parsed: &Parsed) -> String {
     pattern
 }
 
+/// Smart case for a regex: whether a literal in `pattern` has a capital letter. Escapes and
+/// classes (`\W`, `[A-Z]`) don't count.
+fn has_capital(pattern: &str) -> bool {
+    fn walk(hir: &Hir) -> bool {
+        match hir.kind() {
+            HirKind::Literal(lit) => String::from_utf8_lossy(&lit.0)
+                .chars()
+                .any(char::is_uppercase),
+            HirKind::Concat(items) | HirKind::Alternation(items) => items.iter().any(walk),
+            HirKind::Capture(cap) => walk(&cap.sub),
+            HirKind::Repetition(rep) => walk(&rep.sub),
+            _ => false,
+        }
+    }
+    match regex_syntax::parse(pattern) {
+        Ok(hir) => walk(&hir),
+        Err(_) => pattern.chars().any(char::is_uppercase),
+    }
+}
+
 /// Literal strings every match of `pattern` must contain (the trigram prefilter).
 fn required_literals(pattern: &str) -> Vec<String> {
     fn walk(hir: &Hir, out: &mut Vec<String>) {
@@ -428,11 +493,11 @@ const SCAN_BYTES: usize = 8 << 20;
 
 pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Result<Search> {
     let parsed = parse(&query.text, query.mode);
-    let plan = plan(&query.text, &parsed, query.mode)?;
+    let plan = plan(&query.text, &parsed, query.mode, query.case)?;
     let spans = Spans::visible(conn)?;
     let excludes = match &plan {
         Some(plan) => plan.excludes.clone(),
-        None => literal_excludes(&query.text, &parsed, query.mode),
+        None => literal_excludes(&query.text, &parsed, query.mode, query.case),
     };
     let excluded = excluded_sessions(conn, &spans, &excludes)?;
     let admission = Admission {
@@ -544,7 +609,7 @@ pub(crate) fn session_hits(
     query: &Query,
 ) -> Result<Vec<HitMessage>> {
     let parsed = parse(&query.text, query.mode);
-    let Some(mut plan) = plan(&query.text, &parsed, query.mode)? else {
+    let Some(mut plan) = plan(&query.text, &parsed, query.mode, query.case)? else {
         return Ok(vec![]);
     };
     let Some((first, last)) = conn
@@ -1032,12 +1097,13 @@ fn session_matches(facet: &Facet, s: &SessionSummary, now: DateTime<Utc>) -> boo
 }
 
 /// Rows of every session holding one of `terms` in any message.
-fn excluded_sessions(conn: &Connection, spans: &Spans, terms: &[String]) -> Result<HashSet<i64>> {
+fn excluded_sessions(conn: &Connection, spans: &Spans, terms: &[Term]) -> Result<HashSet<i64>> {
     let mut out = HashSet::new();
     for term in terms {
-        match fts_expr(std::iter::once(term.as_str())) {
+        let one = std::slice::from_ref(term);
+        match fts_expr(std::iter::once(term.text.as_str())) {
             // The trigram index matches a 3+ char term exactly: no text to read.
-            Some(expr) => {
+            Some(expr) if !term.exact => {
                 let mut stmt =
                     conn.prepare("SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1")?;
                 let rows = stmt.query_map([expr], |r| r.get::<_, i64>(0))?;
@@ -1045,8 +1111,20 @@ fn excluded_sessions(conn: &Connection, spans: &Spans, terms: &[String]) -> Resu
                     out.extend(spans.session_of(id?));
                 }
             }
+            // A case-sensitive term checks the index's case-folded candidates.
+            Some(expr) => {
+                let mut stmt = conn.prepare(
+                    "SELECT session, text FROM messages WHERE id IN
+                     (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1)",
+                )?;
+                let mut rows = stmt.query([expr])?;
+                while let Some(r) = rows.next()? {
+                    if literal_ranges(&r.get::<_, String>(1)?, one).is_some() {
+                        out.insert(r.get(0)?);
+                    }
+                }
+            }
             None => {
-                let one = std::slice::from_ref(term);
                 let mut stmt = conn.prepare("SELECT session, text FROM messages")?;
                 let mut rows = stmt.query([])?;
                 while let Some(r) = rows.next()? {
@@ -1165,56 +1243,77 @@ fn group_of(s: &SessionSummary, grouping: Grouping) -> (Option<HarnessId>, Strin
     }
 }
 
-/// Byte ranges of every term in `text`, ignoring case, sorted and merged; `None` unless every term
-/// appears. Terms are lowercase.
-pub(crate) fn literal_ranges(text: &str, terms: &[String]) -> Option<Vec<Range<usize>>> {
-    if text.is_ascii() {
-        // ASCII lowercases byte for byte: offsets are the text's own.
-        let folded = text.to_ascii_lowercase();
-        let mut ranges = vec![];
-        for term in terms {
-            let before = ranges.len();
-            ranges.extend(
-                folded
-                    .match_indices(term.as_str())
-                    .map(|(at, m)| at..at + m.len()),
-            );
-            if ranges.len() == before {
-                return None;
-            }
-        }
-        return Some(merge(ranges));
-    }
-    // Lowercase char by char, remembering where each folded byte came from.
-    let mut folded = String::with_capacity(text.len());
-    let mut origin = Vec::with_capacity(text.len() + 1);
-    for (at, ch) in text.char_indices() {
-        for lower in ch.to_lowercase() {
-            let before = folded.len();
-            folded.push(lower);
-            origin.extend(std::iter::repeat(at).take(folded.len() - before));
-        }
-    }
-    origin.push(text.len());
-    let end_of = |folded_end: usize| {
-        // The end of the original char that produced the last folded byte.
-        let start = origin[folded_end - 1];
-        start + text[start..].chars().next().map_or(0, char::len_utf8)
-    };
-
+/// Byte ranges of every term in `text`, sorted and merged; `None` unless every term appears.
+/// A term matches case-sensitively when it is `exact`, else ignoring case.
+pub(crate) fn literal_ranges(text: &str, terms: &[Term]) -> Option<Vec<Range<usize>>> {
+    let mut folded: Option<Folded> = None;
     let mut ranges = vec![];
     for term in terms {
         let before = ranges.len();
-        ranges.extend(
-            folded
-                .match_indices(term.as_str())
-                .map(|(at, m)| origin[at]..end_of(at + m.len())),
-        );
+        if term.exact {
+            ranges.extend(
+                text.match_indices(term.text.as_str())
+                    .map(|(at, m)| at..at + m.len()),
+            );
+        } else {
+            let folded = folded.get_or_insert_with(|| Folded::new(text));
+            ranges.extend(folded.find(text, &term.text));
+        }
         if ranges.len() == before {
             return None;
         }
     }
     Some(merge(ranges))
+}
+
+/// A text lowercased, with where each folded byte came from (`None`: ASCII, byte for byte).
+struct Folded {
+    text: String,
+    origin: Option<Vec<usize>>,
+}
+
+impl Folded {
+    fn new(text: &str) -> Folded {
+        if text.is_ascii() {
+            return Folded {
+                text: text.to_ascii_lowercase(),
+                origin: None,
+            };
+        }
+        // Lowercase char by char, remembering where each folded byte came from.
+        let mut folded = String::with_capacity(text.len());
+        let mut origin = Vec::with_capacity(text.len() + 1);
+        for (at, ch) in text.char_indices() {
+            for lower in ch.to_lowercase() {
+                let before = folded.len();
+                folded.push(lower);
+                origin.extend(std::iter::repeat(at).take(folded.len() - before));
+            }
+        }
+        origin.push(text.len());
+        Folded {
+            text: folded,
+            origin: Some(origin),
+        }
+    }
+
+    /// Ranges in the original `text` of each match of the lowercase `term`.
+    fn find(&self, text: &str, term: &str) -> Vec<Range<usize>> {
+        let matches = self.text.match_indices(term);
+        match &self.origin {
+            None => matches.map(|(at, m)| at..at + m.len()).collect(),
+            Some(origin) => {
+                let end_of = |folded_end: usize| {
+                    // The end of the original char that produced the last folded byte.
+                    let start = origin[folded_end - 1];
+                    start + text[start..].chars().next().map_or(0, char::len_utf8)
+                };
+                matches
+                    .map(|(at, m)| origin[at]..end_of(at + m.len()))
+                    .collect()
+            }
+        }
+    }
 }
 
 /// Sorted, with overlapping and touching ranges merged.

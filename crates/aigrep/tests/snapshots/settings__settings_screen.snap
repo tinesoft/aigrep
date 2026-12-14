@@ -15,13 +15,13 @@ expression: screen
    │   group results by              harness                                  │  │  profiles. Same as t.                        │   
    │   sort sessions by              relevance                                │  │                                              │   
    │                                                                          │  │                                              │   
-   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │                                              │   
-   │   redact secrets in previews    [✓] on                                   │  ╰──────────────────────────────────────────────╯   
-   │   allow R to reveal             [✓] on                                   │                                                     
-   │   remember searches             [✓] on                                   │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
-   │                                                                          │  │                                              │   
-   │                                                                          │  │  [ui]                                        │   
-   │                                                                          │  │  theme = "dark"                              │   
+   │  ▍ Search ─────────────────────────────────────────────────────────────  │  │                                              │   
+   │   case                          smart                                    │  ╰──────────────────────────────────────────────╯   
+   │                                                                          │                                                     
+   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
+   │   redact secrets in previews    [✓] on                                   │  │                                              │   
+   │   allow R to reveal             [✓] on                                   │  │  [ui]                                        │   
+   │   remember searches             [✓] on                                   │  │  theme = "dark"                              │   
    │                                                                          │  │  accent = "teal"                             │   
    │                                                                          │  │  open_on = "start"                           │   
    │                                                                          │  │  layout = "results"                          │   

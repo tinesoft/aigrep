@@ -470,3 +470,21 @@ fn sources_json_prints_one_line_per_harness() {
     assert_eq!(cdx["found"], false);
     assert!(cdx["indexed"].is_null());
 }
+
+#[test]
+fn headless_search_follows_the_saved_case() {
+    let aigrep_home = tempfile::TempDir::new().unwrap();
+    // Smart (the default): no capital, so case is ignored.
+    let (ok, out) = aig_in(aigrep_home.path(), &["rate limit"]);
+    assert!(ok);
+    assert!(out.ends_with("\n5 hits · 3 sessions\n"), "{out}");
+    std::fs::write(
+        aigrep_home.path().join("config.toml"),
+        "[search]\ncase = \"exact\"\n",
+    )
+    .unwrap();
+    let (ok, out) = aig_in(aigrep_home.path(), &["rate limit"]);
+    assert!(ok);
+    assert!(!out.contains("Rate Limit"), "{out}");
+    assert!(out.ends_with("\n4 hits · 3 sessions\n"), "{out}");
+}
