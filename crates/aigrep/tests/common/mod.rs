@@ -169,7 +169,9 @@ impl Harness {
             )]
             .into_iter()
             .chain(vars.iter().map(|(k, v)| (k.to_string(), v.to_string()))),
-        );
+        )
+        // As the binary does: the index where the config's `[index] location` puts it.
+        .with_index_location(config.index.location);
         let config_path = aigrep::config::path(&env);
         if config != Config::default() {
             config.save(&config_path).unwrap();

@@ -45,6 +45,11 @@ impl Env {
         self
     }
 
+    /// Which platform dir holds the index, as given to [`Env::with_index_location`].
+    pub fn index_location(&self) -> IndexLocation {
+        self.location
+    }
+
     /// The real environment of this process. Only the binary calls this.
     pub fn from_process() -> Self {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));

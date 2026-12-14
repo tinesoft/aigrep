@@ -5,6 +5,9 @@ use aigrep_core::config::IndexLocation;
 use super::{cycle, Setting, Tone, Value};
 use crate::app::{App, ToastKind};
 
+/// The toast for a changed index location.
+const MOVES: &str = "index moves at next launch";
+
 pub(super) const ROWS: &[Setting] = &[
     Setting {
         key: "index.watch",
@@ -50,7 +53,12 @@ pub(super) const ROWS: &[Setting] = &[
                 return;
             }
             app.config.index.location = cycle(IndexLocation::ALL, app.config.index.location, d);
-            app.show_toast("index moves at next launch", ToastKind::Info);
+            if app.config.index.location != app.core.env().index_location() {
+                app.show_toast(MOVES, ToastKind::Info);
+            } else if app.toast.as_ref().is_some_and(|t| t.text == MOVES) {
+                // Back to the index in use: nothing moves.
+                app.toast = None;
+            }
         },
     },
     Setting {
