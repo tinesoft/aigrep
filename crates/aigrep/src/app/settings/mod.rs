@@ -13,7 +13,7 @@ mod search;
 
 use ratatui::crossterm::event::KeyCode;
 
-use super::{App, Modal, Screen};
+use super::{layout_key, App, Modal, Screen};
 
 /// One row of the Settings screen.
 pub(crate) struct Setting {
@@ -144,6 +144,19 @@ impl App {
         });
         self.screen = Screen::Settings;
         self.focus = false;
+    }
+
+    /// The results layout row: the layout Settings returns to (when it is one) follows the new
+    /// default.
+    pub(super) fn follow_default_layout(&mut self) {
+        let Some(Screen::Results | Screen::Split | Screen::Tree | Screen::Timeline) =
+            self.settings.back
+        else {
+            return;
+        };
+        self.open_layout(layout_key(self.config.ui.layout));
+        self.settings.back = Some(self.screen);
+        self.screen = Screen::Settings;
     }
 
     pub(super) fn close_settings(&mut self) {

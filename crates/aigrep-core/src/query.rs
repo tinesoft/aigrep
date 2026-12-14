@@ -32,6 +32,9 @@ pub enum Sort {
 }
 
 impl Sort {
+    /// Every order, in the order `o` and Settings step through them.
+    pub const ALL: &'static [Sort] = &[Sort::Relevance, Sort::Newest, Sort::Oldest];
+
     pub fn name(self) -> &'static str {
         match self {
             Sort::Relevance => "relevance",
@@ -54,6 +57,14 @@ pub enum Grouping {
 }
 
 impl Grouping {
+    /// Every grouping, in the order `g` and Settings step through them.
+    pub const ALL: &'static [Grouping] = &[
+        Grouping::Harness,
+        Grouping::Project,
+        Grouping::Day,
+        Grouping::None,
+    ];
+
     pub fn name(self) -> &'static str {
         match self {
             Grouping::Harness => "harness",

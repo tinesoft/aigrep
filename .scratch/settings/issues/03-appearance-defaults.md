@@ -4,10 +4,10 @@
 
 **Blocked by:** 02 (Settings screen with theme and accent).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Each row steps through its choices and writes `open_on`, `layout`, `group_by` or `sort` under `[ui]`.
-- [ ] With a saved layout, a search from Start opens in that layout. A saved grouping and sort are what the first frame shows.
-- [ ] Open on "last layout" launches into the saved layout with the most recent search. With remember searches off (ticket 07) or no recent search, it opens that layout with no query.
-- [ ] Pressing `g` or `o` doesn't change the saved file.
-- [ ] Harness tests launch with a prepared `Config` and check the first frame (seam 2). The v1 spec's story 91 lists the new keys.
+- [x] Each row steps through its choices and writes `open_on`, `layout`, `group_by` or `sort` under `[ui]`.
+- [x] With a saved layout, a search from Start opens in that layout. A saved grouping and sort are what the first frame shows.
+- [x] Open on "last layout" launches into the saved layout with the most recent search. With remember searches off (ticket 07) or no recent search, it opens that layout with no query.
+- [x] Pressing `g` or `o` doesn't change the saved file.
+- [x] Harness tests launch with a prepared `Config` and check the first frame (seam 2). The v1 spec's story 91 lists the new keys.

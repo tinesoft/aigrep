@@ -9,10 +9,10 @@ expression: screen
    │  ▍ Appearance ─────────────────────────────────────────────────────────  │  │  theme                                       │   
    │ ▸ theme                       ◂ dark ▸                                   │  │  current: dark                               │   
    │   accent                        teal                                     │  │                                              │   
-   │                                                                          │  │  Base palette. Light is tuned for            │   
-   │                                                                          │  │  paper-white terminals and Solarized-ish     │   
-   │                                                                          │  │  profiles. Same as t.                        │   
-   │                                                                          │  │                                              │   
+   │   open on                       start screen                             │  │  Base palette. Light is tuned for            │   
+   │   results layout                results                                  │  │  paper-white terminals and Solarized-ish     │   
+   │   group results by              harness                                  │  │  profiles. Same as t.                        │   
+   │   sort sessions by              relevance                                │  │                                              │   
    │                                                                          │  │                                              │   
    │                                                                          │  │                                              │   
    │                                                                          │  ╰──────────────────────────────────────────────╯   

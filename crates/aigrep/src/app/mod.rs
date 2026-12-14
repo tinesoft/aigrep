@@ -25,6 +25,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use aigrep_core::config::{Layout, OpenOn};
 use aigrep_core::{
     Aigrep, Error, Grouping, HarnessId, IndexStats, MatchMode, Message, Query, SessionHits,
     SessionKey, Sort,
@@ -289,6 +290,7 @@ pub struct App {
 impl App {
     pub fn new(core: Aigrep, opts: AppOptions) -> Self {
         let config = Config::load(&opts.config_path);
+        let (sort, grouping) = (config.ui.sort, config.ui.group_by);
         let stats = core.stats().unwrap_or_default();
         let indexed_at = opts.now.unwrap_or_else(Utc::now);
         let mut app = App {
@@ -300,8 +302,8 @@ impl App {
             query: String::new(),
             mode: MatchMode::Literal,
             focus: false,
-            sort: Sort::Relevance,
-            grouping: Grouping::Harness,
+            sort,
+            grouping,
             outcome: Outcome::Empty,
             search_secs: 0.0,
             shape: Shape::default(),
@@ -330,7 +332,30 @@ impl App {
             palette: Default::default(),
         };
         app.check_projects();
+        if app.config.ui.open_on == OpenOn::Last {
+            app.open_last_layout();
+        }
         app
+    }
+
+    /// Open on "last layout": the default layout with the most recent search, or with no query
+    /// (typing) when there is none or searches aren't remembered.
+    fn open_last_layout(&mut self) {
+        let last = self
+            .config
+            .privacy
+            .history
+            .then(|| self.config.recent.first().cloned())
+            .flatten();
+        match last {
+            Some(s) => {
+                self.query = s.query;
+                self.mode = s.mode;
+            }
+            None => self.focus = true,
+        }
+        self.run();
+        self.open_layout(layout_key(self.config.ui.layout));
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
@@ -826,6 +851,7 @@ impl App {
         self.split.sel = 0;
         self.tree.sel = None;
         self.run();
+        self.open_layout(layout_key(self.config.ui.layout));
         self.remember_search();
     }
 
@@ -1128,6 +1154,16 @@ impl App {
 
 /// Whether the query has anything to search for: free text or a facet (a facet-only query lists
 /// the sessions it admits).
+/// The key (`1`–`4`) that opens a layout.
+fn layout_key(layout: Layout) -> char {
+    match layout {
+        Layout::Results => '1',
+        Layout::Split => '2',
+        Layout::Tree => '3',
+        Layout::Timeline => '4',
+    }
+}
+
 fn has_query(q: &str, mode: MatchMode) -> bool {
     aigrep_core::tokenize(q, mode).iter().any(|t| {
         matches!(
