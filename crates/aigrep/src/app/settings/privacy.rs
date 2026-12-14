@@ -5,7 +5,7 @@ use crate::app::Modal;
 
 pub(super) const ROWS: &[Setting] = &[
     Setting {
-        key: "privacy.redact",
+        key: Some("privacy.redact"),
         label: "redact secrets in previews",
         desc: "API keys, tokens and passwords show as sk-…████. Off shows them in the Reader, \
                after a confirmation. Result previews stay redacted: the index never stores \
@@ -22,7 +22,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "privacy.allow_reveal",
+        key: Some("privacy.allow_reveal"),
         label: "allow R to reveal",
         desc: "Lets R show one redacted value after a confirmation. Off: secrets stay hidden \
                in the reader too.",
@@ -30,7 +30,7 @@ pub(super) const ROWS: &[Setting] = &[
         step: |app, _| app.config.privacy.allow_reveal ^= true,
     },
     Setting {
-        key: "privacy.history",
+        key: Some("privacy.history"),
         label: "remember searches",
         desc: "Keep recent searches for the start screen. Stored in config.toml, never synced. \
                Saved searches are kept either way.",

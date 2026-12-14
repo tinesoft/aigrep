@@ -2,8 +2,8 @@
 //! drives the rows, the keys, the About box and the `config.toml` preview.
 //!
 //! Adding a setting: one [`Setting`] entry in its section's file (`appearance.rs`, `search.rs`,
-//! `index.rs`, `privacy.rs`, `actions.rs`), in the order the screen lists it. A section with no
-//! entries isn't drawn. The screen saves the config after a step that changed it.
+//! `index.rs`, `privacy.rs`, `actions.rs`), in the order the screen lists it. The screen saves
+//! the config after a step that changed it.
 
 mod actions;
 mod appearance;
@@ -18,8 +18,8 @@ use super::{layout_key, App, Modal, Screen};
 /// One row of the Settings screen.
 pub(crate) struct Setting {
     /// The `config.toml` line the row writes, as [`aigrep_core::config::Line::Entry`]'s `path`
-    /// (`ui.theme`, `editor`); `""` for a row that isn't saved.
-    pub key: &'static str,
+    /// (`ui.theme`, `editor`); `None` for a row that isn't saved.
+    pub key: Option<&'static str>,
     pub label: &'static str,
     /// The About box's sentence.
     pub desc: &'static str,
@@ -95,11 +95,10 @@ pub(crate) enum Entry {
     Row(&'static Setting),
 }
 
-/// Every non-empty section's heading followed by its settings.
+/// Every section's heading followed by its settings.
 pub(crate) fn entries() -> Vec<Entry> {
     SECTIONS
         .iter()
-        .filter(|(_, rows)| !rows.is_empty())
         .flat_map(|(name, rows)| {
             std::iter::once(Entry::Section(name)).chain(rows.iter().map(Entry::Row))
         })
