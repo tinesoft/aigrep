@@ -7,7 +7,7 @@ use super::{cycle, Setting, Value};
 
 pub(super) const ROWS: &[Setting] = &[
     Setting {
-        key: "search.mode",
+        key: Some("search.mode"),
         label: "match mode",
         desc: "Mode a new query starts in. tab cycles literal → regex → fuzzy. Semantic search \
                is coming in v1.1.",
@@ -18,7 +18,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "search.case",
+        key: Some("search.case"),
         label: "case",
         desc: "Smart: case-insensitive unless the query has a capital letter.",
         value: |app| Value::choice(app.config.search.case.name()),
@@ -28,7 +28,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "search.after",
+        key: Some("search.after"),
         label: "default date range",
         desc: "Adds an after: facet to every new query. Facets you type always win.",
         value: |app| Value::choice(app.config.search.after.label()),
@@ -38,7 +38,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "search.per_group",
+        key: Some("search.per_group"),
         label: "sessions per group",
         desc: "How many sessions each Results group shows before \"… more sessions\". l loads \
                that many more.",

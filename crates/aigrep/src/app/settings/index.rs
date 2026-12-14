@@ -10,7 +10,7 @@ const MOVES: &str = "index moves at next launch";
 
 pub(super) const ROWS: &[Setting] = &[
     Setting {
-        key: "index.watch",
+        key: Some("index.watch"),
         label: "watch stores live",
         desc: "Re-index as harnesses write new sessions. Off: aig rescans on every launch instead.",
         value: |app| Value::flag(app.config.index.watch),
@@ -20,7 +20,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "index.subagents",
+        key: Some("index.subagents"),
         label: "include subagent sessions",
         desc: "Index sessions spawned by another agent. They resume through their parent.",
         value: |app| Value::flag(app.config.index.subagents),
@@ -30,7 +30,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "index.location",
+        key: Some("index.location"),
         label: "index location",
         desc: "Where the search index lives: the platform data dir (~/.local/share/aigrep on \
                Linux) or cache dir (~/.cache/aigrep), to keep it out of backups. Applies at the \
@@ -62,7 +62,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "",
+        key: None,
         label: "harness sources",
         desc: "Which harness stores are found, their paths and adapter warnings. Opens the \
                Sources screen.",

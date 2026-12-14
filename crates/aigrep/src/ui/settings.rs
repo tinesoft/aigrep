@@ -139,10 +139,10 @@ fn preview(c: &mut Canvas, app: &mut App, r: Rect32) {
         };
         lines.splice(0..0, [unset, Line::Blank]);
     }
-    let key = app.setting().map_or("", |s| s.key);
+    let key = app.setting().and_then(|s| s.key);
     let at = lines
         .iter()
-        .position(|l| matches!(l, Line::Entry { path, .. } if path == key))
+        .position(|l| matches!(l, Line::Entry { path, .. } if key == Some(path.as_str())))
         .unwrap_or(0);
     let vis = (r.h - 3).max(1) as usize;
     let start = at
@@ -157,7 +157,7 @@ fn preview(c: &mut Canvas, app: &mut App, r: Rect32) {
                 c.text(x, y, &format!("[{t}]"), p.warn, None, false);
             }
             Line::Entry { path, name, value } => {
-                let on = !key.is_empty() && path == key;
+                let on = key == Some(path.as_str());
                 let bg = on.then_some(p.sel);
                 if on {
                     c.fill(r.x + 1, y, r.w - 2, 1, p.sel);

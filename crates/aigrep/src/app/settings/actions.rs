@@ -19,7 +19,7 @@ const EDITORS: [&str; 5] = ["$EDITOR", "code", "zed", "nvim", "cursor"];
 
 pub(super) const ROWS: &[Setting] = &[
     Setting {
-        key: "editor",
+        key: Some("editor"),
         label: "editor (e)",
         desc: "Command used to open a project folder.",
         value: |app| Value::choice(app.config.editor().unwrap_or(EDITORS[0])),
@@ -33,7 +33,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "actions.pane",
+        key: Some("actions.pane"),
         label: "new pane (w)",
         desc: "Where w and \"resume in a new pane\" open. Auto tries tmux, then zellij, Windows \
                Terminal and WezTerm. Off turns w off.",
@@ -41,7 +41,7 @@ pub(super) const ROWS: &[Setting] = &[
         step: |app, d| app.config.actions.pane = cycle(Pane::ALL, app.config.actions.pane, d),
     },
     Setting {
-        key: "actions.on_enter",
+        key: Some("actions.on_enter"),
         label: "enter does",
         desc: "cd on exit needs the shell hook. copy path and print path work without it.",
         value: |app| Value::choice(on_enter_label(app.config.actions.on_enter)),
@@ -50,7 +50,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "",
+        key: None,
         label: "shell hook",
         desc: "Lets enter cd into a project after aig exits. Added once with aig init.",
         value: |app| {

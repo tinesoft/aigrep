@@ -8,7 +8,7 @@ use super::{cycle, Setting, Value};
 
 pub(super) const ROWS: &[Setting] = &[
     Setting {
-        key: "ui.theme",
+        key: Some("ui.theme"),
         label: "theme",
         desc: "Base palette. Light is tuned for paper-white terminals and Solarized-ish \
                profiles. Same as t.",
@@ -16,14 +16,14 @@ pub(super) const ROWS: &[Setting] = &[
         step: |app, d| app.config.ui.theme = cycle(ThemeMode::ALL, app.config.ui.theme, d),
     },
     Setting {
-        key: "ui.accent",
+        key: Some("ui.accent"),
         label: "accent",
         desc: "Accent hue for selection, matches, bars and the aigrep wordmark. Same as A.",
         value: |app| Value::choice(app.config.ui.accent.name()),
         step: |app, d| app.config.ui.accent = cycle(Accent::ALL, app.config.ui.accent, d),
     },
     Setting {
-        key: "ui.open_on",
+        key: Some("ui.open_on"),
         label: "open on",
         desc: "What aig shows when launched without a query: the big search box, or straight \
                into the last layout with your previous query.",
@@ -36,7 +36,7 @@ pub(super) const ROWS: &[Setting] = &[
         step: |app, d| app.config.ui.open_on = cycle(OpenOn::ALL, app.config.ui.open_on, d),
     },
     Setting {
-        key: "ui.layout",
+        key: Some("ui.layout"),
         label: "results layout",
         desc: "Layout used after a search. 1–4 still switch at any time.",
         value: |app| Value::choice(app.config.ui.layout.name()),
@@ -46,7 +46,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "ui.group_by",
+        key: Some("ui.group_by"),
         label: "group results by",
         desc: "Default grouping for the Results layout. g cycles it for the current session.",
         value: |app| Value::choice(app.config.ui.group_by.name()),
@@ -56,7 +56,7 @@ pub(super) const ROWS: &[Setting] = &[
         },
     },
     Setting {
-        key: "ui.sort",
+        key: Some("ui.sort"),
         label: "sort sessions by",
         desc: "Default order of sessions inside each group. o cycles it for the current \
                session.",
