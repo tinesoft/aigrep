@@ -331,6 +331,9 @@ reach into the settings table or private App fields. No new seam is needed.
   preview shows the real layout (`[ui]`, `editor` at the top level, `[index] location`,
   `[actions] pane` and `on_enter`). The index location choices are "data dir" and "cache dir". The new
   pane setting has `auto`. The redact and remember searches descriptions match this spec.
+- **Design updated again** (artifact version `1797264880-4c4a`, synced to `docs/design/`): the query
+  bar shows the default range faintly after the query (`after:30d · default`), on the layouts and on
+  Start. The include subagent sessions description no longer says they aren't indexed.
 - The v1 spec's story 91 and its Configuration decision should be extended to list the new keys when
   this lands, keeping the spec in step with the code.
 - Suggested tracer bullets for `/to-tickets`:
