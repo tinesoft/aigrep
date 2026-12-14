@@ -14,7 +14,7 @@ use nucleo_matcher::{Config, Utf32Str};
 use regex::{Regex, RegexBuilder};
 use regex_syntax::hir::{Hir, HirKind};
 use rusqlite::{Connection, OptionalExtension, Row};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::model::{HarnessId, Hit, Role, SessionKey, SessionKind};
@@ -22,7 +22,7 @@ use crate::parse::{parse, unquote, Facet, FacetKey, FacetValue, MatchMode, Parse
 use crate::{Error, Result};
 
 /// How sessions are ordered inside a group.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Sort {
     #[default]
@@ -42,7 +42,7 @@ impl Sort {
 }
 
 /// How sessions are grouped. Groups are ordered by hit count.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Grouping {
     #[default]

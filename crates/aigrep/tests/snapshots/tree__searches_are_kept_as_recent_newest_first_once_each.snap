@@ -1,5 +1,6 @@
 ---
 source: crates/aigrep/tests/tree.rs
+assertion_line: 184
 expression: panel(&mut h)
 ---
                        3/4  Tree   ◖ dark  ◆ teal   
@@ -39,6 +40,6 @@ al  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │
  │  click to load · ctrl-s save current         │   
  ╰──────────────────────────────────────────────╯   
                                                     
-editor        1–4 layout   : commands      ? help   
+ 1–4 layout   : commands   ⚙ s settings    ? help   
                                                     
 ██ 100% · just now       read-only · redaction on

@@ -12,6 +12,7 @@ pub mod hit;
 pub mod modals;
 pub mod reader;
 pub mod results;
+pub mod settings;
 pub mod sources;
 pub mod splash;
 pub mod split;
@@ -56,6 +57,7 @@ pub fn draw(app: &mut App, frame: &mut Frame) {
             split::draw(&mut c, app, content(cols, rows));
         }
         Screen::Sources => sources::draw(&mut c, app, Rect32::new(3, 2, cols - 6, rows - 6)),
+        Screen::Settings => settings::draw(&mut c, app, Rect32::new(3, 2, cols - 6, rows - 6)),
         Screen::Reader => reader::draw(&mut c, app, reader::area(cols, rows)),
         Screen::Tree => {
             chrome::query(&mut c, app);

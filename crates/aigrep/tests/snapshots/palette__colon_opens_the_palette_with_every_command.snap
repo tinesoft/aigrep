@@ -1,5 +1,6 @@
 ---
 source: crates/aigrep/tests/palette.rs
+assertion_line: 20
 expression: screen
 ---
    (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
@@ -10,7 +11,7 @@ expression: screen
    │                                                                                                                            │   
    ╰─┤ / to type · facets: harnes╭─┤ Command Palette ├────────────────────────────────────────────╮ semantic · coming in v1.1 ├─╯   
                                  │                                                                │                                 
-   ╭─┤ Results · grouped by harne│  › type to filter…                                16 commands  │────────┤ g group · o sort ├─╮   
+   ╭─┤ Results · grouped by harne│  › type to filter…                                17 commands  │────────┤ g group · o sort ├─╮   
    │  harness  ›  session  ›  hit│ ────────────────────────────────────────────────────────────── │            time  relevance  │   
    │  ▾  cla  Claude Code ● Anthr│▌ Search                                                     /  │        5 hits · 3 sessions  │   
    │    ▾ 2026-11-02 14:03  /tmp/│  Go to start screen                                         H  │           11111111  3 hits  │   
@@ -20,15 +21,15 @@ expression: screen
    │    ▾ 2026-11-02 14:05  /tmp/│  Layout: Timeline                                           4  │            agent-a1  1 hit  │   
    │        ▸  Find every place t│  Open transcript                                            v  │            14:05  ▰▰▰▰▰▰▰▱  │   
    │    ▾ 2026-10-20 09:00  /tmp/│  Open Sources                                               S  │    ✗ folder deleted  1 hit  │   
-   │─────────────────────────────│  Cycle grouping                                             g  │─────────────────────────────│   
-   │  ▍ context ±3 ·  cla  /tmp/d│  Cycle sort order                                           o  │          v open transcript  │   
-   │▌   14:03 ▸  Why does the API│  Cycle match mode                                         tab  │                             │   
-   │    14:04 ◇  Let me look at t│  Toggle theme (dark / light)                                t  │                             │   
-   │    14:04 ⚙  Grep /tmp/demo/s│  Cycle accent                                               A  │                             │   
-   │    14:05 ◇  The client retri│  Replay indexing splash                                ctrl-r  │                             │   
-   │    14:05 ‹› let delay = back│  Help                                                       ?  │                             │   
-   │    14:05 ◇  That spaces out │  Quit                                                       q  │                             │   
-   │    14:06 ±  /tmp/demo/src/cl│                                                                │                             │   
+   │─────────────────────────────│  Open Settings                                              s  │─────────────────────────────│   
+   │  ▍ context ±3 ·  cla  /tmp/d│  Cycle grouping                                             g  │          v open transcript  │   
+   │▌   14:03 ▸  Why does the API│  Cycle sort order                                           o  │                             │   
+   │    14:04 ◇  Let me look at t│  Cycle match mode                                         tab  │                             │   
+   │    14:04 ⚙  Grep /tmp/demo/s│  Toggle theme (dark / light)                                t  │                             │   
+   │    14:05 ◇  The client retri│  Cycle accent                                               A  │                             │   
+   │    14:05 ‹› let delay = back│  Replay indexing splash                                ctrl-r  │                             │   
+   │    14:05 ◇  That spaces out │  Help                                                       ?  │                             │   
+   │    14:06 ±  /tmp/demo/src/cl│  Quit                                                       q  │                             │   
    ╰─────────────────────────────│                                                                │─────────────────────────────╯   
    ╭─┤ By harness ├─────────────╮│                                                                │─────────────────────────────╮   
    │                            ││                                                                │                             │   

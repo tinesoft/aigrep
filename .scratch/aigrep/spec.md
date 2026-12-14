@@ -249,8 +249,9 @@ everywhere it shows or writes text unless the user asks to reveal one.
 
 ### Configuration
 
-91. As a user, I want my theme, accent, editor, project roots and saved searches kept in
-    `~/.aigrep/config.toml`, so that they persist and I can edit them by hand.
+91. As a user, I want my theme, accent, editor, project roots, saved searches and every other
+    setting kept in `~/.aigrep/config.toml`, and a Settings screen (`s`) to change them, so that
+    they persist and I can edit them by hand.
 92. As a contributor or test author, I want `AIGREP_HOME` to override both the config and index
     locations, so that tests and fixtures never touch my real data.
 
@@ -407,8 +408,13 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
 
 ### Configuration and locations
 
-- Config in `~/.aigrep/config.toml` (theme, accent, editor, project roots, saved searches). Index in
-  the platform data dir (`dirs`). `AIGREP_HOME` overrides both.
+- Config in `~/.aigrep/config.toml`: `editor` and `project_roots` at the top level; `[ui]` `theme`,
+  `accent`, `open_on`, `layout`, `group_by`, `sort`; `[search]` `mode`, `case`, `after`,
+  `per_group`; `[index]` `watch`, `subagents`, `location`; `[privacy]` `redact`, `allow_reveal`,
+  `history`; `[actions]` `pane`, `on_enter`; then `saved` and `recent` searches. Each setting reads
+  on its own and is written only when it isn't its default. The Settings screen (`s`) changes them
+  and previews the file (see the [Settings spec](../settings/spec.md)). Index in the platform data
+  dir (`dirs`). `AIGREP_HOME` overrides both.
 
 ### Packaging and release
 

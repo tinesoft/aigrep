@@ -1,0 +1,44 @@
+---
+source: crates/aigrep/tests/settings.rs
+expression: screen
+---
+   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ Settings ├─────────────────────────────────────────────────────────────╮  ╭─┤ About this setting ├───────────────────────╮   
+   │                                                                          │  │                                              │   
+   │  ▍ Appearance ─────────────────────────────────────────────────────────  │  │  theme                                       │   
+   │ ▸ theme                       ◂ dark ▸                                   │  │  current: dark                               │   
+   │   accent                        teal                                     │  │                                              │   
+   │                                                                          │  │  Base palette. Light is tuned for            │   
+   │                                                                          │  │  paper-white terminals and Solarized-ish     │   
+   │                                                                          │  │  profiles. Same as t.                        │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  ╰──────────────────────────────────────────────╯   
+   │                                                                          │                                                     
+   │                                                                          │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │  [ui]                                        │   
+   │                                                                          │  │  theme = "dark"                              │   
+   │                                                                          │  │  accent = "teal"                             │   
+   │                                                                          │  │  open_on = "start"                           │   
+   │                                                                          │  │  layout = "results"                          │   
+   │                                                                          │  │  group_by = "harness"                        │   
+   │                                                                          │  │  sort = "relevance"                          │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │  [search]                                    │   
+   │                                                                          │  │  mode = "literal"                            │   
+   │                                                                          │  │  case = "smart"                              │   
+   │                                                                          │  │  after = "any"                               │   
+   │                                                                          │  │  per_group = 5                               │   
+   │                                                                          │  │                                              │   
+   │                                                                          │  │  [index]                                     │   
+   │                                                                          │  │  watch = true                                │   
+   │                                                                          │  │  subagents = true                            │   
+   │                                                                          │  │  location = "data"                         ▼ │   
+   ╰──────────────────────────────────────────────────────────────────────────╯  ╰──────────────────────────────────────────────╯   
+                                                                                                                                    
+   ↑↓ setting  ·  ←→ change value  ·  enter toggle  ·  esc back  ·  t theme      1–4 layout   : commands   ⚙ s settings    ? help   
+                                                                                                                                    
+   ⌕ 0 hits   ≣ 0 sessions   ◫ 0 projects   ◉ 0/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

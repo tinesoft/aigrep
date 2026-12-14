@@ -357,6 +357,7 @@ const HELP_RIGHT: [Group; 2] = [
         "Look",
         &[
             (": `", "command palette"),
+            ("s", "settings"),
             ("t", "dark / light"),
             ("A", "accent: teal·indigo·amber"),
             ("R", "reveal a redacted secret"),

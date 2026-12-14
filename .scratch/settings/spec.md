@@ -65,7 +65,8 @@ hand later. `esc` or `s` goes back to where the user came from.
 16. As a user, I want `t` and `A` to keep working in Settings and to update the theme and accent rows
     as I press them, so that the shortcuts and the screen agree.
 17. As a user, I want the footer hints in Settings to read `↑↓ setting · ←→ change value · enter
-    toggle · esc back · t theme · A accent`, so that I know the keys.
+    toggle · esc back · t theme · A accent`, so that I know the keys. (At 132 columns `A accent`
+    doesn't fit before the footer buttons and is left out, as in the design.)
 
 ### Explaining and previewing
 
