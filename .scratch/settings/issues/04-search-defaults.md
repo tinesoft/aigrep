@@ -10,10 +10,10 @@ See the [Settings spec](../spec.md): stories 33, 36–39 and 65.
 
 **Blocked by:** 02 (Settings screen with theme and accent).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The rows write `mode`, `after` (`any`, `90d`, `30d`, `7d`) and `per_group` (3, 5, 10) under `[search]`.
-- [ ] A saved range hides older sessions, a typed `after:`/`before:` overrides it, and the query bar shows the default faintly.
-- [ ] Per group replaces the fixed count, both for the first view of a group and for `l`.
-- [ ] Harness tests and snapshots for the query bar and grouped Results (seam 2). A core test that typed facets override the default range (seam 1). A binary test that a saved range changes headless results (seam 3).
-- [ ] The v1 spec's story 91 lists the new keys.
+- [x] The rows write `mode`, `after` (`any`, `90d`, `30d`, `7d`) and `per_group` (3, 5, 10) under `[search]`.
+- [x] A saved range hides older sessions, a typed `after:`/`before:` overrides it, and the query bar shows the default faintly.
+- [x] Per group replaces the fixed count, both for the first view of a group and for `l`.
+- [x] Harness tests and snapshots for the query bar and grouped Results (seam 2). A core test that typed facets override the default range (seam 1). A binary test that a saved range changes headless results (seam 3).
+- [x] The v1 spec's story 91 lists the new keys.

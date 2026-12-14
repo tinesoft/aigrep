@@ -33,9 +33,6 @@ impl Outcome {
     }
 }
 
-/// Sessions shown per group before "load more", and per "load more".
-pub const SHOWN: usize = 3;
-pub const MORE: usize = 5;
 /// With no grouping, one long list.
 pub const SHOWN_UNGROUPED: usize = 40;
 /// Groups from this index on start folded.
@@ -87,18 +84,19 @@ impl Shape {
         self.fold.get(&session_key(s)).copied().unwrap_or(false)
     }
 
-    /// How many sessions of a group are shown.
-    pub fn shown(&self, g: &SessionGroup, grouping: Grouping) -> usize {
+    /// How many sessions of a group are shown: `per` at first (with no grouping, one long
+    /// list), plus what "load more" added.
+    pub fn shown(&self, g: &SessionGroup, grouping: Grouping, per: usize) -> usize {
         let base = if grouping == Grouping::None {
             SHOWN_UNGROUPED
         } else {
-            SHOWN
+            per
         };
         let extra = self.more.get(&group_key(g)).copied().unwrap_or(0);
         g.sessions.len().min(base + extra)
     }
 
-    pub fn rows(&self, groups: &[SessionGroup], grouping: Grouping) -> Vec<Row> {
+    pub fn rows(&self, groups: &[SessionGroup], grouping: Grouping, per: usize) -> Vec<Row> {
         let mut rows = vec![];
         let none = grouping == Grouping::None;
         for (gi, g) in groups.iter().enumerate() {
@@ -109,7 +107,7 @@ impl Shape {
             if folded {
                 continue;
             }
-            let shown = self.shown(g, grouping);
+            let shown = self.shown(g, grouping, per);
             for (si, s) in g.sessions.iter().take(shown).enumerate() {
                 let folded = self.session_folded(s);
                 rows.push(Row::Session {

@@ -42,7 +42,7 @@ pub use launch::{ActionEnv, PendingResume, ResumePlan};
 pub use live::Live;
 pub use palette::{PaletteCommand, PaletteState};
 pub use reader::Reader;
-pub use results::{group_key, session_key, Outcome, Row, Shape, MORE};
+pub use results::{group_key, session_key, Outcome, Row, Shape};
 pub use sources::Watch;
 pub use split::{FacetRow, Pick, PickLabel, Split, SplitFocus};
 pub use timeline::{Day, Timeline};
@@ -291,6 +291,7 @@ impl App {
     pub fn new(core: Aigrep, opts: AppOptions) -> Self {
         let config = Config::load(&opts.config_path);
         let (sort, grouping) = (config.ui.sort, config.ui.group_by);
+        let mode = config.search.mode;
         let stats = core.stats().unwrap_or_default();
         let indexed_at = opts.now.unwrap_or_else(Utc::now);
         let mut app = App {
@@ -300,7 +301,7 @@ impl App {
             screen: Screen::Start,
             modals: vec![],
             query: String::new(),
-            mode: MatchMode::Literal,
+            mode,
             focus: false,
             sort,
             grouping,
@@ -731,6 +732,19 @@ impl App {
             .with_case(self.config.search.case)
             .with_sort(self.sort)
             .with_grouping(self.grouping)
+            .with_default_after(self.config.search.after)
+    }
+
+    /// The default date range (`after:30d`) while it applies to the query, for the query bar.
+    pub fn default_range(&self) -> Option<String> {
+        let after = self.config.search.after;
+        (has_query(&self.query, self.mode) && self.search_query().uses_default_after())
+            .then(|| format!("after:{}", after.name()))
+    }
+
+    /// Sessions a Results group shows at first, and per "load more" (`[search] per_group`).
+    pub fn per_group(&self) -> usize {
+        self.config.search.per_group.count()
     }
 
     /// Loads the hits of the shown sessions that a capped query listed past its hit budget
@@ -972,7 +986,8 @@ impl App {
     // ---------- Results rows ----------
 
     pub fn rows(&self) -> Vec<Row> {
-        self.shape.rows(self.outcome.groups(), self.grouping)
+        self.shape
+            .rows(self.outcome.groups(), self.grouping, self.per_group())
     }
 
     /// The effective selection: the chosen row, else the first hit row.
@@ -1010,7 +1025,9 @@ impl App {
                 Row::Group { g, .. } if groups[g].sessions.is_empty() => return None,
                 Row::Group { g, .. } => (g, 0, 0),
                 Row::More { g, .. } => {
-                    let shown = self.shape.shown(&groups[g], self.grouping);
+                    let shown = self
+                        .shape
+                        .shown(&groups[g], self.grouping, self.per_group());
                     (g, shown.saturating_sub(1), 0)
                 }
             }
@@ -1063,7 +1080,8 @@ impl App {
 
     fn load_more(&mut self, g: usize) {
         let key = group_key(&self.outcome.groups()[g]);
-        *self.shape.more.entry(key).or_insert(0) += MORE;
+        let per = self.per_group();
+        *self.shape.more.entry(key).or_insert(0) += per;
     }
 
     fn fold_left(&mut self) {

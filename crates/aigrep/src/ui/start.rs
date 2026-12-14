@@ -82,6 +82,7 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
     if app.tick % 8 < 5 {
         c.put(end, qy, ' ', panel, Some(p.accent), false);
     }
+    super::chrome::default_range(c, app, end + 2, qy, qx + bw - 30, panel);
     if q.is_empty() {
         c.rtext(bx + bw - 5, qy, "enter ↵", p.faint, Some(panel), false);
     } else {

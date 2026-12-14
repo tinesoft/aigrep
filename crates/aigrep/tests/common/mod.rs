@@ -70,7 +70,12 @@ impl Harness {
     /// The fixtures plus `n` extra Claude Code sessions mentioning "rate limit", one per
     /// project `/tmp/extra-<i % projects>`.
     pub fn with_sessions(n: usize, projects: usize) -> Self {
-        Self::build(Config::default(), W, H, &|home: &Path| {
+        Self::with_sessions_config(n, projects, Config::default())
+    }
+
+    /// [`Harness::with_sessions`], launched with `config`.
+    pub fn with_sessions_config(n: usize, projects: usize, config: Config) -> Self {
+        Self::build(config, W, H, &|home: &Path| {
             for i in 0..n {
                 let project = format!("/tmp/extra-{}", i % projects);
                 let dir = home

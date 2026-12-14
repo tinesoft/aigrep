@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use aigrep_core::config::After;
 use aigrep_core::{HarnessId, MatchMode, Query, Role, Search, Sort};
 use chrono::{DateTime, Duration, Utc};
 use ratatui::crossterm::event::KeyCode;
@@ -330,16 +331,21 @@ impl App {
         }
         let current = self.outcome.results().cloned();
         let now = self.now();
-        let (core, mode, case) = (&self.core, self.mode, self.config.search.case);
-        let search = |q: &str| {
-            core.search_at(&Query::new(q, mode).with_case(case), now)
-                .unwrap_or_default()
+        let (core, mode) = (&self.core, self.mode);
+        let (case, after) = (self.config.search.case, self.config.search.after);
+        let search = |q: &str, after: After| {
+            let query = Query::new(q, mode)
+                .with_case(case)
+                .with_default_after(after);
+            core.search_at(&query, now).unwrap_or_default()
         };
-        // An empty query counts over every session.
+        // An empty query counts over every session. The date counts ignore the default range.
         let mut base = |key: &str| match (without_facet(&self.query, key), &current) {
+            (None, _) if key == "after" => search(&self.query, After::Any),
             (None, Some(current)) => current.clone(),
-            (None, None) => search(&self.query),
-            (Some(q), _) => search(&q),
+            (None, None) => search(&self.query, after),
+            (Some(q), _) if key == "after" => search(&q, After::Any),
+            (Some(q), _) => search(&q, after),
         };
         let rows = facet_rows(&self.query, now, &mut base);
         self.split.facets = Some((self.query.clone(), self.mode, rows.clone()));
