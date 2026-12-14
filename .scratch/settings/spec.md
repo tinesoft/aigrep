@@ -230,7 +230,9 @@ hand later. `esc` or `s` goes back to where the user came from.
   list, so adding a setting is one entry. Small interface: list rows, select, step ±1, and the preview
   lines.
 - The preview lines are made from the same `Config` that is saved, set out the way the saver writes
-  them. The preview never makes up keys of its own.
+  them. The preview never makes up keys of its own; the one exception is the design's
+  `# editor = $VISUAL / $EDITOR` comment line, shown while `editor` is unset, which says where `e`
+  looks instead.
 - Settings is a new `Screen` beside Sources and the Reader, with its own selection state. It goes
   back to the previous screen as Sources does.
 - `s` joins the global keys, with the same rules as `S` and `H`: not while the query is focused, and
@@ -254,7 +256,8 @@ hand later. `esc` or `s` goes back to where the user came from.
   applies the same rule.
 - **Per group**: replaces the fixed count used for the initial group size and for `l`.
 - **Watch**: the indexer's watcher is started or stopped live. The Index block's `watching` line and
-  the meter already reflect `Watching::Off`.
+  the meter already reflect `Watching::Off`. Turning watch back on also rescans, to catch up on what
+  the stores gained while it was off.
 - **Subagents**: a query-time filter on session kind, in the core, so that both the TUI and the CLI
   get it. The index is unchanged.
 - **Index location**: read once at start-up, when the index is opened. `AIGREP_HOME` still overrides
@@ -276,7 +279,9 @@ hand later. `esc` or `s` goes back to where the user came from.
   disables `w` with the same toast as "no multiplexer". This is a new input to the pane-opening logic,
   inside the effects the App already returns.
 - **Enter does**: `copy` returns the existing copy effect and stays open with a toast. `print` exits
-  and prints the path on stdout as part of the exit summary path. `cd` is today's behaviour.
+  and prints the path on stdout as part of the exit summary path. `cd` is today's behaviour. So that
+  `cd "$(aig)"` works, the TUI draws on the controlling terminal (`/dev/tty`, `CONOUT$` on Windows)
+  when stdout isn't a terminal.
 - **Shell hook row**: reads the existing hook state and opens the existing init modal. It isn't
   saved.
 
