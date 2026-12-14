@@ -111,7 +111,7 @@ impl App {
             KeyCode::Home => r.scroll_by(isize::MIN / 2),
             KeyCode::End => r.scroll_by(isize::MAX / 2),
             KeyCode::Esc => self.close_reader(),
-            KeyCode::Enter => self.cd(),
+            KeyCode::Enter => self.enter(),
             KeyCode::Char('r') => self.resume(),
             KeyCode::Char('e') => self.open_editor(),
             KeyCode::Char('w') => self.open_pane(),

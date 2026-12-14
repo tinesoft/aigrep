@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use aigrep_core::config::OnEnter;
 use aigrep_core::hook::{self, LoginShell, Platform, Shell};
 use aigrep_core::Env;
 
@@ -27,6 +28,8 @@ pub enum Effect {
     OpenEditor { argv: Vec<String>, gui: bool },
     /// Write an exported session to `path`, creating its folder.
     Export { path: PathBuf, text: String },
+    /// Print `dir` on stdout, alone (on exit; "enter does: print path", for `cd "$(aig)"`).
+    Print(PathBuf),
 }
 
 /// What the App knows about the shell hook, detected once at startup.
@@ -81,6 +84,8 @@ pub(crate) struct ExitState {
     pub picked: Option<PathBuf>,
     /// The resume to run once the TUI has closed (it replaces the pending cd).
     pub resume: Option<super::launch::PendingResume>,
+    /// The folder `enter` picked to print on exit ("print path"); set, aig quits.
+    pub print: Option<PathBuf>,
 }
 
 impl App {
@@ -93,6 +98,9 @@ impl App {
     pub fn exit_effects(&self) -> Vec<Effect> {
         if let Some(r) = &self.exit.resume {
             return self.resume_effects(r);
+        }
+        if let Some(dir) = &self.exit.print {
+            return vec![Effect::Print(dir.clone())];
         }
         match (&self.opts.hook.cd_file, &self.exit.pending_cd) {
             (Some(file), Some(dir)) => vec![Effect::Cd {
@@ -120,6 +128,7 @@ impl App {
             Effect::Export { path, .. } => {
                 format!("couldn't write {} · {error}", self.display_path(path))
             }
+            Effect::Print(_) => format!("couldn't print the path · {error}"),
         };
         self.show_toast(&text, ToastKind::Warn);
     }
@@ -168,21 +177,53 @@ impl App {
         self.exit.tab = i % self.opts.hook.shells.len();
     }
 
-    /// `enter` on a hit: cd into its project when aig exits (the prototype's `act('Enter')`).
-    pub(crate) fn cd(&mut self) {
-        let Some(pos) = self.current() else {
+    /// `enter` on a hit, as `[actions] on_enter` says: cd on exit, copy the path, or print it.
+    pub(crate) fn enter(&mut self) {
+        match self.config.actions.on_enter {
+            OnEnter::Cd => self.cd(),
+            OnEnter::Copy => self.copy_path(),
+            OnEnter::Print => self.print_path(),
+        }
+    }
+
+    /// "print path": quit, and print the project on stdout once the TUI has closed.
+    fn print_path(&mut self) {
+        let Some(dir) = self.enter_project() else {
             return;
         };
+        self.exit.print = Some(dir);
+    }
+
+    /// Whether `enter` asked aig to quit ("print path").
+    pub(crate) fn printing(&self) -> bool {
+        self.exit.print.is_some()
+    }
+
+    /// The selected hit's project for `enter`, if it has one that exists: else a toast, or the
+    /// orphan modal.
+    fn enter_project(&mut self) -> Option<PathBuf> {
+        let pos = self.current()?;
         let project = self.session_at(pos).session.project.clone();
         let Some(dir) = project else {
-            return self.show_toast(
+            self.show_toast(
                 "no project recorded · cd, editor and pane are off",
                 ToastKind::Warn,
             );
+            return None;
         };
         if !self.project_exists(&dir) {
-            return self.open_orphan();
+            self.open_orphan();
+            return None;
         }
+        Some(dir)
+    }
+
+    /// `enter` with "cd on exit": cd into its project when aig exits (the prototype's
+    /// `act('Enter')`).
+    fn cd(&mut self) {
+        let Some(dir) = self.enter_project() else {
+            return;
+        };
         let shown = self.display_path(&dir);
         if self.opts.hook.cd_file.is_some() {
             self.exit.pending_cd = Some(dir);

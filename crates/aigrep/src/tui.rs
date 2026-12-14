@@ -26,7 +26,7 @@ pub(crate) fn run() -> Result<(), Failure> {
     app.attach(Indexer::spawn(core, LiveOptions::default()));
 
     enable_raw_mode()?;
-    let mut out = io::stdout();
+    let mut out = terminal()?;
     execute!(out, EnterAlternateScreen, EnableMouseCapture)?;
     let mut term = Terminal::new(CrosstermBackend::new(out))?;
     let result = event_loop(&mut term, &mut app);
@@ -48,8 +48,8 @@ pub(crate) fn run() -> Result<(), Failure> {
         }
     }
     // The cd file is a separate channel: the summary only goes to a terminal. On resume it is
-    // the `resuming …` line, printed just before the exec.
-    if io::stdout().is_terminal() {
+    // the `resuming …` line, printed just before the exec. A printed path is stdout's only line.
+    if io::stdout().is_terminal() && !app.printing() {
         println!("{}", app.summary());
     }
     for effect in resume {
@@ -59,6 +59,16 @@ pub(crate) fn run() -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+/// Where the TUI draws: stdout, or the controlling terminal when stdout is captured
+/// (`cd "$(aig)"` with "enter does: print path"), so stdout holds only the printed path.
+fn terminal() -> io::Result<Box<dyn io::Write>> {
+    if io::stdout().is_terminal() {
+        return Ok(Box::new(io::stdout()));
+    }
+    let tty = if cfg!(windows) { "CONOUT$" } else { "/dev/tty" };
+    Ok(Box::new(std::fs::OpenOptions::new().write(true).open(tty)?))
 }
 
 fn event_loop<B: ratatui::backend::Backend + io::Write>(

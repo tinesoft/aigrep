@@ -488,3 +488,128 @@ fn headless_search_follows_the_saved_case() {
     assert!(!out.contains("Rate Limit"), "{out}");
     assert!(out.ends_with("\n4 hits · 3 sessions\n"), "{out}");
 }
+
+/// Runs `aig` (the TUI) in a pseudo-terminal from util-linux `script`, with stdout captured
+/// as in `cd "$(aig)"`, and returns what aig wrote to stdout. `keys` are typed in turn, each
+/// once the screen shows its `wait_for` text.
+#[cfg(target_os = "linux")]
+fn aig_tui_captured(
+    home: &std::path::Path,
+    aigrep_home: &std::path::Path,
+    keys: &[(&str, &str)],
+) -> Option<String> {
+    use std::io::{Read, Write};
+    use std::process::Stdio;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    if Command::new("script").arg("--version").output().is_err() {
+        eprintln!("skipped: no util-linux `script`");
+        return None;
+    }
+    let aig = env!("CARGO_BIN_EXE_aig");
+    // Only these variables: no real harness store leaks in.
+    let isolated = |cmd: &mut Command| {
+        cmd.env_clear()
+            .env("PATH", std::env::var("PATH").unwrap_or_default())
+            .env("HOME", home)
+            .env("AIGREP_HOME", aigrep_home)
+            .env("TZ", "UTC")
+            .env("SHELL", "/bin/sh")
+            .env("TERM", "xterm-256color");
+    };
+    let mut index = Command::new(aig);
+    isolated(&mut index);
+    assert!(index.arg("index").output().unwrap().status.success());
+
+    let out = aigrep_home.join("stdout");
+    let mut cmd = Command::new("script");
+    isolated(&mut cmd);
+    let mut child = cmd
+        .arg("-qec")
+        .arg(format!(
+            "stty rows 40 cols 132; '{aig}' > '{}'",
+            out.display()
+        ))
+        .arg("/dev/null")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let screen = Arc::new(Mutex::new(Vec::new()));
+    let mut tty = child.stdout.take().unwrap();
+    let sink = Arc::clone(&screen);
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        while let Ok(n @ 1..) = tty.read(&mut buf) {
+            sink.lock().unwrap().extend_from_slice(&buf[..n]);
+        }
+    });
+    let csi = regex::Regex::new(r"\x1b\[[0-9;?<>]*[a-zA-Z]").unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for (wait_for, key) in keys {
+        let start = Instant::now();
+        loop {
+            let text = csi
+                .replace_all(&String::from_utf8_lossy(&screen.lock().unwrap()), "")
+                .into_owned();
+            if text.contains(wait_for) {
+                break;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "never showed {wait_for:?}:\n{text}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        screen.lock().unwrap().clear();
+        stdin.write_all(key.as_bytes()).unwrap();
+        stdin.flush().unwrap();
+    }
+    let start = Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() > Duration::from_secs(20) {
+            child.kill().unwrap();
+            panic!("aig didn't exit");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Some(std::fs::read_to_string(out).unwrap())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn print_path_prints_only_the_project_on_stdout() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let (home, aigrep_home, project) = (
+        tmp.path().join("home"),
+        tmp.path().join("aigrep"),
+        tmp.path().join("project"),
+    );
+    // The demo session, its project moved to a folder that exists.
+    let session = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../aigrep-core/tests/fixtures/cla/home/.claude/projects/-tmp-demo/\
+         11111111-1111-4111-8111-111111111111.jsonl",
+    );
+    let store = home.join(".claude/projects/-project");
+    for dir in [&store, &aigrep_home, &project] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let text = std::fs::read_to_string(session).unwrap();
+    std::fs::write(
+        store.join("11111111-1111-4111-8111-111111111111.jsonl"),
+        text.replace("/tmp/demo", &project.display().to_string()),
+    )
+    .unwrap();
+    std::fs::write(
+        aigrep_home.join("config.toml"),
+        "[actions]\non_enter = \"print\"\n",
+    )
+    .unwrap();
+
+    let keys = [("search everything", "rate limit\r"), ("3 hits", "\r")];
+    let Some(stdout) = aig_tui_captured(&home, &aigrep_home, &keys) else {
+        return;
+    };
+    assert_eq!(stdout, format!("{}\n", project.display()));
+}

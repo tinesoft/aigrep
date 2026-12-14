@@ -26,6 +26,8 @@ pub fn perform(effect: &Effect, out: &mut impl Write) -> io::Result<()> {
         // The caller suspends the TUI around this (see `tui::event_loop`).
         Effect::OpenEditor { argv, gui: false } => command(argv).status().map(|_| ()),
         Effect::Export { path, text } => write_export(path, text),
+        // stdout itself, not the terminal: `cd "$(aig)"` reads it.
+        Effect::Print(dir) => writeln!(io::stdout(), "{}", dir.display()),
     }
 }
 
