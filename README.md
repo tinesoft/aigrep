@@ -44,7 +44,8 @@ the harness it came from.
   `project:billing`, `branch:main`, `model:opus`. Prefix a facet with `-` to exclude it.
 - **Four layouts.** Results grouped by harness, project or day (`1`), a split view with facets,
   hits and a live transcript (`2`), a harness › project › session tree (`3`) and a timeline by
-  day (`4`). Plus `S` for the table of sources, and `:` for a palette of every command.
+  day (`4`). Plus `S` for the table of sources, `s` for settings, and `:` for a palette of every
+  command.
 - **A transcript reader** that jumps between hits with `n`/`N`.
 - **Act on a hit.** `enter` cds your shell into its project when aig exits, `r` resumes the
   session in its own harness, `e` opens the project in your editor, `w` in a new terminal pane
@@ -242,6 +243,7 @@ Invoke-Expression (& aig init pwsh | Out-String) # PowerShell $PROFILE
 | `f`            | facets                                        |
 | `1`–`4`        | results · split · tree · timeline             |
 | `S`            | sources                                       |
+| `s`            | settings, each change saved to `config.toml`  |
 | `j`/`k` `↑↓`   | move                                          |
 | `h`/`l`        | collapse / expand                             |
 | `n`/`N`        | next / previous hit                           |
@@ -296,8 +298,8 @@ planned for v1.1.
 
 ### Configuration and data
 
-- `~/.aigrep/config.toml` keeps the theme, accent, saved and recent searches, plus two settings
-  you may edit by hand:
+- `~/.aigrep/config.toml` keeps the settings (change them in Settings, `s`, which shows the
+  matching lines of the file), saved and recent searches, plus two settings you may edit by hand:
 
     ```toml
     editor = "code"                         # `e` uses this before $VISUAL / $EDITOR

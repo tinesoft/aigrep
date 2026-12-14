@@ -317,3 +317,47 @@ pub fn lines(buf: &Buffer) -> Vec<String> {
         })
         .collect()
 }
+
+// ---------- Settings ----------
+
+/// The `config.toml` the Harness's App saves to (empty when there is none).
+pub fn config_text(h: &Harness) -> String {
+    fs::read_to_string(h.aigrep_home.path().join("config.toml")).unwrap_or_default()
+}
+
+/// The frame with the temporary `AIGREP_HOME` shown as `$AIGREP_HOME` (the box border keeps
+/// its width).
+pub fn stable_screen(h: &mut Harness) -> String {
+    let screen = h.screen();
+    let dir = h.aigrep_home.path().display().to_string();
+    let name = "$AIGREP_HOME";
+    let delta = dir.chars().count() as isize - name.chars().count() as isize;
+    let from = format!("{dir}/config.toml ├");
+    let to = format!("{name}/config.toml ├");
+    screen
+        .lines()
+        .map(|l| match l.find(&from) {
+            None => l.to_string(),
+            Some(at) => {
+                let rest = &l[at + from.len()..];
+                let rest: String = if delta >= 0 {
+                    "─".repeat(delta as usize) + rest
+                } else {
+                    rest.chars().skip((-delta) as usize).collect()
+                };
+                format!("{}{to}{rest}", &l[..at])
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The text of the selected setting's row (the one marked `▸`).
+pub fn selected_row(h: &mut Harness) -> String {
+    let screen = h.screen();
+    screen
+        .lines()
+        .find(|l| l.contains("▸ "))
+        .unwrap_or_else(|| panic!("no selected row:\n{screen}"))
+        .to_string()
+}

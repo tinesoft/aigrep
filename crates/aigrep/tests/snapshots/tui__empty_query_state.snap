@@ -1,5 +1,6 @@
 ---
 source: crates/aigrep/tests/tui.rs
+assertion_line: 120
 expression: screen
 ---
    (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
@@ -39,6 +40,6 @@ expression: screen
    │                            │  │  semantic  off                   │  │                                                      │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
                                                                                                                                     
-   type query  ·  tab mode: literal  ·  enter run  ·  ctrl-u clear  ·  esc leave              1–4 layout   : commands      ? help   
+   type query  ·  tab mode: literal  ·  enter run  ·  ctrl-u clear               1–4 layout   : commands   ⚙ s settings    ? help   
                                                                                                                                     
    ⌕ 0 hits   ≣ 0 sessions   ◫ 0 projects   ◉ 0/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

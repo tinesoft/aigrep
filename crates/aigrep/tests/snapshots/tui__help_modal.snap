@@ -1,5 +1,6 @@
 ---
 source: crates/aigrep/tests/tui.rs
+assertion_line: 244
 expression: screen
 ---
    (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
@@ -23,13 +24,13 @@ expression: screen
    │──────────│    j/k ↑↓     move                                                                                   │──────────│   
    │  ▍ contex│    h/l        collapse / expand                     ▍ Look                                           │anscript  │   
    │▌   14:03 │    n/N        next / previous hit                     : `        command palette                     │          │   
-   │    14:04 │    g          group: harness·project·day·none         t          dark / light                        │          │   
-   │    14:04 │    o          sort: relevance·newest·oldest           A          accent: teal·indigo·amber           │          │   
-   │    14:05 │                                                       R          reveal a redacted secret            │          │   
-   │    14:05 │  ▍ Read                                               ctrl-r     replay the indexing splash          │          │   
-   │    14:05 │    v space    open transcript                         ?          this help                           │          │   
-   │    14:06 │    S          sources                                 q          quit                                │          │   
-   ╰──────────│    H          start screen                                                                           │──────────╯   
+   │    14:04 │    g          group: harness·project·day·none         s          settings                            │          │   
+   │    14:04 │    o          sort: relevance·newest·oldest           t          dark / light                        │          │   
+   │    14:05 │                                                       A          accent: teal·indigo·amber           │          │   
+   │    14:05 │  ▍ Read                                               R          reveal a redacted secret            │          │   
+   │    14:05 │    v space    open transcript                         ctrl-r     replay the indexing splash          │          │   
+   │    14:06 │    S          sources                                 ?          this help                           │          │   
+   ╰──────────│    H          start screen                            q          quit                                │──────────╯   
    ╭─┤ By harn│    esc        back                                                                                   │──────────╮   
    │          │                                                                                                      │          │   
    │   cla  ██│                                                                                                      │la --json │   

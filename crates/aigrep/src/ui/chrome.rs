@@ -39,6 +39,7 @@ pub fn header(c: &mut Canvas, app: &mut App) {
         Screen::Splash => "Indexing".to_string(),
         Screen::Split => "2/4  Split".to_string(),
         Screen::Sources => "◫ Sources".to_string(),
+        Screen::Settings => "⚙ Settings".to_string(),
         Screen::Reader => "≣ Transcript".to_string(),
         Screen::Tree => "3/4  Tree".to_string(),
         Screen::Timeline => "4/4  Timeline".to_string(),
@@ -297,6 +298,16 @@ fn hints_for(app: &App) -> Vec<Hint> {
             hint("esc", "back"),
         ];
     }
+    if app.screen() == Screen::Settings {
+        return vec![
+            hint("↑↓", "setting"),
+            hint("←→", "change value"),
+            hint("enter", "toggle"),
+            hint("esc", "back"),
+            hint("t", "theme"),
+            hint("A", "accent"),
+        ];
+    }
     if app.focus {
         return vec![
             hint("type", "query"),
@@ -409,7 +420,7 @@ fn split_hints(app: &App) -> Vec<Hint> {
 
 fn hint_key(k: &str) -> Option<KeyCode> {
     Some(match k {
-        "↑↓" | "j/k" | "type" | "←→ h/l" | "1–4" | "ctrl-u" => return None,
+        "↑↓" | "←→" | "j/k" | "type" | "←→ h/l" | "1–4" | "ctrl-u" => return None,
         "enter" => KeyCode::Enter,
         "esc" => KeyCode::Esc,
         "space" => KeyCode::Char(' '),
@@ -422,9 +433,11 @@ fn hint_key(k: &str) -> Option<KeyCode> {
 
 /// The footer buttons need a terminal this wide; narrower ones keep the room for hints.
 const BUTTONS_MIN_COLS: i32 = 120;
-/// `: commands` starts this far from the right edge, `1–4 layout` a button further left.
-const COMMANDS_FROM_RIGHT: i32 = 25;
+/// `⚙ s settings` starts this far from the right edge, `: commands` a button further left and
+/// `1–4 layout` one more.
+const SETTINGS_FROM_RIGHT: i32 = 25;
 const BUTTON_STEP: i32 = 13;
+const COMMANDS_FROM_RIGHT: i32 = SETTINGS_FROM_RIGHT + BUTTON_STEP;
 /// The hints end this far from the right edge with the buttons shown, else before `? help`.
 const HINTS_END_WITH_BUTTONS: i32 = COMMANDS_FROM_RIGHT + BUTTON_STEP + 3;
 const HINTS_END: i32 = 13;
@@ -433,8 +446,8 @@ pub fn hints(c: &mut Canvas, app: &mut App) {
     let p = c.p;
     let (cols, y) = (c.cols(), c.rows() - 3);
     let mut x = 3;
-    // The hints stop short of the footer buttons (`1–4 layout`, `: commands`), which a modal
-    // hides and a terminal under 120 columns leaves out to keep its hints.
+    // The hints stop short of the footer buttons (`1–4 layout`, `: commands`, `⚙ s settings`),
+    // which a modal hides and a terminal under 120 columns leaves out to keep its hints.
     let buttons = app.modal().is_none() && cols >= BUTTONS_MIN_COLS;
     let lim = cols
         - if buttons {
@@ -477,6 +490,14 @@ pub fn hints(c: &mut Canvas, app: &mut App) {
             .reg(cols - 9, y, 6, 1, Click::Press(KeyCode::Char('?')));
     }
     if buttons {
+        // settings, highlighted while open
+        let sx = cols - SETTINGS_FROM_RIGHT;
+        let on = app.screen() == Screen::Settings;
+        let fg = if on { p.accent } else { p.dim };
+        c.text(sx, y, "⚙", fg, None, false);
+        c.text(sx + 2, y, "s", p.accent, None, true);
+        c.text(sx + 4, y, "settings", fg, None, on);
+        app.hits.reg(sx, y, 12, 1, Click::Settings);
         // the command palette, as in the prototype's footer
         let cx = cols - COMMANDS_FROM_RIGHT;
         c.text(cx, y, ":", p.accent, None, true);
@@ -512,6 +533,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
             Screen::Results
             | Screen::Split
             | Screen::Sources
+            | Screen::Settings
             | Screen::Reader
             | Screen::Tree
             | Screen::Timeline,
@@ -544,6 +566,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
             Screen::Results
             | Screen::Split
             | Screen::Sources
+            | Screen::Settings
             | Screen::Reader
             | Screen::Tree
             | Screen::Timeline,

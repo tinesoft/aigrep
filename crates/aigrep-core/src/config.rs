@@ -7,8 +7,10 @@
 //! and refuses to write over a file that isn't TOML.
 //!
 //! Adding a setting: a field (in a table struct such as [`Ui`], or a new one listed in
-//! `OWNED`) with `#[serde(default, deserialize_with = "or_default", skip_serializing_if =
-//! "is_default")]` and a `Default` type. Nothing else changes.
+//! `OWNED`) with `#[serde(default, deserialize_with = "or_default")]` and a `Default` type
+//! (a `true` default: `#[serde(default = "yes", deserialize_with = "or_yes")]`, and the table's
+//! `Default` sets it). Saving leaves out every value equal to [`Config::default`]'s, and
+//! [`Config::lines`] previews it. Nothing else changes.
 
 use std::fs;
 use std::io;
@@ -18,7 +20,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use toml_edit::{DocumentMut, Item};
 
-use crate::{Env, MatchMode};
+use crate::{Env, Grouping, MatchMode, Sort};
 
 /// Project roots walked when `config.toml` sets none: common code folders under the home.
 const DEFAULT_ROOTS: &[&str] = &[
@@ -42,13 +44,37 @@ pub fn path(env: &Env) -> PathBuf {
     env.config_dir().join("config.toml")
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ThemeMode {
-    #[default]
-    Dark,
-    Light,
+/// A choice-list setting: an enum read and written by name, with every choice in order.
+macro_rules! choices {
+    ($(#[$m:meta])* $name:ident { $($(#[$vm:meta])* $v:ident = $s:literal),+ $(,)? }) => {
+        $(#[$m])*
+        #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        pub enum $name {
+            $($(#[$vm])* #[serde(rename = $s)] $v),+
+        }
+
+        impl $name {
+            /// Every choice, in the order Settings steps through them.
+            pub const ALL: &'static [$name] = &[$($name::$v),+];
+
+            /// The name written in `config.toml`.
+            pub fn name(self) -> &'static str {
+                match self {
+                    $($name::$v => $s),+
+                }
+            }
+        }
+    };
 }
+
+choices!(
+    /// `[ui] theme`.
+    ThemeMode {
+        #[default]
+        Dark = "dark",
+        Light = "light",
+    }
+);
 
 impl ThemeMode {
     pub fn toggled(self) -> Self {
@@ -59,17 +85,18 @@ impl ThemeMode {
     }
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Accent {
-    #[default]
-    Teal,
-    Indigo,
-    Amber,
-}
+choices!(
+    /// `[ui] accent`.
+    Accent {
+        #[default]
+        Teal = "teal",
+        Indigo = "indigo",
+        Amber = "amber",
+    }
+);
 
 impl Accent {
-    /// `T` cycles teal → indigo → amber.
+    /// `A` cycles teal → indigo → amber.
     pub fn next(self) -> Self {
         match self {
             Accent::Teal => Accent::Indigo,
@@ -77,30 +104,198 @@ impl Accent {
             Accent::Amber => Accent::Teal,
         }
     }
+}
 
-    pub fn name(self) -> &'static str {
+choices!(
+    /// `[ui] open_on`: what aig shows when launched without a query.
+    OpenOn {
+        #[default]
+        Start = "start",
+        Last = "last",
+    }
+);
+
+choices!(
+    /// `[ui] layout`: the layout a search from the Start screen opens in.
+    Layout {
+        #[default]
+        Results = "results",
+        Split = "split",
+        Tree = "tree",
+        Timeline = "timeline",
+    }
+);
+
+choices!(
+    /// `[search] case`: smart ignores case unless the query has a capital letter.
+    Case {
+        #[default]
+        Smart = "smart",
+        Ignore = "ignore",
+        Exact = "exact",
+    }
+);
+
+choices!(
+    /// `[search] after`: the default date range added to every query.
+    After {
+        #[default]
+        Any = "any",
+        Days90 = "90d",
+        Days30 = "30d",
+        Days7 = "7d",
+    }
+);
+
+choices!(
+    /// `[index] location`: the platform data dir or cache dir.
+    IndexLocation {
+        #[default]
+        Data = "data",
+        Cache = "cache",
+    }
+);
+
+choices!(
+    /// `[actions] pane`: where `w` opens a new pane; auto keeps the detection order.
+    Pane {
+        #[default]
+        Auto = "auto",
+        Tmux = "tmux",
+        Zellij = "zellij",
+        Wezterm = "wezterm",
+        WindowsTerminal = "windows-terminal",
+        Off = "off",
+    }
+);
+
+choices!(
+    /// `[actions] on_enter`: what `enter` on a hit does.
+    OnEnter {
+        #[default]
+        Cd = "cd",
+        Copy = "copy",
+        Print = "print",
+    }
+);
+
+/// `[search] per_group`: how many sessions a Results group shows (3, 5 or 10).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum PerGroup {
+    Three,
+    #[default]
+    Five,
+    Ten,
+}
+
+impl PerGroup {
+    pub const ALL: &'static [PerGroup] = &[PerGroup::Three, PerGroup::Five, PerGroup::Ten];
+
+    pub fn count(self) -> usize {
         match self {
-            Accent::Teal => "teal",
-            Accent::Indigo => "indigo",
-            Accent::Amber => "amber",
+            PerGroup::Three => 3,
+            PerGroup::Five => 5,
+            PerGroup::Ten => 10,
         }
     }
 }
 
+impl Serialize for PerGroup {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u64(self.count() as u64)
+    }
+}
+
+impl<'de> Deserialize<'de> for PerGroup {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let n = u64::deserialize(d)?;
+        PerGroup::ALL
+            .iter()
+            .copied()
+            .find(|p| p.count() as u64 == n)
+            .ok_or_else(|| serde::de::Error::custom(format!("per_group is 3, 5 or 10, not {n}")))
+    }
+}
+
+/// `[ui]`.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ui {
-    #[serde(
-        default,
-        deserialize_with = "or_default",
-        skip_serializing_if = "is_default"
-    )]
+    #[serde(default, deserialize_with = "or_default")]
     pub theme: ThemeMode,
-    #[serde(
-        default,
-        deserialize_with = "or_default",
-        skip_serializing_if = "is_default"
-    )]
+    #[serde(default, deserialize_with = "or_default")]
     pub accent: Accent,
+    #[serde(default, deserialize_with = "or_default")]
+    pub open_on: OpenOn,
+    #[serde(default, deserialize_with = "or_default")]
+    pub layout: Layout,
+    #[serde(default, deserialize_with = "or_default")]
+    pub group_by: Grouping,
+    #[serde(default, deserialize_with = "or_default")]
+    pub sort: Sort,
+}
+
+/// `[search]`.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Search {
+    #[serde(default, deserialize_with = "or_default")]
+    pub mode: MatchMode,
+    #[serde(default, deserialize_with = "or_default")]
+    pub case: Case,
+    #[serde(default, deserialize_with = "or_default")]
+    pub after: After,
+    #[serde(default, deserialize_with = "or_default")]
+    pub per_group: PerGroup,
+}
+
+/// `[index]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Index {
+    #[serde(default = "yes", deserialize_with = "or_yes")]
+    pub watch: bool,
+    #[serde(default = "yes", deserialize_with = "or_yes")]
+    pub subagents: bool,
+    #[serde(default, deserialize_with = "or_default")]
+    pub location: IndexLocation,
+}
+
+impl Default for Index {
+    fn default() -> Self {
+        Index {
+            watch: true,
+            subagents: true,
+            location: IndexLocation::default(),
+        }
+    }
+}
+
+/// `[privacy]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Privacy {
+    #[serde(default = "yes", deserialize_with = "or_yes")]
+    pub redact: bool,
+    #[serde(default = "yes", deserialize_with = "or_yes")]
+    pub allow_reveal: bool,
+    #[serde(default = "yes", deserialize_with = "or_yes")]
+    pub history: bool,
+}
+
+impl Default for Privacy {
+    fn default() -> Self {
+        Privacy {
+            redact: true,
+            allow_reveal: true,
+            history: true,
+        }
+    }
+}
+
+/// `[actions]`.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Actions {
+    #[serde(default, deserialize_with = "or_default")]
+    pub pane: Pane,
+    #[serde(default, deserialize_with = "or_default")]
+    pub on_enter: OnEnter,
 }
 
 /// A query the user kept (`ctrl-s`) or ran.
@@ -135,9 +330,14 @@ where
     Ok(value.try_into().unwrap_or_default())
 }
 
-/// A setting at its default isn't written, so the file only holds what the user chose.
-fn is_default<T: Default + PartialEq>(value: &T) -> bool {
-    *value == T::default()
+fn yes() -> bool {
+    true
+}
+
+/// [`or_default`] for an on/off setting that defaults to on.
+fn or_yes<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    let value = toml::Value::deserialize(d)?;
+    Ok(value.as_bool().unwrap_or(true))
 }
 
 /// Reads a list entry by entry, leaving out the entries that don't read.
@@ -171,12 +371,16 @@ pub struct Config {
         skip_serializing_if = "Option::is_none"
     )]
     pub editor: Option<String>,
-    #[serde(
-        default,
-        deserialize_with = "or_default",
-        skip_serializing_if = "is_default"
-    )]
+    #[serde(default, deserialize_with = "or_default")]
     pub ui: Ui,
+    #[serde(default, deserialize_with = "or_default")]
+    pub search: Search,
+    #[serde(default, deserialize_with = "or_default")]
+    pub index: Index,
+    #[serde(default, deserialize_with = "or_default")]
+    pub privacy: Privacy,
+    #[serde(default, deserialize_with = "or_default")]
+    pub actions: Actions,
     #[serde(
         default,
         deserialize_with = "readable_entries",
@@ -192,7 +396,31 @@ pub struct Config {
 }
 
 /// The keys [`Config`] owns: saving replaces these and keeps the rest of the file.
-const OWNED: [&str; 5] = ["project_roots", "editor", "ui", "saved", "recent"];
+const OWNED: [&str; 9] = [
+    "project_roots",
+    "editor",
+    "ui",
+    "search",
+    "index",
+    "privacy",
+    "actions",
+    "saved",
+    "recent",
+];
+
+/// One line of `config.toml` as [`Config::save`] lays it out, for the Settings preview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Line {
+    Blank,
+    /// A `[table]` heading.
+    Table(String),
+    /// `name = value`; `path` is the dotted key (`ui.theme`, `editor`).
+    Entry {
+        path: String,
+        name: String,
+        value: String,
+    },
+}
 
 impl Config {
     /// Reads `path`. Each setting reads on its own: a bad value gives that setting's default
@@ -228,10 +456,9 @@ impl Config {
             Err(e) if e.kind() == io::ErrorKind::NotFound => DocumentMut::new(),
             Err(e) => return Err(e),
         };
-        let own = toml::to_string(self)
-            .map_err(|e| invalid(&e))?
-            .parse::<DocumentMut>()
-            .map_err(|e| invalid(&e))?;
+        let mut own = self.document().map_err(|e| invalid(&e))?;
+        let defaults = Config::default().document().map_err(|e| invalid(&e))?;
+        prune(own.as_table_mut(), defaults.as_table());
         // Whether the file's `old` at `keys` reads as what is being saved.
         let reads_the_same = |keys: &[String], old: &Item| {
             let mut trial = own.clone();
@@ -261,6 +488,49 @@ impl Config {
             fs::create_dir_all(parent)?;
         }
         fs::write(path, doc.to_string())
+    }
+
+    /// Every setting as TOML, the defaults included.
+    fn document(&self) -> Result<DocumentMut, String> {
+        toml::to_string(self)
+            .map_err(|e| e.to_string())?
+            .parse::<DocumentMut>()
+            .map_err(|e| e.to_string())
+    }
+
+    /// Every setting, the defaults included, laid out as [`Config::save`] writes them: the
+    /// top-level values, then a blank line and each table. Lists (`project_roots`, `saved`,
+    /// `recent`) are left out.
+    pub fn lines(&self) -> Vec<Line> {
+        let Ok(doc) = self.document() else {
+            return vec![];
+        };
+        let entry = |path: String, name: &str, v: &toml_edit::Value| Line::Entry {
+            path,
+            name: name.to_string(),
+            value: bare(v),
+        };
+        let mut out = vec![];
+        for (k, item) in doc.iter() {
+            if let Item::Value(v) = item {
+                if !v.is_array() {
+                    out.push(entry(k.to_string(), k, v));
+                }
+            }
+        }
+        for (k, item) in doc.iter() {
+            let Item::Table(t) = item else { continue };
+            if !out.is_empty() {
+                out.push(Line::Blank);
+            }
+            out.push(Line::Table(k.to_string()));
+            for (name, item) in t.iter() {
+                if let Item::Value(v) = item {
+                    out.push(entry(format!("{k}.{name}"), name, v));
+                }
+            }
+        }
+        out
     }
 
     /// The folders searched for project-local stores: `project_roots` (`~` is the home,
@@ -337,6 +607,24 @@ fn merge(old: &mut Item, new: Item, keys: &mut Vec<String>, reads_the_same: Read
     }
 }
 
+/// Leaves out of `t` every value equal to the one in `defaults`, and the tables that leaves empty.
+fn prune(t: &mut toml_edit::Table, defaults: &toml_edit::Table) {
+    let keys: Vec<String> = t.iter().map(|(k, _)| k.to_string()).collect();
+    for k in keys {
+        let drop = match (t.get_mut(&k), defaults.get(&k)) {
+            (Some(Item::Table(x)), Some(Item::Table(d))) => {
+                prune(x, d);
+                x.is_empty()
+            }
+            (Some(Item::Value(x)), Some(Item::Value(d))) => bare(x) == bare(d),
+            _ => false,
+        };
+        if drop {
+            t.remove(&k);
+        }
+    }
+}
+
 /// A value as TOML text, without its comments and spacing.
 fn bare(v: &toml_edit::Value) -> String {
     let mut v = v.clone();
@@ -362,6 +650,7 @@ mod tests {
             ui: Ui {
                 theme: ThemeMode::Light,
                 accent: Accent::Amber,
+                ..Ui::default()
             },
             saved: vec![StoredSearch {
                 query: "flaky test after:7d".into(),

@@ -14,6 +14,7 @@ mod palette;
 mod reader;
 mod results;
 mod searches;
+pub(crate) mod settings;
 mod sources;
 mod split;
 pub(crate) mod timeline;
@@ -101,6 +102,8 @@ pub enum Screen {
     Tree,
     /// Layout 4.
     Timeline,
+    /// Every setting (`s`).
+    Settings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +180,10 @@ pub enum Click {
     ExportOption(usize),
     /// A command palette row, by index into [`App::palette_commands`].
     PaletteRow(usize),
+    /// A Settings row, by index into the settings: selects it, or steps it when selected.
+    SettingRow(usize),
+    /// The footer's `⚙ s settings`: opens Settings, or leaves it.
+    Settings,
     /// The footer's `1–4 layout`: the next layout (from Start, browses layout 1).
     NextLayout,
     CloseModal,
@@ -275,6 +282,7 @@ pub struct App {
     heads: RefCell<HashMap<PathBuf, Option<String>>>,
     acts: hit_actions::ActionState,
     pub(crate) src: sources::SourcesState,
+    pub(crate) settings: settings::SettingsState,
     palette: palette::PaletteState,
 }
 
@@ -318,6 +326,7 @@ impl App {
             heads: RefCell::default(),
             acts: Default::default(),
             src: sources::SourcesState::default(),
+            settings: Default::default(),
             palette: Default::default(),
         };
         app.check_projects();
@@ -510,6 +519,8 @@ impl App {
             Click::HookShell(i) => self.select_hook_tab(i),
             Click::ExportOption(i) => self.select_export_row(i),
             Click::PaletteRow(i) => return self.run_palette_row(i),
+            Click::SettingRow(i) => self.click_setting(i),
+            Click::Settings => self.toggle_settings(),
             Click::NextLayout => self.next_layout(),
             Click::CloseModal => {
                 self.modals.pop();
@@ -563,6 +574,10 @@ impl App {
                     self.go_home();
                     return Control::Continue;
                 }
+                KeyCode::Char('s') if self.screen != Screen::Settings => {
+                    self.open_settings();
+                    return Control::Continue;
+                }
                 _ => {}
             }
         }
@@ -580,6 +595,7 @@ impl App {
             Screen::Tree => self.tree_key(ev.code),
             Screen::Timeline => self.timeline_key(ev.code),
             Screen::Sources => self.sources_key(ev.code),
+            Screen::Settings => self.settings_key(ev.code),
         }
         Control::Continue
     }
@@ -639,6 +655,7 @@ impl App {
                 self.browse(c)
             }
             KeyCode::Char(':' | '`') if self.query.is_empty() => self.open_palette(),
+            KeyCode::Char('s') if self.query.is_empty() => self.open_settings(),
             KeyCode::Char('?') if self.query.is_empty() => self.modals.push(Modal::Help),
             KeyCode::Char(c) if !ctrl => {
                 self.query.push(c);

@@ -165,3 +165,213 @@ fn changing_a_bad_value_writes_over_it() {
         "[ui]\ntheme = \"light\"  # hmm\n"
     );
 }
+
+fn every_setting_changed() -> Config {
+    use aigrep_core::config::*;
+    use aigrep_core::{Grouping, Sort};
+    Config {
+        editor: Some("nvim".into()),
+        ui: Ui {
+            theme: ThemeMode::Light,
+            accent: Accent::Indigo,
+            open_on: OpenOn::Last,
+            layout: Layout::Tree,
+            group_by: Grouping::Project,
+            sort: Sort::Newest,
+        },
+        search: Search {
+            mode: MatchMode::Regex,
+            case: Case::Exact,
+            after: After::Days30,
+            per_group: PerGroup::Ten,
+        },
+        index: Index {
+            watch: false,
+            subagents: false,
+            location: IndexLocation::Cache,
+        },
+        privacy: Privacy {
+            redact: false,
+            allow_reveal: false,
+            history: false,
+        },
+        actions: Actions {
+            pane: Pane::WindowsTerminal,
+            on_enter: OnEnter::Print,
+        },
+        ..Config::default()
+    }
+}
+
+#[test]
+fn every_setting_round_trips_under_its_table() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("config.toml");
+    let cfg = every_setting_changed();
+    cfg.save(&path).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "\
+editor = \"nvim\"
+
+[ui]
+theme = \"light\"
+accent = \"indigo\"
+open_on = \"last\"
+layout = \"tree\"
+group_by = \"project\"
+sort = \"newest\"
+
+[search]
+mode = \"regex\"
+case = \"exact\"
+after = \"30d\"
+per_group = 10
+
+[index]
+watch = false
+subagents = false
+location = \"cache\"
+
+[privacy]
+redact = false
+allow_reveal = false
+history = false
+
+[actions]
+pane = \"windows-terminal\"
+on_enter = \"print\"
+"
+    );
+    assert_eq!(Config::load(&path), cfg);
+}
+
+#[test]
+fn the_new_settings_default_when_missing() {
+    use aigrep_core::config::*;
+    let cfg = Config::default();
+    assert_eq!(cfg.ui.open_on, OpenOn::Start);
+    assert_eq!(cfg.ui.layout, Layout::Results);
+    assert_eq!(cfg.search.case, Case::Smart);
+    assert_eq!(cfg.search.after, After::Any);
+    assert_eq!(cfg.search.per_group, PerGroup::Five);
+    assert_eq!(cfg.search.per_group.count(), 5);
+    assert!(cfg.index.watch && cfg.index.subagents);
+    assert_eq!(cfg.index.location, IndexLocation::Data);
+    assert!(cfg.privacy.redact && cfg.privacy.allow_reveal && cfg.privacy.history);
+    assert_eq!(cfg.actions.pane, Pane::Auto);
+    assert_eq!(cfg.actions.on_enter, OnEnter::Cd);
+}
+
+#[test]
+fn each_new_setting_falls_back_on_its_own() {
+    use aigrep_core::config::*;
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(
+        &path,
+        "\
+[ui]
+layout = \"grid\"
+sort = \"newest\"
+
+[search]
+per_group = 7
+after = \"7d\"
+case = 1
+
+[index]
+watch = \"no\"
+subagents = false
+
+[privacy]
+history = false
+redact = \"maybe\"
+
+[actions]
+pane = \"screen\"
+on_enter = \"copy\"
+",
+    )
+    .unwrap();
+
+    let cfg = Config::load(&path);
+    assert_eq!(cfg.ui.layout, Layout::Results);
+    assert_eq!(cfg.ui.sort, aigrep_core::Sort::Newest);
+    assert_eq!(cfg.search.per_group, PerGroup::Five);
+    assert_eq!(cfg.search.after, After::Days7);
+    assert_eq!(cfg.search.case, Case::Smart);
+    assert!(cfg.index.watch);
+    assert!(!cfg.index.subagents);
+    assert!(!cfg.privacy.history);
+    assert!(cfg.privacy.redact);
+    assert_eq!(cfg.actions.pane, Pane::Auto);
+    assert_eq!(cfg.actions.on_enter, OnEnter::Copy);
+}
+
+#[test]
+fn the_preview_lists_every_setting_with_its_value_as_saved() {
+    use aigrep_core::config::Line;
+    let mut cfg = Config::default();
+    cfg.ui.theme = ThemeMode::Light;
+    cfg.project_roots = Some(vec!["~/code".into()]);
+    cfg.saved.push(StoredSearch {
+        query: "x".into(),
+        mode: MatchMode::Literal,
+        at: None,
+    });
+    let text: Vec<String> = cfg
+        .lines()
+        .iter()
+        .map(|l| match l {
+            Line::Blank => String::new(),
+            Line::Table(t) => format!("[{t}]"),
+            Line::Entry { path, name, value } => format!("{name} = {value}  ({path})"),
+        })
+        .collect();
+    assert_eq!(
+        text,
+        [
+            "[ui]",
+            "theme = \"light\"  (ui.theme)",
+            "accent = \"teal\"  (ui.accent)",
+            "open_on = \"start\"  (ui.open_on)",
+            "layout = \"results\"  (ui.layout)",
+            "group_by = \"harness\"  (ui.group_by)",
+            "sort = \"relevance\"  (ui.sort)",
+            "",
+            "[search]",
+            "mode = \"literal\"  (search.mode)",
+            "case = \"smart\"  (search.case)",
+            "after = \"any\"  (search.after)",
+            "per_group = 5  (search.per_group)",
+            "",
+            "[index]",
+            "watch = true  (index.watch)",
+            "subagents = true  (index.subagents)",
+            "location = \"data\"  (index.location)",
+            "",
+            "[privacy]",
+            "redact = true  (privacy.redact)",
+            "allow_reveal = true  (privacy.allow_reveal)",
+            "history = true  (privacy.history)",
+            "",
+            "[actions]",
+            "pane = \"auto\"  (actions.pane)",
+            "on_enter = \"cd\"  (actions.on_enter)",
+        ]
+    );
+    cfg.editor = Some("zed".into());
+    assert_eq!(
+        cfg.lines()[..2],
+        [
+            Line::Entry {
+                path: "editor".into(),
+                name: "editor".into(),
+                value: "\"zed\"".into()
+            },
+            Line::Blank
+        ]
+    );
+}
