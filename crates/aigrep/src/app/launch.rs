@@ -4,7 +4,6 @@
 use std::path::{Path, PathBuf};
 
 use aigrep_core::actions::{self, Editor, Pane, Resume};
-use aigrep_core::config::Pane as PaneSetting;
 use aigrep_core::hook::Platform;
 use aigrep_core::{Env, ProjectInfo, SessionSummary};
 use ratatui::crossterm::event::KeyCode;
@@ -104,14 +103,7 @@ impl App {
 
     /// Why there is no pane: none around (or `off`), or the one asked for isn't running.
     pub fn pane_why(&self) -> String {
-        let named = match self.config.actions.pane {
-            PaneSetting::Auto | PaneSetting::Off => None,
-            PaneSetting::Tmux => Some(Pane::Tmux),
-            PaneSetting::Zellij => Some(Pane::Zellij),
-            PaneSetting::Wezterm => Some(Pane::WezTerm),
-            PaneSetting::WindowsTerminal => Some(Pane::WindowsTerminal),
-        };
-        match named {
+        match self.config.actions.pane.named() {
             Some(p) => format!("{} is unavailable", p.name()),
             None => actions::PANE_WHY.to_string(),
         }

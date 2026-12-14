@@ -152,15 +152,10 @@ impl Pane {
     /// The pane `[actions] pane` asks for: auto, the first in detection order; a named one only
     /// while it is running; off, none.
     pub fn chosen(setting: config::Pane, env: &Env) -> Option<Pane> {
-        let named = match setting {
-            config::Pane::Auto => return Pane::detect(env),
-            config::Pane::Off => return None,
-            config::Pane::Tmux => Pane::Tmux,
-            config::Pane::Zellij => Pane::Zellij,
-            config::Pane::Wezterm => Pane::WezTerm,
-            config::Pane::WindowsTerminal => Pane::WindowsTerminal,
-        };
-        Some(named).filter(|p| p.running(env))
+        match setting {
+            config::Pane::Auto => Pane::detect(env),
+            _ => setting.named().filter(|p| p.running(env)),
+        }
     }
 
     /// Whether aig runs inside it (its variable is set).

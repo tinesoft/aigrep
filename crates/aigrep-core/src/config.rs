@@ -191,6 +191,20 @@ choices!(
     }
 );
 
+impl Pane {
+    /// The multiplexer this setting names: none for `auto` and `off`.
+    pub fn named(self) -> Option<crate::actions::Pane> {
+        use crate::actions::Pane as P;
+        match self {
+            Pane::Auto | Pane::Off => None,
+            Pane::Tmux => Some(P::Tmux),
+            Pane::Zellij => Some(P::Zellij),
+            Pane::Wezterm => Some(P::WezTerm),
+            Pane::WindowsTerminal => Some(P::WindowsTerminal),
+        }
+    }
+}
+
 choices!(
     /// `[actions] on_enter`: what `enter` on a hit does.
     OnEnter {
