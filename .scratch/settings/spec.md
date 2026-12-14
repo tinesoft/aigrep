@@ -260,6 +260,8 @@ hand later. `esc` or `s` goes back to where the user came from.
 - **Redact**: off is confirmed by the same modal `R` uses. It applies only where aig reads the
   original transcript (the Reader), because the index never stores secrets. The row's description
   says so; see Further Notes. The `redaction off` status flag already exists and is reused.
+  Opened from Settings, the modal speaks of every secret in the Reader rather than one session's
+  values. While redaction is off, `R` has nothing to reveal and says "redaction is off in Settings".
 - **Allow reveal**: gates the existing `R` flow.
 - **History**: gates recording into `recent` and the Start screen's recent list.
 - **Editor**: the existing `editor` key. "`$EDITOR`" means the key is unset. A custom value from the

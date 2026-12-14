@@ -589,7 +589,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
         ],
     };
     // Right side first: the stats and the index meter give way on narrow terminals.
-    let rx = if app.revealed() {
+    let rx = if app.redaction_off() {
         c.rtext(cols - 4, y, "redaction off", p.warn, panel, true)
     } else {
         c.rtext(cols - 4, y, "redaction on", p.faint, panel, false)

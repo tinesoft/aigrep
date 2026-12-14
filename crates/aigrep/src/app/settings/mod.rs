@@ -36,7 +36,6 @@ pub(crate) struct Value {
 }
 
 /// How a value is coloured (the prototype's `ok` and `warnOff`).
-#[allow(dead_code)] // `On` and the `Off`s come with the on/off rows (Index, Privacy).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tone {
     /// A choice: accent while selected, else dim.
@@ -58,7 +57,6 @@ impl Value {
     }
 
     /// `[✓] on` or `[ ] off`.
-    #[allow(dead_code)] // for the on/off rows (Index, Privacy)
     pub fn flag(on: bool) -> Value {
         Value {
             text: if on { "[✓] on" } else { "[ ] off" }.into(),
@@ -67,7 +65,6 @@ impl Value {
     }
 
     /// [`Value::flag`], in the warning colour when off.
-    #[allow(dead_code)] // for `redact`
     pub fn flag_warn(on: bool) -> Value {
         Value {
             tone: if on { Tone::On } else { Tone::OffWarn },

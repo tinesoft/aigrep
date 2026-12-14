@@ -1,5 +1,6 @@
 ---
 source: crates/aigrep/tests/settings.rs
+assertion_line: 32
 expression: screen
 ---
    (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
@@ -14,10 +15,10 @@ expression: screen
    │   group results by              harness                                  │  │  profiles. Same as t.                        │   
    │   sort sessions by              relevance                                │  │                                              │   
    │                                                                          │  │                                              │   
-   │                                                                          │  │                                              │   
-   │                                                                          │  ╰──────────────────────────────────────────────╯   
-   │                                                                          │                                                     
-   │                                                                          │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
+   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │                                              │   
+   │   redact secrets in previews    [✓] on                                   │  ╰──────────────────────────────────────────────╯   
+   │   allow R to reveal             [✓] on                                   │                                                     
+   │   remember searches             [✓] on                                   │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
    │                                                                          │  │                                              │   
    │                                                                          │  │  [ui]                                        │   
    │                                                                          │  │  theme = "dark"                              │   

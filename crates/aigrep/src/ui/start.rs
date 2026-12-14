@@ -160,7 +160,8 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
             "your searches show up here",
         ),
     ];
-    for (gi, (col, title, empty)) in columns.into_iter().enumerate() {
+    let columns = &columns[..if app.shows_recent() { 3 } else { 2 }];
+    for (gi, &(col, title, empty)) in columns.iter().enumerate() {
         let x = bx + gi as i32 * (cw + gap);
         c.text(x + 1, sy, title, p.accent, None, true);
         let mut yy = sy + 2;
