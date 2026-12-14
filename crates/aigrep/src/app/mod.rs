@@ -852,9 +852,10 @@ impl App {
         self.run();
     }
 
+    /// The query browsing runs with an empty query: the newest remembered search, else
+    /// [`DEFAULT_QUERY`].
     fn default_query(&self) -> String {
-        self.config
-            .recent
+        self.recent()
             .first()
             .map_or_else(|| DEFAULT_QUERY.to_string(), |s| s.query.clone())
     }
@@ -1170,8 +1171,8 @@ impl App {
             .collect()
     }
 
-    /// The recent searches the Start screen lists: none while remember searches is off.
-    fn recent(&self) -> &[StoredSearch] {
+    /// The recent searches the app shows and reuses: none while remember searches is off.
+    pub(crate) fn recent(&self) -> &[StoredSearch] {
         if self.config.privacy.history {
             &self.config.recent
         } else {
