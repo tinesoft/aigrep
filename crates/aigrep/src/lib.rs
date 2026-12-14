@@ -206,11 +206,9 @@ fn search(cli: &Cli, text: &str) -> Result<(), Failure> {
     let settings = config::Config::read(core.env());
     // Scripts get every hit; only the TUI needs the as-you-type cap.
     let query = Query::new(text, mode)
-        .with_case(settings.search.case)
+        .with_settings(&settings)
         .with_limit(cli.limit)
-        .with_max_hits(None)
-        .with_default_after(settings.search.after)
-        .with_subagents(settings.index.subagents);
+        .with_max_hits(None);
     let results = match core.search(&query) {
         Err(Error::InvalidRegex(e)) => {
             return Err(Failure::InvalidQuery(format!("invalid regex: {e}")))

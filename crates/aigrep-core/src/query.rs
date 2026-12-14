@@ -123,6 +123,14 @@ impl Query {
         Query::new(text, MatchMode::Literal)
     }
 
+    /// The query as the user's `config.toml` asks for it: case, default date range and
+    /// subagent sessions.
+    pub fn with_settings(self, config: &crate::config::Config) -> Self {
+        self.with_case(config.search.case)
+            .with_default_after(config.search.after)
+            .with_subagents(config.index.subagents)
+    }
+
     pub fn with_case(mut self, case: Case) -> Self {
         self.case = case;
         self
