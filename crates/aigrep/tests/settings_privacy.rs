@@ -39,14 +39,15 @@ fn redaction_off(h: &mut Harness) {
 #[test]
 fn the_rows_write_redact_allow_reveal_and_history() {
     let mut h = Harness::new();
+    // Redaction first: with reveal off it can't be turned off.
+    redaction_off(&mut h);
+    assert!(selected_row(&mut h).contains("[ ] off"));
     select(&mut h, "allow R to reveal");
     assert!(selected_row(&mut h).contains("[✓] on"));
     h.key(KeyCode::Right);
     assert!(selected_row(&mut h).contains("[ ] off"));
     select(&mut h, "remember searches");
     h.key(KeyCode::Right);
-    redaction_off(&mut h);
-    assert!(selected_row(&mut h).contains("[ ] off"));
     let text = config_text(&h);
     for line in [
         "[privacy]\n",
@@ -58,6 +59,7 @@ fn the_rows_write_redact_allow_reveal_and_history() {
     }
 
     // Turning them back on writes nothing (defaults aren't stored), redaction without asking.
+    select(&mut h, "redact secrets in previews");
     h.key(KeyCode::Right);
     assert_eq!(h.app.modal(), None);
     select(&mut h, "allow R to reveal");
@@ -154,6 +156,37 @@ fn with_reveal_off_r_reveals_nothing_and_says_why() {
         );
         assert!(!h.screen().contains(PLANTED));
     }
+}
+
+#[test]
+fn with_reveal_off_redaction_cannot_be_turned_off() {
+    let mut h = Harness::with_secrets(&[]);
+    select(&mut h, "allow R to reveal");
+    h.key(KeyCode::Right);
+    let before = config_text(&h);
+    select(&mut h, "redact secrets in previews");
+    h.key(KeyCode::Right);
+    assert_eq!(h.app.modal(), None);
+    assert_eq!(
+        h.app.toast().map(|t| (t.text.as_str(), t.kind)),
+        Some(("reveal is off in Settings", ToastKind::Info))
+    );
+    assert!(selected_row(&mut h).contains("[✓] on"));
+    assert_eq!(config_text(&h), before);
+}
+
+#[test]
+fn with_reveal_off_the_reader_keeps_secrets_hidden_even_with_redaction_off_in_the_file() {
+    let mut config = Config::default();
+    config.privacy.redact = false;
+    config.privacy.allow_reveal = false;
+    let mut h = Harness::with_secrets_config(config);
+    h.search("planted token");
+    h.key(KeyCode::Char('v'));
+    assert_eq!(h.app.screen(), Screen::Reader);
+    let screen = h.screen();
+    assert!(!screen.contains(PLANTED), "{screen}");
+    assert!(!screen.contains("redaction off"), "{screen}");
 }
 
 #[test]
