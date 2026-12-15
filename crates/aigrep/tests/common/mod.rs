@@ -294,19 +294,21 @@ impl Harness {
     }
 
     /// The frame as text, one line per row. The index file's size (it depends on when SQLite
-    /// checkpoints its WAL) reads `index ▒▒ KB`.
+    /// checkpoints its WAL) reads `index ▒▒ KB`, and the header's version (each release bumps
+    /// it) reads `@▒.▒`.
     pub fn screen(&mut self) -> String {
         let buf = self.draw();
         let text = lines(&buf).join("\n");
         let size = regex::Regex::new(r"index \d+(\.\d)? ([KMG]?B) *").unwrap();
-        size.replace_all(&text, |c: &regex::Captures| {
-            let mut out = format!("index ▒▒ {}", &c[2]);
-            while out.chars().count() < c[0].chars().count() {
-                out.push(' ');
-            }
-            out
-        })
-        .into_owned()
+        let text = size.replace_all(&text, |c: &regex::Captures| {
+            pad(format!("index ▒▒ {}", &c[2]), &c[0])
+        });
+        let version = regex::Regex::new(r"(npx \S+?)@\d+\.\d+ *").unwrap();
+        version
+            .replace_all(&text, |c: &regex::Captures| {
+                pad(format!("{}@▒.▒", &c[1]), &c[0])
+            })
+            .into_owned()
     }
 
     pub fn find(&mut self, text: &str) -> Option<(u16, u16)> {
@@ -324,6 +326,14 @@ impl Harness {
         let buf = self.draw();
         lines(&buf)[y as usize].clone()
     }
+}
+
+/// `out` padded with spaces to the width of the text it replaces, so the columns after it stay put.
+fn pad(mut out: String, replaced: &str) -> String {
+    while out.chars().count() < replaced.chars().count() {
+        out.push(' ');
+    }
+    out
 }
 
 pub fn lines(buf: &Buffer) -> Vec<String> {

@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/split.rs
 expression: h.screen()
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 h…  2/4  Split   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 4 h…  2/4  Split   ◖ dark  ◆ teal   
                                                                                 
    ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
    │                                                                        │   

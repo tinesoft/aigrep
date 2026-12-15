@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/split.rs
-assertion_line: 26
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                         2/4  Split   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 4 harnesses · 13 sessions · 0.00s                         2/4  Split   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   

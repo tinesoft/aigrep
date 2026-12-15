@@ -1,9 +1,8 @@
 ---
 source: crates/aigrep/tests/timeline.rs
-assertion_line: 32
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@0.1   indexed 4 harnesses · 13 sessions · 0.00s                      4/4  Timeline   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 4 harnesses · 13 sessions · 0.00s                      4/4  Timeline   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   
