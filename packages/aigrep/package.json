@@ -1,5 +1,5 @@
 {
-  "name": "aigrep",
+  "name": "@aigrep/cli",
   "version": "0.0.0",
   "description": "Search, read and resume past AI coding sessions across multiple AI harnesses",
   "license": "MIT",
@@ -18,6 +18,9 @@
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=18"
   },

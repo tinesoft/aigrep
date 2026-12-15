@@ -16,7 +16,7 @@ Search, read and resume your past AI coding sessions, across every harness on yo
 Code, Codex CLI, Cursor, Copilot, opencode, Aider, Kiro, Zed and 11 more), from one terminal UI.
 
 ```sh
-npx aigrep
+npx @aigrep/cli
 ```
 
 aigrep (short alias `aig`) indexes every session it finds into one local, redacted index. Search
@@ -111,13 +111,13 @@ was last indexed.
 <summary><strong>npm (all platforms, no install)</strong></summary>
 
 ```sh
-npx aigrep
+npx @aigrep/cli
 ```
 
 Or install it globally, which gives you both `aigrep` and `aig`:
 
 ```sh
-npm install -g aigrep
+npm install -g @aigrep/cli
 ```
 
 </details>

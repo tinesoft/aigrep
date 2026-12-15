@@ -43,7 +43,7 @@ no tests, no merge-commit guard) and says nothing. Give each worktree its own in
 | ------------------------- | ------------------------------------------------------------------------------ |
 | `crates/aigrep-core`      | The library: adapters (one per harness), redaction, the SQLite index, queries  |
 | `crates/aigrep`           | The `aigrep` and `aig` binaries: CLI, headless output, the ratatui TUI         |
-| `packages/aigrep`         | The npm shim behind `npx aigrep` (per-platform packages are built at release)  |
+| `packages/aigrep`         | The npm shim `@aigrep/cli` (per-platform packages are built at release)        |
 | `docs/design`             | The design: `Main.dc.html` (TUI prototype), `Logos.dc.html`, `plan.md`         |
 | `docs/adr`, `GLOSSARY.md` | Decisions and the domain vocabulary (harness, store, session, hit, …)          |
 | `assets`                  | Icons and README images (generated, see below)                                 |
@@ -244,7 +244,7 @@ Fast-forwarding `main` to `develop` (`git push origin develop:main`) runs
 version, writes `CHANGELOG.md`, tags `v<version>`, cross-compiles both binaries for every platform,
 attests them, uploads them (archives and the Windows MSI) to the GitHub Release, and publishes the
 crates to crates.io and the packages to npm (one per platform as `optionalDependencies` of
-`aigrep`, so `npx aigrep` needs no separate install).
+`@aigrep/cli`, so `npx @aigrep/cli` needs no separate install).
 
 Then it brings the release commit and tag back to `develop` without a merge commit: `develop` is
 fast-forwarded to `main`, or, when `develop` has moved on since, a `chore/back-merge-main` PR is

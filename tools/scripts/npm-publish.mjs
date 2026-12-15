@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Publishes aigrep's npm packages: one per-platform package per release
 // build-matrix target, built from the binary archives already uploaded as
-// CI artifacts, plus the main `aigrep` shim package (packages/aigrep), all at the
-// release version. Run from the workspace root with RELEASE_TAG and
+// CI artifacts, plus the main `@aigrep/cli` shim package (packages/aigrep), all at the
+// release version. A package already on npm at that version is skipped, so a
+// failed publish can be rerun. Run from the workspace root with RELEASE_TAG and
 // (optionally) ARTIFACTS_DIR set — see the npm-publish job in
 // .github/workflows/release.yml.
 
@@ -137,7 +138,7 @@ function publishPlatformPackage(platform) {
                 cpu: [platform.cpu],
                 files: ['bin', ...LEGAL],
                 // Scoped packages default to private on npm; this must be
-                // public so `npm install aigrep` can resolve it.
+                // public so `npm install @aigrep/cli` can resolve it.
                 publishConfig: { access: 'public' },
             },
             null,
@@ -145,12 +146,7 @@ function publishPlatformPackage(platform) {
         ) + '\n',
     );
 
-    console.log(`» publishing ${platform.name}@${VERSION}`);
-    execFileSync(
-        'npm',
-        ['publish', pkgDir, '--provenance', '--access', 'public'],
-        { stdio: 'inherit' },
-    );
+    publish(platform.name, pkgDir);
 }
 
 function publishMainPackage() {
@@ -168,11 +164,37 @@ function publishMainPackage() {
     }
     writeFileSync(pkgJsonPath, JSON.stringify(pkgJson, null, 2) + '\n');
 
-    console.log(`» publishing aigrep@${VERSION}`);
+    publish(pkgJson.name, work);
+}
+
+/** Whether `name@VERSION` is already on npm (npm refuses to publish over it). */
+function isPublished(name) {
+    try {
+        const out = execFileSync(
+            'npm',
+            ['view', `${name}@${VERSION}`, 'version'],
+            {
+                stdio: ['ignore', 'pipe', 'ignore'],
+            },
+        );
+        return out.toString().trim() === VERSION;
+    } catch {
+        return false; // E404: the package does not exist yet
+    }
+}
+
+function publish(name, dir) {
+    if (isPublished(name)) {
+        console.log(`» ${name}@${VERSION} is already on npm, skipping`);
+        return;
+    }
+    console.log(`» publishing ${name}@${VERSION}`);
     execFileSync(
         'npm',
-        ['publish', work, '--provenance', '--access', 'public'],
-        { stdio: 'inherit' },
+        ['publish', dir, '--provenance', '--access', 'public'],
+        {
+            stdio: 'inherit',
+        },
     );
 }
 
