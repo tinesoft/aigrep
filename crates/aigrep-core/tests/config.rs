@@ -375,3 +375,42 @@ fn the_preview_lists_every_setting_with_its_value_as_saved() {
         ]
     );
 }
+
+#[test]
+fn putting_a_table_back_at_its_defaults_keeps_its_unknown_keys_and_comments() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("config.toml");
+    let hand_written = "\
+[index]
+watch = false
+# note
+future = 1
+";
+    fs::write(&path, hand_written).unwrap();
+
+    let mut cfg = Config::load(&path);
+    cfg.index.watch = true;
+    cfg.save(&path).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "\
+[index]
+# note
+future = 1
+"
+    );
+}
+
+#[test]
+fn putting_a_table_back_at_its_defaults_drops_it_when_nothing_else_is_in_it() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("config.toml");
+    fs::write(&path, "theme_note = 1\n\n[index]\nwatch = false\n").unwrap();
+
+    let mut cfg = Config::load(&path);
+    cfg.index.watch = true;
+    cfg.save(&path).unwrap();
+
+    assert_eq!(fs::read_to_string(&path).unwrap(), "theme_note = 1\n");
+}
