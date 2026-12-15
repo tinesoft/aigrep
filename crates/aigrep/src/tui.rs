@@ -30,8 +30,9 @@ pub(crate) fn run() -> Result<(), Failure> {
         LiveOptions::default().following(index.watch),
     ));
 
-    enable_raw_mode()?;
+    // Open where we draw first: failing after raw mode would leave the shell in it.
     let mut out = terminal()?;
+    enable_raw_mode()?;
     execute!(out, EnterAlternateScreen, EnableMouseCapture)?;
     let mut term = Terminal::new(CrosstermBackend::new(out))?;
     let result = event_loop(&mut term, &mut app);
