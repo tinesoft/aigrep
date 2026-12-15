@@ -37,26 +37,26 @@ the harness it came from.
 
 ## Features
 
-- **19 harnesses, one index.** Every session of every supported harness, found in its own store
+- 🗂️ **19 harnesses, one index.** Every session of every supported harness, found in its own store
   and format (JSONL transcripts, SQLite databases, Markdown histories).
-- **Search with facets.** Free text in three match modes (literal, regex, fuzzy, switched with
+- 🔍 **Search with facets.** Free text in three match modes (literal, regex, fuzzy, switched with
   `tab`) plus facets: `harness:cla,cdx`, `role:user`, `after:30d`, `before:2026-11-01`,
   `project:billing`, `branch:main`, `model:opus`. Prefix a facet with `-` to exclude it.
-- **Four layouts.** Results grouped by harness, project or day (`1`), a split view with facets,
+- 🪟 **Four layouts.** Results grouped by harness, project or day (`1`), a split view with facets,
   hits and a live transcript (`2`), a harness › project › session tree (`3`) and a timeline by
   day (`4`). Plus `S` for the table of sources, `s` for settings, and `:` for a palette of every
   command.
-- **A transcript reader** that jumps between hits with `n`/`N`.
-- **Act on a hit.** `enter` cds your shell into its project when aig exits, `r` resumes the
+- 📖 **A transcript reader** that jumps between hits with `n`/`N`.
+- ⚡ **Act on a hit.** `enter` cds your shell into its project when aig exits, `r` resumes the
   session in its own harness, `e` opens the project in your editor, `w` in a new terminal pane
   (tmux, zellij, Windows Terminal, WezTerm), and `y`/`c`/`p`/`x` copy the path, the nearest code
   block, the prompt, or export the session to Markdown.
-- **Headless mode.** The same search as plain text or JSON lines, for scripts.
-- **Safe by default.** Read-only (it never writes to a harness store), local-only (no network),
+- 🤖 **Headless mode.** The same search as plain text or JSON lines, for scripts.
+- 🔒 **Safe by default.** Read-only (it never writes to a harness store), local-only (no network),
   and every API key, token and password is redacted before it reaches the index. `R` reveals one
   on demand.
-- **Live.** The index updates while you browse; only changed store files are read again.
-- Dark and light themes, three accents, mouse support, Linux, macOS and Windows.
+- 🔄 **Live.** The index updates while you browse; only changed store files are read again.
+- 🎨 Dark and light themes, three accents, mouse support, Linux, macOS and Windows.
 
 ## Screenshots
 
