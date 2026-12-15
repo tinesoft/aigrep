@@ -499,6 +499,15 @@ impl Config {
             let mut keys = vec![key.to_string()];
             match (doc.get_mut(key), own.get(key)) {
                 (Some(old), Some(new)) => merge(old, new.clone(), &mut keys, &reads_the_same),
+                // Every owned key in the table is back at its default: drop only those, so the
+                // user's own keys and comments in it stay, and the table only if nothing's left.
+                (Some(old @ Item::Table(_)), None) => {
+                    let empty = Item::Table(toml_edit::Table::new());
+                    merge(old, empty, &mut keys, &reads_the_same);
+                    if old.as_table().is_some_and(|t| t.is_empty()) {
+                        doc.remove(key);
+                    }
+                }
                 (Some(old), None) => {
                     if !reads_the_same(&keys, old) {
                         doc.remove(key);
