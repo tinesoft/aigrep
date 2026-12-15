@@ -1185,7 +1185,13 @@ impl App {
 
     /// Redaction is off: a secret is shown somewhere (revealed with `R`, or off in Settings).
     pub fn redaction_off(&self) -> bool {
-        self.revealed() || !self.config.privacy.redact
+        self.revealed() || self.shows_secrets()
+    }
+
+    /// The Reader shows the original transcript: redaction is off and reveal is allowed (with
+    /// reveal off, secrets stay hidden whatever the file says about redaction).
+    pub(crate) fn shows_secrets(&self) -> bool {
+        !self.config.privacy.redact && self.config.privacy.allow_reveal
     }
 
     pub(crate) fn theme_mode(&self) -> ThemeMode {

@@ -112,6 +112,18 @@ impl Harness {
         )
     }
 
+    /// [`Harness::with_secrets`] with this config.
+    pub fn with_secrets_config(config: Config) -> Self {
+        Self::build_with(
+            config,
+            W,
+            H,
+            &|home: &Path| copy_tree(&fixture_home("secrets"), home),
+            &[],
+            false,
+        )
+    }
+
     /// The fixtures plus whatever `extra` writes into the home before indexing.
     pub fn with_home(extra: &dyn Fn(&Path)) -> Self {
         Self::build(Config::default(), W, H, extra)

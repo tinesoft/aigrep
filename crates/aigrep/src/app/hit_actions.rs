@@ -510,7 +510,7 @@ impl App {
 
     /// With redaction off (Settings), a reader shows its session as the store has it.
     pub(crate) fn unredact(&self, r: &mut super::Reader) {
-        if self.config.privacy.redact {
+        if !self.shows_secrets() {
             return;
         }
         if let Ok(Some(full)) = self.core.reveal(&r.session) {
@@ -525,7 +525,7 @@ impl App {
         let Some(mut r) = self.reader.take() else {
             return;
         };
-        if self.config.privacy.redact {
+        if !self.shows_secrets() {
             let indexed = self.core.transcript(&r.session.key).unwrap_or_default();
             r.hits = remap_hits(&r.transcript.messages, &r.hits, &indexed.messages);
             r.transcript = indexed;

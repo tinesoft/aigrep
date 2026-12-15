@@ -1,7 +1,7 @@
 //! Privacy: redact secrets in previews, allow R to reveal, remember searches.
 
 use super::{Setting, Value};
-use crate::app::Modal;
+use crate::app::{Modal, ToastKind};
 
 pub(super) const ROWS: &[Setting] = &[
     Setting {
@@ -11,9 +11,12 @@ pub(super) const ROWS: &[Setting] = &[
                after a confirmation. Result previews stay redacted: the index never stores \
                secrets.",
         value: |app| Value::flag_warn(app.config.privacy.redact),
-        // Off asks first, in the modal `R` uses (`App::reveal_confirm` turns it off).
+        // Off asks first, in the modal `R` uses (`App::reveal_confirm` turns it off), and only
+        // while reveal is allowed.
         step: |app, _| {
-            if app.config.privacy.redact {
+            if app.config.privacy.redact && !app.config.privacy.allow_reveal {
+                app.show_toast("reveal is off in Settings", ToastKind::Info);
+            } else if app.config.privacy.redact {
                 app.modals.push(Modal::Reveal);
             } else {
                 app.config.privacy.redact = true;
@@ -27,7 +30,10 @@ pub(super) const ROWS: &[Setting] = &[
         desc: "Lets R show one redacted value after a confirmation. Off: secrets stay hidden \
                in the reader too.",
         value: |app| Value::flag(app.config.privacy.allow_reveal),
-        step: |app, _| app.config.privacy.allow_reveal ^= true,
+        step: |app, _| {
+            app.config.privacy.allow_reveal ^= true;
+            app.reload_reader();
+        },
     },
     Setting {
         key: Some("privacy.history"),

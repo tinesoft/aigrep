@@ -269,7 +269,9 @@ hand later. `esc` or `s` goes back to where the user came from.
   says so; see Further Notes. The `redaction off` status flag already exists and is reused.
   Opened from Settings, the modal speaks of every secret in the Reader rather than one session's
   values. While redaction is off, `R` has nothing to reveal and says "redaction is off in Settings".
-- **Allow reveal**: gates the existing `R` flow.
+- **Allow reveal**: gates the existing `R` flow. While it's off, redaction can't be turned off
+  either (the redact row shows the toast "reveal is off in Settings" and changes nothing), and the
+  Reader never shows secrets, even when the file says `redact = false`.
 - **History**: gates recording into `recent` and the Start screen's recent list. While it's off, the
   stored history isn't reused either: browsing or `enter` on an empty query runs the default query,
   and the Tree's searches box lists saved searches only.
