@@ -31,6 +31,12 @@ aigrep uses a **devcontainer** for a consistent, reproducible environment.
 Without the devcontainer: install Rust (stable), Node 24 and pnpm 10, then run `pnpm install` once
 so the git hooks work. `pnpm install` also sets `merge.ff` and `pull.ff` to `only`.
 
+In a new Git worktree, run `pnpm install --prefer-offline` in the worktree first. Its `prepare` step
+creates `.husky/_`, which git ignores: without it, git runs no hooks in the worktree (no commitlint,
+no tests, no merge-commit guard) and says nothing. Give each worktree its own install rather than a
+`node_modules` symlinked from another checkout. Worktrees that Claude Code creates get this from the
+`WorktreeCreate` hook in `.claude/settings.json` (`tools/scripts/worktree-create.mjs`).
+
 ### Layout
 
 | Path                      | What                                                                           |

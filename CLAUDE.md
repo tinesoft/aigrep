@@ -2,6 +2,8 @@
 
 History is linear: rebase onto the integration branch, then fast-forward it (`git merge --ff-only`). Never create a merge commit.
 
+In a new Git worktree, run `pnpm install --prefer-offline` first. Why: `CONTRIBUTING.md`, "Development setup".
+
 ## Agent skills
 
 ### Issue tracker
