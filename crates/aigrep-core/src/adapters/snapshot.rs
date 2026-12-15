@@ -28,10 +28,28 @@ pub(crate) struct Snapshot {
 impl Snapshot {
     /// Copies `db` and its sidecars into a new temp dir under `parent`.
     pub(crate) fn take(db: &Path, parent: &Path) -> io::Result<Snapshot> {
-        fs::create_dir_all(parent)?;
-        let dir = tempfile::Builder::new()
-            .prefix("snapshot-")
-            .tempdir_in(parent)?;
+        // Another snapshot's drop removes `parent` once it is empty, so it can vanish while we
+        // create it (`create_dir_all` then fails with AlreadyExists) or before we create our dir
+        // in it (NotFound): retry both.
+        let mut attempts = 0;
+        let dir = loop {
+            let made = fs::create_dir_all(parent).and_then(|()| {
+                tempfile::Builder::new()
+                    .prefix("snapshot-")
+                    .tempdir_in(parent)
+            });
+            match made {
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::AlreadyExists
+                    ) && attempts < 16 =>
+                {
+                    attempts += 1
+                }
+                made => break made?,
+            }
+        };
         let copy = dir.path().join(db.file_name().unwrap_or_default());
         copy_writable(db, &copy)?;
         for suffix in SIDECARS {
@@ -66,9 +84,41 @@ impl Drop for Snapshot {
     fn drop(&mut self) {
         let parent = self.dir.path().parent().map(Path::to_path_buf);
         let _ = fs::remove_dir_all(self.dir.path());
-        // Leave no empty snapshots dir behind; another reader may still be using it.
+        // Leave no empty snapshots dir behind; another reader may still be using it, and a
+        // concurrent `take` recreates it if this races its creation.
         if let Some(parent) = parent {
             let _ = fs::remove_dir(parent);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    /// Each snapshot's drop removes the shared parent once it is empty; a take on another
+    /// thread must not fail because the parent vanished under it.
+    #[test]
+    fn concurrent_takes_all_succeed_while_others_drop() {
+        let base = tempfile::tempdir().unwrap();
+        let db = base.path().join("store.db");
+        fs::write(&db, b"db").unwrap();
+        let parent = base.path().join("snapshots");
+        let failures = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..500 {
+                        if Snapshot::take(&db, &parent).is_err() {
+                            failures.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                });
+            }
+        });
+        assert_eq!(failures.into_inner(), 0);
+        assert!(!parent.exists(), "the last drop leaves no snapshots dir");
     }
 }
