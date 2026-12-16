@@ -6,6 +6,9 @@
 // failed publish can be rerun. Run from the workspace root with RELEASE_TAG and
 // (optionally) ARTIFACTS_DIR set — see the npm-publish job in
 // .github/workflows/release.yml.
+//
+// With PACK_DIR set, it packs each package into PACK_DIR instead of publishing it, and
+// skips the platforms that have no archive: tools/scripts/npm-smoke.mjs uses this.
 
 import { execFileSync } from 'node:child_process';
 import {
@@ -22,6 +25,7 @@ import path from 'node:path';
 const RELEASE_TAG = process.env.RELEASE_TAG ?? '';
 const VERSION = RELEASE_TAG.replace(/^v/, '');
 const ARTIFACTS_DIR = process.env.ARTIFACTS_DIR ?? 'dist/artifacts';
+const PACK_DIR = process.env.PACK_DIR;
 
 // Shipped in every package: aigrep's licence and the notices of the code it copies.
 const LEGAL = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
@@ -77,6 +81,7 @@ function findArchive(target) {
             (f.endsWith('.tar.gz') || f.endsWith('.zip')),
     );
     if (!match) {
+        if (PACK_DIR) return null;
         throw new Error(
             `no build artifact found for ${target} (expected ${prefix}.{tar.gz,zip} in ${ARTIFACTS_DIR})`,
         );
@@ -98,6 +103,10 @@ function extract(archivePath, destDir) {
 
 function publishPlatformPackage(platform) {
     const archive = findArchive(platform.target);
+    if (!archive) {
+        console.log(`» no archive for ${platform.target}, not packed`);
+        return;
+    }
     // The scoped name's `/` would make mkdtemp look for a missing
     // `@aigrep/` parent dir, so flatten it for the temp-dir prefix.
     const work = mkdtempSync(
@@ -201,6 +210,15 @@ function isPublished(name) {
 }
 
 function publish(name, dir) {
+    if (PACK_DIR) {
+        console.log(`» packing ${name}@${VERSION}`);
+        execFileSync(
+            'npm',
+            ['pack', dir, '--pack-destination', PACK_DIR, '--silent'],
+            { stdio: ['ignore', 'ignore', 'inherit'] },
+        );
+        return;
+    }
     if (isPublished(name)) {
         console.log(`» ${name}@${VERSION} is already on npm, skipping`);
         return;

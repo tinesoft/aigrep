@@ -63,6 +63,11 @@ jobs:
       - name: Test
         run: pnpm nx run-many -t test
 
+      # Packs the npm packages, installs them and runs aigrep through npx and the shell
+      # wrapper, before anything is tagged or published.
+      - name: npm package smoke test
+        run: pnpm smoke:npm
+
   # ── 2. Version bump, changelog, tag ───────────────────────────────────────────
   version:
     name: Version & changelog
