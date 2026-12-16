@@ -245,7 +245,7 @@ with the next release, not on its own.
 
 Fast-forwarding `main` to `develop` (`git push origin develop:main`) runs
 `.github/workflows/release.yml`: it tests the tree, bumps the
-version, writes `CHANGELOG.md`, tags `v<version>`, cross-compiles both binaries for every platform,
+version, writes `CHANGELOG.md`, tags `v<version>`, cross-compiles the binary for every platform,
 attests them, uploads them (archives and the Windows MSI) to the GitHub Release, and publishes the
 crates to crates.io and the packages to npm (one per platform as `optionalDependencies` of
 `@aigrep/cli`, so `npx @aigrep/cli` needs no separate install).
