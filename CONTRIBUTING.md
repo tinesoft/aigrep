@@ -243,8 +243,9 @@ The crates and the npm package (`packages/aigrep`) share one version. A `fix` or
 releases only when it touches one of them: a change to `tools/scripts` or the workflows alone ships
 with the next release, not on its own.
 
-Fast-forwarding `main` to `develop` (`git push origin develop:main`) runs
-`.github/workflows/release.yml`: it tests the tree, bumps the
+Fast-forwarding `main` to `develop` with `pnpm release:promote` runs
+`.github/workflows/release.yml`. The script pushes only when CI passed on that exact `develop` commit
+(`--dry-run` checks without pushing). The workflow tests the tree, bumps the
 version, writes `CHANGELOG.md`, tags `v<version>`, cross-compiles the binary for every platform,
 attests them, uploads them (archives and the Windows MSI) to the GitHub Release, and publishes the
 crates to crates.io and the packages to npm (one per platform as `optionalDependencies` of

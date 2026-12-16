@@ -21,7 +21,8 @@
     "reset": "nx reset && rm -rf dist",
     "release": "nx release",
     "release:dry": "nx release --dry-run",
-    "smoke:npm": "node tools/scripts/npm-smoke.mjs"
+    "smoke:npm": "node tools/scripts/npm-smoke.mjs",
+    "release:promote": "node tools/scripts/release-promote.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.0.2",
