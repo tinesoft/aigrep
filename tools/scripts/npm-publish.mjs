@@ -109,12 +109,12 @@ function publishPlatformPackage(platform) {
     const binDir = path.join(pkgDir, 'bin');
     mkdirSync(binDir, { recursive: true });
 
-    // Both executables: `aigrep` and its short alias `aig` (the main
-    // package's bin/aigrep.js and bin/aig.js each launch their own).
+    // The one executable, launched by the main package's bin/aigrep.js.
     const exe = platform.os === 'win32' ? '.exe' : '';
-    for (const binName of [`aigrep${exe}`, `aig${exe}`]) {
-        cpSync(path.join(staged, binName), path.join(binDir, binName));
-    }
+    cpSync(
+        path.join(staged, `aigrep${exe}`),
+        path.join(binDir, `aigrep${exe}`),
+    );
     // The binaries carry the redaction regexes, so the notices travel with them.
     for (const doc of LEGAL) {
         cpSync(path.join(staged, doc), path.join(pkgDir, doc));
@@ -155,6 +155,7 @@ function publishMainPackage() {
     for (const doc of LEGAL) {
         cpSync(doc, path.join(work, doc));
     }
+    writeFileSync(path.join(work, 'README.md'), npmReadme());
 
     const pkgJsonPath = path.join(work, 'package.json');
     const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
@@ -165,6 +166,22 @@ function publishMainPackage() {
     writeFileSync(pkgJsonPath, JSON.stringify(pkgJson, null, 2) + '\n');
 
     publish(pkgJson.name, work);
+}
+
+/**
+ * The repo's README for the npm page. npm can't serve the repo's files, so its relative
+ * links point at GitHub at the release tag: images at their raw files, other files at
+ * their GitHub page.
+ */
+function npmReadme() {
+    const repo = 'https://github.com/tinesoft/aigrep';
+    const raw = `https://raw.githubusercontent.com/tinesoft/aigrep/${RELEASE_TAG}/`;
+    const blob = `${repo}/blob/${RELEASE_TAG}/`;
+    return readFileSync('README.md', 'utf8').replace(
+        /(\]\(|src="|srcset=")(?!https?:|#|mailto:)([^)"\s]+)/g,
+        (_, lead, target) =>
+            lead + (target.startsWith('assets/') ? raw : blob) + target,
+    );
 }
 
 /** Whether `name@VERSION` is already on npm (npm refuses to publish over it). */

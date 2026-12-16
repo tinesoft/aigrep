@@ -26,7 +26,7 @@ pub struct LiveOptions {
     /// Rescan on this interval when a root can't be watched (or `watch` is off).
     pub poll: Option<Duration>,
     /// While watching, look this often for the first store files of harnesses that have none
-    /// yet (nothing to watch): a harness installed while aig runs is followed from its first
+    /// yet (nothing to watch): a harness installed while aigrep runs is followed from its first
     /// session on.
     pub discover: Option<Duration>,
     /// Follow the stores at all (`[index] watch`). Off, there is neither watching nor polling:

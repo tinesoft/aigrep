@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/settings.rs
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 4 harnesses · 13 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ Settings ├─────────────────────────────────────────────────────────────╮  ╭─┤ About this setting ├───────────────────────╮   
    │                                                                          │  │                                              │   

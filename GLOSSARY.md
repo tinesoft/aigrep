@@ -80,8 +80,8 @@ stores. Copying a session into a new one (a fork) is not resume.
 _Avoid_: Reopen, continue
 
 **Shell hook**:
-A small `aig` shell function the user adds to their shell once, so that choosing a project in aig
-moves the shell into that folder when aig exits; without it, aig can only copy the path.
+A small `aigrep` shell function the user adds to their shell once, so that choosing a project in aigrep
+moves the shell into that folder when aigrep exits; without it, aigrep can only copy the path.
 _Avoid_: Shell integration, cd wrapper, alias
 
 ### Searching

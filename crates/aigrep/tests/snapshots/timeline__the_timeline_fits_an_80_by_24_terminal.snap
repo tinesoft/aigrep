@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/timeline.rs
 expression: h.screen()
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed …  4/4  Timeline   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed …  4/4  Timeline   ◖ dark  ◆ teal   
                                                                                 
    ╭─┤ search ├─────────────────────────────────────────────────────────────╮   
    │                                                                        │   

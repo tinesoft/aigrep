@@ -26,7 +26,7 @@ pub fn perform(effect: &Effect, out: &mut impl Write) -> io::Result<()> {
         // The caller suspends the TUI around this (see `tui::event_loop`).
         Effect::OpenEditor { argv, gui: false } => command(argv).status().map(|_| ()),
         Effect::Export { path, text } => write_export(path, text),
-        // stdout itself, not the terminal: `cd "$(aig)"` reads it.
+        // stdout itself, not the terminal: `cd "$(aigrep)"` reads it.
         Effect::Print(dir) => writeln!(io::stdout(), "{}", dir.display()),
     }
 }
@@ -48,7 +48,7 @@ fn resume(dir: &Path, argv: &[String]) -> io::Result<()> {
     Err(command(argv).current_dir(dir).exec())
 }
 
-/// Windows has no `exec`: spawn, wait with Ctrl-C ignored by aig, and exit with the child's code.
+/// Windows has no `exec`: spawn, wait with Ctrl-C ignored by aigrep, and exit with the child's code.
 #[cfg(windows)]
 fn resume(dir: &Path, argv: &[String]) -> io::Result<()> {
     std::env::set_current_dir(dir)?;
@@ -57,7 +57,7 @@ fn resume(dir: &Path, argv: &[String]) -> io::Result<()> {
     std::process::exit(status.code().unwrap_or(1))
 }
 
-/// Asks tmux, zellij, Windows Terminal or WezTerm for a pane; aig keeps running.
+/// Asks tmux, zellij, Windows Terminal or WezTerm for a pane; aigrep keeps running.
 fn open_pane(argv: &[String]) -> io::Result<()> {
     let out = command(argv).stdin(Stdio::null()).output()?;
     if out.status.success() {
@@ -157,7 +157,7 @@ fn append_hook(rc: &Path, text: &str) -> io::Result<()> {
         .write_all(add.as_bytes())
 }
 
-/// Writes the folder to the wrapper's temp file. aig never creates or deletes that file.
+/// Writes the folder to the wrapper's temp file. aigrep never creates or deletes that file.
 fn write_cd(file: &Path, dir: &Path) -> io::Result<()> {
     let mut f = OpenOptions::new().write(true).truncate(true).open(file)?;
     f.write_all(dir.to_string_lossy().as_bytes())
@@ -202,7 +202,7 @@ mod tests {
         };
         perform(&append, &mut term).unwrap();
         perform(&append, &mut term).unwrap();
-        let block = "# >>> aigrep >>>\naig init fish | source\n# <<< aigrep <<<\n";
+        let block = "# >>> aigrep >>>\naigrep init fish | source\n# <<< aigrep <<<\n";
         assert_eq!(fs::read_to_string(&rc).unwrap(), block);
 
         let file = dir.path().join("cd");

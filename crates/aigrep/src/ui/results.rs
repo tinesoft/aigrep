@@ -564,9 +564,9 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
         false,
     );
     let cmds = [
-        ("aig \"rate limit\" --harness cla --json", "as JSON"),
-        ("aig --file src/auth.rs", "by file"),
-        ("aig mcp", "for agents"),
+        ("aigrep \"retry\" --harness cla --json", "as JSON"),
+        ("aigrep --file src/auth.rs", "by file"),
+        ("aigrep mcp", "for agents"),
     ];
     // Like the Index block: a label column, then the command, when the widest pair fits;
     // otherwise the label goes under the command.

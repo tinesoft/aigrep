@@ -107,7 +107,7 @@ impl Accent {
 }
 
 choices!(
-    /// `[ui] open_on`: what aig shows when launched without a query.
+    /// `[ui] open_on`: what aigrep shows when launched without a query.
     OpenOn {
         #[default]
         Start = "start",

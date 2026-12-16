@@ -7,7 +7,7 @@ fn headless_search_prints_redacted_secrets() {
     let home = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../aigrep-core/tests/fixtures/secrets/home");
     let aigrep_home = tempfile::TempDir::new().unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_aig"))
+    let out = Command::new(env!("CARGO_BIN_EXE_aigrep"))
         .arg("planted token")
         .env("HOME", &home)
         .env("AIGREP_HOME", aigrep_home.path())

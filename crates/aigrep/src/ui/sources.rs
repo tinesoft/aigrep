@@ -215,7 +215,7 @@ fn details(app: &App) -> Vec<Detail> {
     } else if !s.found() {
         out.push(line(
             "status",
-            "store not found on this machine · aig checks again on every launch".into(),
+            "store not found on this machine · aigrep checks again on every launch".into(),
             p.fg,
             false,
         ));
@@ -238,7 +238,7 @@ fn details(app: &App) -> Vec<Detail> {
             ),
             Watch::Off => line(
                 "status",
-                "up to date · rescanned when aig starts".into(),
+                "up to date · rescanned when aigrep starts".into(),
                 p.fg,
                 false,
             ),

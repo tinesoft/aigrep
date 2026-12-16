@@ -34,10 +34,6 @@ categories = ['Development']
 name = 'aigrep'
 path = 'src/main.rs'
 
-[[bin]]
-name = 'aig'
-path = 'src/bin/aig.rs'
-
 [build-dependencies]
 winres = '0.1'
 

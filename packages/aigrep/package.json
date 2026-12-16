@@ -9,8 +9,7 @@
   },
   "homepage": "https://github.com/tinesoft/aigrep",
   "bin": {
-    "aigrep": "bin/aigrep.js",
-    "aig": "bin/aig.js"
+    "aigrep": "bin/aigrep.js"
   },
   "files": [
     "bin",

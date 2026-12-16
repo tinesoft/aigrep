@@ -8,7 +8,7 @@
 [![CI](https://github.com/tinesoft/aigrep/actions/workflows/ci.yml/badge.svg)](https://github.com/tinesoft/aigrep/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Crates.io](https://img.shields.io/crates/v/aigrep.svg)](https://crates.io/crates/aigrep)
-[![npm](https://img.shields.io/npm/v/aigrep.svg)](https://www.npmjs.com/package/aigrep)
+[![npm](https://img.shields.io/npm/v/@aigrep/cli.svg)](https://www.npmjs.com/package/@aigrep/cli)
 
 </div>
 
@@ -19,7 +19,7 @@ Code, Codex CLI, Cursor, Copilot, opencode, Aider, Kiro, Zed and 11 more), from 
 npx @aigrep/cli
 ```
 
-aigrep (short alias `aig`) indexes every session it finds into one local, redacted index. Search
+aigrep indexes every session it finds into one local, redacted index. Search
 them with free text and facets, read any transcript, then `cd` into its project or resume it in
 the harness it came from.
 
@@ -47,7 +47,7 @@ the harness it came from.
   day (`4`). Plus `S` for the table of sources, `s` for settings, and `:` for a palette of every
   command.
 - 📖 **A transcript reader** that jumps between hits with `n`/`N`.
-- ⚡ **Act on a hit.** `enter` cds your shell into its project when aig exits, `r` resumes the
+- ⚡ **Act on a hit.** `enter` cds your shell into its project when aigrep exits, `r` resumes the
   session in its own harness, `e` opens the project in your editor, `w` in a new terminal pane
   (tmux, zellij, Windows Terminal, WezTerm), and `y`/`c`/`p`/`x` copy the path, the nearest code
   block, the prompt, or export the session to Markdown.
@@ -100,7 +100,7 @@ fields or stores are missing, or the format is private and changes often) or **e
 | `gse` | goose           | partial      | `goose session --resume --session-id <id>`              |
 | `cnt` | Continue        | partial      | no resume by id                                         |
 
-`aig sources` prints where each store lives on your machine, how many sessions it holds and when it
+`aigrep sources` prints where each store lives on your machine, how many sessions it holds and when it
 was last indexed.
 
 ---
@@ -114,7 +114,7 @@ was last indexed.
 npx @aigrep/cli
 ```
 
-Or install it globally, which gives you both `aigrep` and `aig`:
+Or install it globally:
 
 ```sh
 npm install -g @aigrep/cli
@@ -141,8 +141,8 @@ curl -fsSL https://raw.githubusercontent.com/tinesoft/aigrep/main/install.sh | s
 <summary><strong>Windows</strong></summary>
 
 **Option 1: MSI installer (recommended).** Download `aigrep-*-x86_64-pc-windows-msvc.msi` from the
-[Releases page](https://github.com/tinesoft/aigrep/releases) and run it. It adds `aigrep` and `aig`
-to your `PATH` and appears in Add/Remove Programs.
+[Releases page](https://github.com/tinesoft/aigrep/releases) and run it. It adds `aigrep` to your
+`PATH` and appears in Add/Remove Programs.
 
 Silent install:
 
@@ -154,7 +154,7 @@ msiexec /i aigrep-*-x86_64-pc-windows-msvc.msi /quiet /norestart
 
 ```powershell
 Expand-Archive aigrep-*-x86_64-pc-windows-msvc.zip -DestinationPath aigrep
-Move-Item aigrep\*\aig*.exe "$env:USERPROFILE\.cargo\bin\"
+Move-Item aigrep\*\aigrep.exe "$env:USERPROFILE\.cargo\bin\"
 ```
 
 </details>
@@ -163,8 +163,8 @@ Move-Item aigrep\*\aig*.exe "$env:USERPROFILE\.cargo\bin\"
 <summary><strong>GitHub Releases (all platforms)</strong></summary>
 
 Download the archive for your platform from the
-[Releases page](https://github.com/tinesoft/aigrep/releases), extract it, and put `aigrep` and `aig`
-on your `PATH`.
+[Releases page](https://github.com/tinesoft/aigrep/releases), extract it, and put `aigrep` on
+your `PATH`.
 
 | Platform            | Archive                                     |
 | ------------------- | ------------------------------------------- |
@@ -205,7 +205,7 @@ cargo install aigrep
 git clone https://github.com/tinesoft/aigrep.git
 cd aigrep
 cargo build --release -p aigrep
-# Binaries: dist/target/release/aigrep and dist/target/release/aig
+# Binary: dist/target/release/aigrep
 ```
 
 </details>
@@ -218,27 +218,27 @@ Run with no arguments to open the TUI. The first run builds the index while you 
 only read the store files that changed, in the background, while you search.
 
 ```sh
-aig
+aigrep
 ```
 
 ### `cd` on exit
 
-`enter` on a hit cds your shell into the session's project when aig exits. A program can't change
+`enter` on a hit cds your shell into the session's project when aigrep exits. A program can't change
 its parent shell's directory, so this needs a small shell hook. Add one line to your shell's rc
-file (aig offers to do it for you the first time you press `enter`):
+file (aigrep offers to do it for you the first time you press `enter`):
 
 ```sh
-eval "$(aig init zsh)"                           # ~/.zshrc (bash: aig init bash)
-aig init fish | source                           # ~/.config/fish/config.fish
-Invoke-Expression (& aig init pwsh | Out-String) # PowerShell $PROFILE
+eval "$(aigrep init zsh)"                           # ~/.zshrc (bash: aigrep init bash)
+aigrep init fish | source                           # ~/.config/fish/config.fish
+Invoke-Expression (& aigrep init pwsh | Out-String) # PowerShell $PROFILE
 ```
 
 No hook? Change what `enter` does in Settings (`s`, **enter does**), saved as `[actions] on_enter`
 in `config.toml`:
 
 - `cd` (cd on exit, the default): the above.
-- `copy` (copy path): copy the project path and keep aig open.
-- `print` (print path): exit and print the project path on stdout, alone, so `cd "$(aig)"` works.
+- `copy` (copy path): copy the project path and keep aigrep open.
+- `print` (print path): exit and print the project path on stdout, alone, so `cd "$(aigrep)"` works.
 
 ### Keys
 
@@ -280,7 +280,7 @@ Give a query to print the hits instead of opening the TUI. Facets work as in the
 invalid token exits with status 2.
 
 ```sh
-$ aig "rate limit"
+$ aigrep "rate limit"
 cla · Claude Code · 5 hits · 3 sessions
   2026-11-02 14:09  /tmp/demo  ⎇ main  11111111  3 hits
     ▸ Why does the API client keep failing with a Rate Limit error?
@@ -292,15 +292,15 @@ cla · Claude Code · 5 hits · 3 sessions
 ```
 
 ```sh
-aig "rate limit" --harness cla,cdx --after 30d     # same as: aig "rate limit harness:cla,cdx after:30d"
-aig 'panic!\(.*\)' --mode regex --role agent
-aig "retry" --json | jq -r .source_path            # one JSON line per hit
-aig --file src/auth.rs                             # every session that touched a file
-aig sources                                        # every harness, its stores and status
-aig index --rebuild                                # rebuild the index from scratch
+aigrep "rate limit" --harness cla,cdx --after 30d     # same as: aigrep "rate limit harness:cla,cdx after:30d"
+aigrep 'panic!\(.*\)' --mode regex --role agent
+aigrep "retry" --json | jq -r .source_path            # one JSON line per hit
+aigrep --file src/auth.rs                             # every session that touched a file
+aigrep sources                                        # every harness, its stores and status
+aigrep index --rebuild                                # rebuild the index from scratch
 ```
 
-Run `aig --help` for every option. `aig mcp` and `aig index --semantic` (semantic search) are
+Run `aigrep --help` for every option. `aigrep mcp` and `aigrep index --semantic` (semantic search) are
 planned for v1.1.
 
 ### Configuration and data

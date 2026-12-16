@@ -1,4 +1,4 @@
-//! The `aigrep` program, shared by the `aigrep` and `aig` binaries.
+//! The `aigrep` program, run by the `aigrep` binary.
 
 pub mod app;
 /// The one `config.toml`, owned by the core.
@@ -74,9 +74,9 @@ enum Command {
     },
     /// Serve the index over MCP (coming in v1.1).
     Mcp,
-    /// Print the shell hook that lets `enter` cd into a project when aig exits.
-    /// Add `eval "$(aig init zsh)"` (bash alike), `aig init fish | source` or
-    /// `Invoke-Expression (& aig init pwsh | Out-String)` to your shell's rc file.
+    /// Print the shell hook that lets `enter` cd into a project when aigrep exits.
+    /// Add `eval "$(aigrep init zsh)"` (bash alike), `aigrep init fish | source` or
+    /// `Invoke-Expression (& aigrep init pwsh | Out-String)` to your shell's rc file.
     Init {
         /// zsh, bash, fish or pwsh.
         shell: String,
@@ -115,7 +115,7 @@ pub fn run() -> ExitCode {
     let outcome = if let Some(command) = &cli.command {
         match command {
             Command::Mcp => {
-                println!("aig mcp is coming in v1.1: the MCP server isn't available yet.");
+                println!("aigrep mcp is coming in v1.1: the MCP server isn't available yet.");
                 Ok(())
             }
             Command::Index { semantic: true, .. } => {

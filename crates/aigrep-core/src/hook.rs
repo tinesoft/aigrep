@@ -1,24 +1,24 @@
 //! The shell hook that lets `enter` cd the user's shell on exit (part of the actions model):
-//! the `aig()` wrapper `aig init <shell>` prints, the line or block appended to the rc file,
+//! the `aigrep()` wrapper `aigrep init <shell>` prints, the line or block appended to the rc file,
 //! which rc file each shell reads, and whether a file already holds a hook. Pure: reading and
 //! writing files is the binary's job.
 //!
-//! The handoff: the wrapper makes a temp file, runs the real `aig` with `AIGREP_CD_FILE` set to
-//! it, then `cd`s into the path aig wrote there (if any) and deletes it. aig only writes that file,
+//! The handoff: the wrapper makes a temp file, runs the real `aigrep` with `AIGREP_CD_FILE` set to
+//! it, then `cd`s into the path aigrep wrote there (if any) and deletes it. aigrep only writes that file,
 //! and only when the variable is set, so the hook is active exactly when it is set.
 
 use std::path::PathBuf;
 
 use crate::Env;
 
-/// The variable the wrapper sets to the temp file aig writes the target folder to.
+/// The variable the wrapper sets to the temp file aigrep writes the target folder to.
 pub const CD_FILE_VAR: &str = "AIGREP_CD_FILE";
 
-/// Opening and closing markers of the block aig appends to an rc file.
+/// Opening and closing markers of the block aigrep appends to an rc file.
 pub const BEGIN: &str = "# >>> aigrep >>>";
 pub const END: &str = "# <<< aigrep <<<";
 
-/// What `aig init <other>` says.
+/// What `aigrep init <other>` says.
 pub const UNSUPPORTED: &str = "unsupported shell · supported: zsh bash fish pwsh";
 
 /// A shell the hook supports, in the modal's tab order.
@@ -53,30 +53,30 @@ impl Shell {
         }
     }
 
-    /// The line that installs the hook when `aig` is on `PATH`.
+    /// The line that installs the hook when `aigrep` is on `PATH`.
     pub fn init_line(self) -> String {
         match self {
-            Shell::Fish => "aig init fish | source".into(),
-            Shell::Pwsh => "Invoke-Expression (& aig init pwsh | Out-String)".into(),
-            sh => format!("eval \"$(aig init {})\"", sh.name()),
+            Shell::Fish => "aigrep init fish | source".into(),
+            Shell::Pwsh => "Invoke-Expression (& aigrep init pwsh | Out-String)".into(),
+            sh => format!("eval \"$(aigrep init {})\"", sh.name()),
         }
     }
 
-    /// The `aig()` wrapper `aig init <shell>` prints. It runs `aig` from `PATH`, or `npx -y aigrep`
+    /// The `aigrep()` wrapper `aigrep init <shell>` prints. It runs `aigrep` from `PATH`, or `npx -y @aigrep/cli`
     /// when there is none, so the same text also works as the static rc block.
     pub fn wrapper(self) -> String {
         match self {
-            Shell::Zsh => posix_wrapper("whence -p aig"),
-            Shell::Bash => posix_wrapper("type -P aig"),
+            Shell::Zsh => posix_wrapper("whence -p aigrep"),
+            Shell::Bash => posix_wrapper("type -P aigrep"),
             Shell::Fish => FISH.into(),
             Shell::Pwsh => PWSH.into(),
         }
     }
 
-    /// What aig appends to the rc file: the [`init_line`](Self::init_line) when `aig` is on
+    /// What aigrep appends to the rc file: the [`init_line`](Self::init_line) when `aigrep` is on
     /// `PATH`, else the whole [`wrapper`](Self::wrapper), between [`BEGIN`] and [`END`].
-    pub fn rc_block(self, aig_on_path: bool) -> String {
-        let body = if aig_on_path {
+    pub fn rc_block(self, aigrep_on_path: bool) -> String {
+        let body = if aigrep_on_path {
             self.init_line()
         } else {
             self.wrapper().trim_end().to_string()
@@ -87,13 +87,13 @@ impl Shell {
 
 fn posix_wrapper(which: &str) -> String {
     format!(
-        r#"aig() {{
+        r#"aigrep() {{
   local aigrep_cd_file aigrep_status
   aigrep_cd_file="$(mktemp -t aigrep-cd.XXXXXX)" || return
   if {which} >/dev/null 2>&1; then
-    AIGREP_CD_FILE="$aigrep_cd_file" command aig "$@"
+    AIGREP_CD_FILE="$aigrep_cd_file" command aigrep "$@"
   else
-    AIGREP_CD_FILE="$aigrep_cd_file" npx -y aigrep "$@"
+    AIGREP_CD_FILE="$aigrep_cd_file" npx -y @aigrep/cli "$@"
   fi
   aigrep_status=$?
   if [ -s "$aigrep_cd_file" ]; then
@@ -106,12 +106,12 @@ fn posix_wrapper(which: &str) -> String {
     )
 }
 
-const FISH: &str = r#"function aig --description 'aigrep: cd into the picked project on exit'
+const FISH: &str = r#"function aigrep --description 'aigrep: cd into the picked project on exit'
     set -l aigrep_cd_file (mktemp -t aigrep-cd.XXXXXX); or return
-    if command -q aig
-        AIGREP_CD_FILE=$aigrep_cd_file command aig $argv
+    if command -q aigrep
+        AIGREP_CD_FILE=$aigrep_cd_file command aigrep $argv
     else
-        AIGREP_CD_FILE=$aigrep_cd_file npx -y aigrep $argv
+        AIGREP_CD_FILE=$aigrep_cd_file npx -y @aigrep/cli $argv
     end
     set -l aigrep_status $status
     if test -s "$aigrep_cd_file"
@@ -122,13 +122,13 @@ const FISH: &str = r#"function aig --description 'aigrep: cd into the picked pro
 end
 "#;
 
-const PWSH: &str = r#"function aig {
+const PWSH: &str = r#"function aigrep {
     $aigrepCdFile = (New-TemporaryFile).FullName
-    $aigrepBin = Get-Command -Name aig -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $aigrepBin = Get-Command -Name aigrep -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $aigrepPrevious = $env:AIGREP_CD_FILE
     $env:AIGREP_CD_FILE = $aigrepCdFile
     try {
-        if ($aigrepBin) { & $aigrepBin.Source @args } else { & npx -y aigrep @args }
+        if ($aigrepBin) { & $aigrepBin.Source @args } else { & npx -y @aigrep/cli @args }
     } finally {
         $env:AIGREP_CD_FILE = $aigrepPrevious
         $aigrepTarget = Get-Content -LiteralPath $aigrepCdFile -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
@@ -138,13 +138,10 @@ const PWSH: &str = r#"function aig {
 }
 "#;
 
-/// Whether an rc file already holds a hook: the marker, or any line running `aig init` or
-/// `aigrep init` (a hook added by hand counts).
+/// Whether an rc file already holds a hook: the marker, or any line running `aigrep init` (a
+/// hook added by hand counts).
 pub fn has_hook(rc: &str) -> bool {
-    rc.contains(BEGIN)
-        || rc
-            .lines()
-            .any(|l| l.contains("aig init") || l.contains("aigrep init"))
+    rc.contains(BEGIN) || rc.lines().any(|l| l.contains("aigrep init"))
 }
 
 /// The text to append to an rc file holding `existing` (`None`: the file doesn't exist), or
@@ -248,7 +245,7 @@ pub fn rc_file(shell: Shell, platform: Platform, env: &Env) -> PathBuf {
     }
 }
 
-/// Whether aig runs under Windows PowerShell 5.1 rather than PowerShell 7: 5.1 puts its own user
+/// Whether aigrep runs under Windows PowerShell 5.1 rather than PowerShell 7: 5.1 puts its own user
 /// module folder (`Documents\WindowsPowerShell\Modules`) first in `PSModulePath`; 7 puts
 /// `Documents\PowerShell\Modules` first.
 fn windows_powershell(env: &Env) -> bool {
@@ -335,9 +332,9 @@ mod tests {
     #[test]
     fn a_marker_or_any_init_line_counts_as_a_hook() {
         assert!(has_hook("x\n# >>> aigrep >>>\n…"));
-        assert!(has_hook("alias ll='ls -l'\neval \"$(aig init zsh)\"\n"));
+        assert!(has_hook("alias ll='ls -l'\neval \"$(aigrep init zsh)\"\n"));
         assert!(has_hook("aigrep init fish | source\n"));
-        assert!(!has_hook("alias aig='aigrep'\n"));
+        assert!(!has_hook("alias aigrep='aigrep'\n"));
     }
 
     #[test]
@@ -345,7 +342,7 @@ mod tests {
         let block = Shell::Zsh.rc_block(true);
         assert_eq!(
             block,
-            "# >>> aigrep >>>\neval \"$(aig init zsh)\"\n# <<< aigrep <<<\n"
+            "# >>> aigrep >>>\neval \"$(aigrep init zsh)\"\n# <<< aigrep <<<\n"
         );
         assert_eq!(append_text(None, &block), Some(block.clone()));
         assert_eq!(
@@ -363,12 +360,12 @@ mod tests {
     #[test]
     fn the_static_block_holds_the_wrapper_with_the_npx_fallback() {
         let block = Shell::Fish.rc_block(false);
-        assert!(block.starts_with("# >>> aigrep >>>\nfunction aig"));
-        assert!(block.contains("npx -y aigrep"));
+        assert!(block.starts_with("# >>> aigrep >>>\nfunction aigrep"));
+        assert!(block.contains("npx -y @aigrep/cli"));
         assert!(block.ends_with("end\n# <<< aigrep <<<\n"));
         assert_eq!(
             Shell::Pwsh.init_line(),
-            "Invoke-Expression (& aig init pwsh | Out-String)"
+            "Invoke-Expression (& aigrep init pwsh | Out-String)"
         );
     }
 }

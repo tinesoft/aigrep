@@ -133,10 +133,10 @@ fn resume(c: &mut Canvas, app: &mut App) {
     };
     c.text(b.x + 15, b.y + 6, &branch, col, panel, false);
     c.text(b.x + 3, b.y + 7, "runs in", p.dim, panel, false);
-    let runs = "this terminal · aig exits first";
+    let runs = "this terminal · aigrep exits first";
     c.text(b.x + 15, b.y + 7, runs, p.fg, panel, false);
 
-    let note = "aig only reads the store; the harness picks up where it stopped.";
+    let note = "aigrep only reads the store; the harness picks up where it stopped.";
     c.text(b.x + 3, b.y + 9, note, p.dim, panel, false);
     let no_pane = app.pane().is_none();
     if no_pane {
@@ -394,8 +394,8 @@ fn quit(c: &mut Canvas, app: &mut App) {
     let p = c.p;
     let panel = Some(p.panel);
     let msg = match app.hook_added() {
-        Some(rc) => format!("aig only added the shell hook to {rc}."),
-        None => "Nothing was changed — aig is read-only.".into(),
+        Some(rc) => format!("aigrep only added the shell hook to {rc}."),
+        None => "Nothing was changed — aigrep is read-only.".into(),
     };
     c.text(b.x + 3, b.y + 2, &msg, p.dim, panel, false);
     if let Some(dir) = app.pending_cd().filter(|_| !app.exit_effects().is_empty()) {
@@ -415,12 +415,12 @@ fn quit(c: &mut Canvas, app: &mut App) {
 }
 
 /// One-time setup of the shell hook: shell tabs, the rc file and the line (or the static block
-/// when `aig` isn't on `PATH`), what it does.
+/// when `aigrep` isn't on `PATH`), what it does.
 fn hook(c: &mut Canvas, app: &mut App) {
     let b = centered(c, app, 86, 17, "One-time setup · shell hook");
     let p = c.p;
     let panel = Some(p.panel);
-    let intro = "To let enter cd into a project when aig exits, add this hook to your shell:";
+    let intro = "To let enter cd into a project when aigrep exits, add this hook to your shell:";
     c.text(b.x + 3, b.y + 2, intro, p.fg, panel, false);
     let (current, rc) = app.hook_tab();
     let rc = app.display_path(rc);
@@ -445,19 +445,19 @@ fn hook(c: &mut Canvas, app: &mut App) {
     let alt = Some(p.panel_alt);
     c.fill(b.x + 3, b.y + 5, b.w - 6, 3, p.panel_alt);
     c.text(b.x + 5, b.y + 5, &format!("# {rc}"), p.faint, alt, false);
-    if app.aig_on_path() {
+    if app.aigrep_on_path() {
         c.text(b.x + 5, b.y + 6, &app.hook_line(), p.fg, alt, true);
     } else {
         let lines = app.hook_line().lines().count() - 2;
-        let head = format!("{BEGIN} · aig() wrapper, {lines} lines · {END}");
+        let head = format!("{BEGIN} · aigrep() wrapper, {lines} lines · {END}");
         c.text(b.x + 5, b.y + 6, &head, p.fg, alt, true);
-        let why = "aig isn't on PATH: the wrapper runs npx -y aigrep";
+        let why = "aigrep isn't on PATH: the wrapper runs npx -y @aigrep/cli";
         c.text(b.x + 5, b.y + 7, why, p.faint, alt, false);
     }
     c.text(b.x + 3, b.y + 9, "what it does", p.dim, panel, false);
-    let does = "defines a small aig() wrapper: aig writes the folder you picked";
+    let does = "defines an aigrep() wrapper: aigrep writes the folder you picked";
     c.text(b.x + 17, b.y + 9, does, p.fg, panel, false);
-    let then = "to a temp file, the wrapper runs cd after aig exits.";
+    let then = "to a temp file, the wrapper runs cd after aigrep exits.";
     c.text(b.x + 17, b.y + 10, then, p.fg, panel, false);
     c.text(b.x + 3, b.y + 11, "without it", p.dim, panel, false);
     let without = "y still copies the path — you can cd yourself.";
@@ -589,7 +589,7 @@ fn redaction_off(c: &mut Canvas, app: &mut App, b: Rect32) {
     c.text(b.x + 3, b.y + 4, previews, p.dim, panel, false);
     let scrollback = "Revealing shows them on screen and in your terminal scrollback.";
     c.text(b.x + 3, b.y + 7, scrollback, p.fg, panel, false);
-    let never = "aig never writes them anywhere; the status bar says redaction off.";
+    let never = "aigrep never writes them anywhere; the status bar says redaction off.";
     c.text(b.x + 3, b.y + 8, never, p.dim, panel, false);
     keys(
         c,
@@ -651,7 +651,7 @@ fn reveal(c: &mut Canvas, app: &mut App) {
     }
     let scrollback = "Revealing shows it on screen and in your terminal scrollback.";
     c.text(b.x + 3, b.y + 7, scrollback, p.fg, panel, false);
-    let never = "aig never writes it anywhere; redaction returns when you leave the session.";
+    let never = "aigrep never writes it anywhere; redaction returns when you leave the session.";
     c.text(b.x + 3, b.y + 8, never, p.dim, panel, false);
     keys(
         c,

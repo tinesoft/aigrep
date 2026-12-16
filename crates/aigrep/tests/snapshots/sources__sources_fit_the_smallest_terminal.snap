@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/sources.rs
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 4 ha…  ◫ Sources   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 ha…  ◫ Sources   ◖ dark  ◆ teal   
                                                                                 
    ╭─┤ Sources · 19 harness adapters · 4 found ├────────────────────────────╮   
    │  harness                    support      sessions     size  status     │   
@@ -20,7 +20,7 @@ expression: screen
    │    reads     messages, tool calls, diffs, shell commands, model, cwd…  │   
    │    resume    $ claude --resume <session-id> · from the project folde…  │   
    │    warning   1 unreadable record · first: line 21: key must be a str…  │   
-   │    status    up to date · rescanned when aig starts                    │   
+   │    status    up to date · rescanned when aigrep starts                 │   
    ╰─┤ 1–7 of 19 ├──────────────────────────────────────────────────────────╯   
                                                                                 
    ↑↓ move  ·  enter reindex  ·  esc back                              ? help   

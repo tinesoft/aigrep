@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/reader.rs
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 4 harnesses · 13 sessions · 0.00s                       ≣ Transcript   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                       ≣ Transcript   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ Transcript ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │   cla  Claude Code  /tmp/demo  ⎇ main  claude-opus-5-5  2026-11-02 14:03  · 6 min                                  hit 1/3 │   

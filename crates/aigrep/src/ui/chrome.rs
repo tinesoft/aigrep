@@ -32,7 +32,7 @@ pub fn header(c: &mut Canvas, app: &mut App) {
     c.text(10, 0, "aigrep", p.accent, hb, true);
     app.hits.reg(3, 0, 13, 1, Click::GoHome);
     c.text(17, 0, "›", p.faint, hb, false);
-    c.text(19, 0, &npx_label(), p.dim, hb, false);
+    c.text(19, 0, NPX_LABEL, p.dim, hb, false);
 
     let pos = match app.screen() {
         Screen::Start => "⌕ Search".to_string(),
@@ -72,12 +72,8 @@ pub fn header(c: &mut Canvas, app: &mut App) {
     c.text(36, 0, &clip(&summary, x - 38), p.faint, hb, false);
 }
 
-/// `npx aigrep@<major>.<minor>`.
-fn npx_label() -> String {
-    let v = env!("CARGO_PKG_VERSION");
-    let mm: Vec<&str> = v.split('.').take(2).collect();
-    format!("npx aigrep@{}", mm.join("."))
-}
+/// How to run aigrep with no install: the npm package (its one bin is `aigrep`).
+const NPX_LABEL: &str = "npx @aigrep/cli";
 
 pub const MODES: [(&str, Option<MatchMode>); 4] = [
     ("literal", Some(MatchMode::Literal)),

@@ -24,7 +24,7 @@ pub enum Clipboard {
     /// OSC 52 only: over SSH, or on Linux with no display (devcontainers).
     Terminal,
     /// arboard, falling back to OSC 52 when it fails. On Linux OSC 52 is sent as well, since
-    /// arboard's contents can vanish when aig exits without a clipboard manager.
+    /// arboard's contents can vanish when aigrep exits without a clipboard manager.
     System { also_terminal: bool },
 }
 

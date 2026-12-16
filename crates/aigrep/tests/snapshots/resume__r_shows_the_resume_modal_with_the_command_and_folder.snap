@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/resume.rs
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 5 harnesses · 15 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 5 harnesses · 15 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   
@@ -22,9 +22,9 @@ expression: screen
    │    ▾ 2026-10-20 09:│  command     $ claude --resume 11111111-1111-4111-8111-111111111111              │der deleted  1 hit  │   
    │────────────────────│  in          /tmp/demo ● exists                                                  │────────────────────│   
    │  ▍ context ±3 ·  cl│  branch      ⎇ main                                                              │ v open transcript  │   
-   │▌   14:03 ▸  Why doe│  runs in     this terminal · aig exits first                                     │                    │   
+   │▌   14:03 ▸  Why doe│  runs in     this terminal · aigrep exits first                                  │                    │   
    │    14:04 ◇  Let me │                                                                                  │                    │   
-   │    14:04 ⚙  Grep /t│  aig only reads the store; the harness picks up where it stopped.                │                    │   
+   │    14:04 ⚙  Grep /t│  aigrep only reads the store; the harness picks up where it stopped.             │                    │   
    │    14:05 ◇  The cli│  w: needs tmux, zellij, Windows Terminal or WezTerm                              │                    │   
    │    14:05 ‹› let del│  [enter] resume   [w] in a new pane   [c] copy command   [esc] cancel            │                    │   
    │    14:05 ◇  That sp│                                                                                  │                    │   
@@ -32,9 +32,9 @@ expression: screen
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
    ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
    │                            │  │                                  │  │                                                      │   
-   │   cla  ███████████       5 │  │  sessions  15 in 6 stores        │  │  as JSON     $ aig "rate limit" --harness cla --json │   
-   │                            │  │  on disk   23 KB · index ▒▒ KB   │  │  by file     $ aig --file src/auth.rs                │   
-   │                            │  │  updated   now · incremental     │  │  for agents  $ aig mcp                               │   
+   │   cla  ███████████       5 │  │  sessions  15 in 6 stores        │  │  as JSON     $ aigrep "retry" --harness cla --json   │   
+   │                            │  │  on disk   23 KB · index ▒▒ KB   │  │  by file     $ aigrep --file src/auth.rs             │   
+   │                            │  │  updated   now · incremental     │  │  for agents  $ aigrep mcp                            │   
    │                            │  │  watching  off · rescan on start │  │                                                      │   
    │                            │  │  semantic  off                   │  │                                                      │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   

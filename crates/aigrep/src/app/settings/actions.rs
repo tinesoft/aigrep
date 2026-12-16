@@ -52,7 +52,7 @@ pub(super) const ROWS: &[Setting] = &[
     Setting {
         key: None,
         label: "shell hook",
-        desc: "Lets enter cd into a project after aig exits. Added once with aig init.",
+        desc: "Lets enter cd into a project after aigrep exits. Added once with aigrep init.",
         value: |app| {
             if app.opts.hook.cd_file.is_some() {
                 Value {

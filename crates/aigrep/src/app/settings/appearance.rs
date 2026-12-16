@@ -25,7 +25,7 @@ pub(super) const ROWS: &[Setting] = &[
     Setting {
         key: Some("ui.open_on"),
         label: "open on",
-        desc: "What aig shows when launched without a query: the big search box, or straight \
+        desc: "What aigrep shows when launched without a query: the big search box, or straight \
                into the last layout with your previous query.",
         value: |app| {
             Value::choice(match app.config.ui.open_on {

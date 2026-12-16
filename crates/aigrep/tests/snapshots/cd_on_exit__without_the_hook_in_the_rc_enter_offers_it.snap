@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/cd_on_exit.rs
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   
@@ -15,15 +15,15 @@ expression: screen
    │  ▾  cla  Claude Code ● Anthropic                                                                      5 hits · 3 sessions  │   
    │    ▾ 2026-11-02 14╭─┤ One-time setup · shell hook ├────────────────────────────────────────────────────╮ 11111111  3 hits  │   
    │▌       ▸  Why does│                                                                                    │  14:03  ▰▰▰▰▰▰▰▰  │   
-   │        ◇  The clie│  To let enter cd into a project when aig exits, add this hook to your shell:       │  14:05  ▰▰▰▰▰▰▰▰  │   
+   │        ◇  The clie│  To let enter cd into a project when aigrep exits, add this hook to your shell:    │  14:05  ▰▰▰▰▰▰▰▰  │   
    │        ▸  /compact│                                                                                    │  14:09  ▰▰▰▰▰▰▰▰  │   
    │    ▾ 2026-11-02 14│   zsh  ·  bash  ·  fish  ·  pwsh                                                   │  agent-a1  1 hit  │   
    │        ▸  Find eve│    # ~/.zshrc                                                                      │  14:05  ▰▰▰▰▰▰▰▱  │   
-   │    ▾ 2026-10-20 09│    eval "$(aig init zsh)"                                                          │er deleted  1 hit  │   
+   │    ▾ 2026-10-20 09│    eval "$(aigrep init zsh)"                                                       │er deleted  1 hit  │   
    │───────────────────│                                                                                    │───────────────────│   
    │  ▍ context ±3 ·  c│                                                                                    │v open transcript  │   
-   │▌   14:03 ▸  Why do│  what it does  defines a small aig() wrapper: aig writes the folder you picked     │                   │   
-   │    14:04 ◇  Let me│                to a temp file, the wrapper runs cd after aig exits.                │                   │   
+   │▌   14:03 ▸  Why do│  what it does  defines an aigrep() wrapper: aigrep writes the folder you picked    │                   │   
+   │    14:04 ◇  Let me│                to a temp file, the wrapper runs cd after aigrep exits.             │                   │   
    │    14:04 ⚙  Grep /│  without it    y still copies the path — you can cd yourself.                      │                   │   
    │    14:05 ◇  The cl│                                                                                    │                   │   
    │    14:05 ‹› let de│                                                                                    │                   │   
@@ -32,9 +32,9 @@ expression: screen
    ╰───────────────────╰────────────────────────────────────────────────────────────────────────────────────╯───────────────────╯   
    ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
    │                            │  │                                  │  │                                                      │   
-   │   cla  ███████████       5 │  │  sessions  13 in 5 stores        │  │  as JSON     $ aig "rate limit" --harness cla --json │   
-   │                            │  │  on disk   22 KB · index ▒▒ KB   │  │  by file     $ aig --file src/auth.rs                │   
-   │                            │  │  updated   now · incremental     │  │  for agents  $ aig mcp                               │   
+   │   cla  ███████████       5 │  │  sessions  13 in 5 stores        │  │  as JSON     $ aigrep "retry" --harness cla --json   │   
+   │                            │  │  on disk   22 KB · index ▒▒ KB   │  │  by file     $ aigrep --file src/auth.rs             │   
+   │                            │  │  updated   now · incremental     │  │  for agents  $ aigrep mcp                            │   
    │                            │  │  watching  off · rescan on start │  │                                                      │   
    │                            │  │  semantic  off                   │  │                                                      │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   

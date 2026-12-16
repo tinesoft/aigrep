@@ -23,7 +23,7 @@ fn select(h: &mut Harness, label: &str) {
     panic!("no row {label}:\n{}", h.screen());
 }
 
-/// Writes a Claude Code session saying "`word` appeared while aig ran".
+/// Writes a Claude Code session saying "`word` appeared while aigrep ran".
 fn add_session(home: &Path, word: &str) {
     let dir = home.join(".claude/projects/-tmp-live");
     fs::create_dir_all(&dir).unwrap();
@@ -32,7 +32,7 @@ fn add_session(home: &Path, word: &str) {
         concat!(
             r#"{{"type":"user","cwd":"/tmp/live","sessionId":"{id}","gitBranch":"main","#,
             r#""timestamp":"2026-12-01T10:00:00.000Z","uuid":"u-live","#,
-            r#""message":{{"role":"user","content":"{word} appeared while aig ran"}}}}"#
+            r#""message":{{"role":"user","content":"{word} appeared while aigrep ran"}}}}"#
         ),
         id = id,
         word = word,

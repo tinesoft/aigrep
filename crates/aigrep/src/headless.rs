@@ -69,7 +69,7 @@ pub fn print_json(results: &Search, out: &mut impl Write) -> io::Result<()> {
     Ok(())
 }
 
-/// Sessions grouped by harness, as plain text (`aig --file`).
+/// Sessions grouped by harness, as plain text (`aigrep --file`).
 pub fn print_sessions(sessions: &[SessionSummary], out: &mut impl Write) -> io::Result<()> {
     if sessions.is_empty() {
         return writeln!(out, "0 sessions");
@@ -96,7 +96,7 @@ pub fn print_sessions(sessions: &[SessionSummary], out: &mut impl Write) -> io::
     writeln!(out, "\n{}", count(sessions.len(), "session"))
 }
 
-/// One JSON line per session (`aig --file --json`).
+/// One JSON line per session (`aigrep --file --json`).
 pub fn print_sessions_json(sessions: &[SessionSummary], out: &mut impl Write) -> io::Result<()> {
     for s in sessions {
         writeln!(out, "{}", session_json(s))?;

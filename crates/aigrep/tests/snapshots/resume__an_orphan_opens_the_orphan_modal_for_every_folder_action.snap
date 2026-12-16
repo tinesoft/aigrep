@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/resume.rs
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 5 harnesses · 15 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 5 harnesses · 15 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   
@@ -32,9 +32,9 @@ expression: screen
    ╰────────────────────╰──────────────────────────────────────────────────────────────────────────────────╯────────────────────╯   
    ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
    │                            │  │                                  │  │                                                      │   
-   │   cla  ███████████       5 │  │  sessions  15 in 6 stores        │  │  as JSON     $ aig "rate limit" --harness cla --json │   
-   │                            │  │  on disk   23 KB · index ▒▒ KB   │  │  by file     $ aig --file src/auth.rs                │   
-   │                            │  │  updated   now · incremental     │  │  for agents  $ aig mcp                               │   
+   │   cla  ███████████       5 │  │  sessions  15 in 6 stores        │  │  as JSON     $ aigrep "retry" --harness cla --json   │   
+   │                            │  │  on disk   23 KB · index ▒▒ KB   │  │  by file     $ aigrep --file src/auth.rs             │   
+   │                            │  │  updated   now · incremental     │  │  for agents  $ aigrep mcp                            │   
    │                            │  │  watching  off · rescan on start │  │                                                      │   
    │                            │  │  semantic  off                   │  │                                                      │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   

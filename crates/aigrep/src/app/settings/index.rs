@@ -12,7 +12,7 @@ pub(super) const ROWS: &[Setting] = &[
     Setting {
         key: Some("index.watch"),
         label: "watch stores live",
-        desc: "Re-index as harnesses write new sessions. Off: aig rescans on every launch instead.",
+        desc: "Re-index as harnesses write new sessions. Off: aigrep rescans on every launch instead.",
         value: |app| Value::flag(app.config.index.watch),
         step: |app, _| {
             app.config.index.watch ^= true;

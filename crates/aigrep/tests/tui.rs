@@ -255,7 +255,7 @@ fn quit_modal() {
     h.search("rate limit");
     assert_eq!(h.key(KeyCode::Char('q')), Control::Continue);
     let screen = h.screen();
-    assert!(screen.contains("Nothing was changed — aig is read-only."));
+    assert!(screen.contains("Nothing was changed — aigrep is read-only."));
     insta::assert_snapshot!(screen);
     h.click_text("[esc] stay");
     assert_eq!(h.app.modal(), None);

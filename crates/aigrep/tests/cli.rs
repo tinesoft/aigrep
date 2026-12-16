@@ -7,42 +7,38 @@ fn run(bin: &str, arg: &str) -> String {
 }
 
 #[test]
-fn both_binaries_print_the_version() {
+fn the_binary_prints_the_version() {
     let version = env!("CARGO_PKG_VERSION");
-    for bin in [env!("CARGO_BIN_EXE_aigrep"), env!("CARGO_BIN_EXE_aig")] {
-        assert!(run(bin, "--version").contains(version));
-    }
+    assert!(run(env!("CARGO_BIN_EXE_aigrep"), "--version").contains(version));
 }
 
 #[test]
-fn help_names_the_invoked_binary() {
-    for (bin, name) in [
-        (env!("CARGO_BIN_EXE_aigrep"), "aigrep"),
-        (env!("CARGO_BIN_EXE_aig"), "aig"),
-    ] {
-        let usage = run(bin, "--help")
-            .lines()
-            .find(|l| l.starts_with("Usage: "))
-            .map(str::to_owned);
-        let usage_bin = usage.as_deref().and_then(|l| l.split_whitespace().nth(1));
-        assert_eq!(usage_bin, Some(name), "usage line was {usage:?}");
-    }
+fn help_names_the_binary() {
+    let usage = run(env!("CARGO_BIN_EXE_aigrep"), "--help")
+        .lines()
+        .find(|l| l.starts_with("Usage: "))
+        .map(str::to_owned);
+    let usage_bin = usage.as_deref().and_then(|l| l.split_whitespace().nth(1));
+    assert_eq!(usage_bin, Some("aigrep"), "usage line was {usage:?}");
 }
 
-/// Runs `aig <args>` over the Claude Code fixture home, with the index in a temp `AIGREP_HOME`.
-fn aig_on_fixture(args: &[&str]) -> (std::process::Output, tempfile::TempDir) {
-    aig_on_fixture_with("", args)
+/// Runs `aigrep <args>` over the Claude Code fixture home, with the index in a temp `AIGREP_HOME`.
+fn aigrep_on_fixture(args: &[&str]) -> (std::process::Output, tempfile::TempDir) {
+    aigrep_on_fixture_with("", args)
 }
 
-/// [`aig_on_fixture`] with this `config.toml` in `AIGREP_HOME`.
-fn aig_on_fixture_with(config: &str, args: &[&str]) -> (std::process::Output, tempfile::TempDir) {
+/// [`aigrep_on_fixture`] with this `config.toml` in `AIGREP_HOME`.
+fn aigrep_on_fixture_with(
+    config: &str,
+    args: &[&str],
+) -> (std::process::Output, tempfile::TempDir) {
     let home = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../aigrep-core/tests/fixtures/cla/home");
     let aigrep_home = tempfile::TempDir::new().unwrap();
     if !config.is_empty() {
         std::fs::write(aigrep_home.path().join("config.toml"), config).unwrap();
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_aig"))
+    let out = Command::new(env!("CARGO_BIN_EXE_aigrep"))
         .args(args)
         .env("HOME", &home)
         .env("AIGREP_HOME", aigrep_home.path())
@@ -85,7 +81,7 @@ fn aig_on_fixture_with(config: &str, args: &[&str]) -> (std::process::Output, te
 
 #[test]
 fn headless_search_prints_grouped_plain_text() {
-    let (out, aigrep_home) = aig_on_fixture(&["rate limit"]);
+    let (out, aigrep_home) = aigrep_on_fixture(&["rate limit"]);
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(
         out.status.success(),
@@ -114,7 +110,7 @@ fn headless_search_prints_grouped_plain_text() {
 
 #[test]
 fn headless_search_with_no_hits_says_so() {
-    let (out, _home) = aig_on_fixture(&["zebra crossing"]);
+    let (out, _home) = aigrep_on_fixture(&["zebra crossing"]);
     assert!(out.status.success());
     assert_eq!(String::from_utf8(out.stdout).unwrap(), "0 hits\n");
 }
@@ -131,7 +127,7 @@ fn stdout_of(out: &std::process::Output) -> String {
 
 #[test]
 fn json_prints_one_line_per_hit() {
-    let (out, _home) = aig_on_fixture(&["rate limit", "--json"]);
+    let (out, _home) = aigrep_on_fixture(&["rate limit", "--json"]);
     let stdout = stdout_of(&out);
     let lines: Vec<serde_json::Value> = stdout
         .lines()
@@ -161,7 +157,7 @@ fn json_prints_one_line_per_hit() {
 
 #[test]
 fn flags_narrow_the_query_like_facets() {
-    let (out, _home) = aig_on_fixture(&[
+    let (out, _home) = aigrep_on_fixture(&[
         "limit",
         "--harness",
         "cla,cdx",
@@ -182,16 +178,16 @@ fn flags_narrow_the_query_like_facets() {
 
 #[test]
 fn limit_caps_the_sessions() {
-    let (out, _home) = aig_on_fixture(&["rate limit", "--limit", "1"]);
+    let (out, _home) = aigrep_on_fixture(&["rate limit", "--limit", "1"]);
     let stdout = stdout_of(&out);
     assert!(stdout.ends_with(" · 1 session\n"), "{stdout}");
 }
 
 #[test]
 fn regex_and_fuzzy_modes_are_available() {
-    let (out, _home) = aig_on_fixture(&["--mode", "regex", r"rs:\d+: retry"]);
+    let (out, _home) = aigrep_on_fixture(&["--mode", "regex", r"rs:\d+: retry"]);
     assert!(stdout_of(&out).ends_with("\n1 hit · 1 session\n"));
-    let (out, _home) = aig_on_fixture(&["--mode", "fuzzy", "retr backof"]);
+    let (out, _home) = aigrep_on_fixture(&["--mode", "fuzzy", "retr backof"]);
     assert!(stdout_of(&out).ends_with("\n2 hits · 1 session\n"));
 }
 
@@ -204,7 +200,7 @@ fn any_invalid_token_exits_2_with_an_error() {
         &["rate", "--after", "soon"],
         &["--mode", "regex", "rate ("],
     ] {
-        let (out, _home) = aig_on_fixture(args);
+        let (out, _home) = aigrep_on_fixture(args);
         assert_eq!(out.status.code(), Some(2), "{args:?}");
         assert!(out.stdout.is_empty(), "{args:?}");
         let stderr = String::from_utf8(out.stderr).unwrap();
@@ -214,7 +210,7 @@ fn any_invalid_token_exits_2_with_an_error() {
 
 #[test]
 fn file_lists_the_sessions_that_touched_it() {
-    let (out, _home) = aig_on_fixture(&["--file", "src/client.rs"]);
+    let (out, _home) = aigrep_on_fixture(&["--file", "src/client.rs"]);
     let stdout = stdout_of(&out);
     assert_eq!(
         stdout,
@@ -222,24 +218,24 @@ fn file_lists_the_sessions_that_touched_it() {
          \x20 2026-11-02 14:09  /tmp/demo  ⎇ main  11111111\n\
          \n1 session\n"
     );
-    let (out, _home) = aig_on_fixture(&["--file", "nothing.rs"]);
+    let (out, _home) = aigrep_on_fixture(&["--file", "nothing.rs"]);
     assert_eq!(stdout_of(&out), "0 sessions\n");
-    let (out, _home) = aig_on_fixture(&["--file", "client.rs", "--json"]);
+    let (out, _home) = aigrep_on_fixture(&["--file", "client.rs", "--json"]);
     let line: serde_json::Value = serde_json::from_str(stdout_of(&out).trim()).unwrap();
     assert_eq!(line["id"], "11111111-1111-4111-8111-111111111111");
 }
 
 #[test]
 fn mcp_says_it_comes_in_v1_1() {
-    let (out, _home) = aig_on_fixture(&["mcp"]);
+    let (out, _home) = aigrep_on_fixture(&["mcp"]);
     assert!(stdout_of(&out).contains("v1.1"));
 }
 
-/// Runs `aig <args>` over the Claude Code fixture home with an existing `AIGREP_HOME`.
-fn aig_in(aigrep_home: &std::path::Path, args: &[&str]) -> (bool, String) {
+/// Runs `aigrep <args>` over the Claude Code fixture home with an existing `AIGREP_HOME`.
+fn aigrep_in(aigrep_home: &std::path::Path, args: &[&str]) -> (bool, String) {
     let home = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../aigrep-core/tests/fixtures/cla/home");
-    let out = Command::new(env!("CARGO_BIN_EXE_aig"))
+    let out = Command::new(env!("CARGO_BIN_EXE_aigrep"))
         .args(args)
         .env("HOME", &home)
         .env("AIGREP_HOME", aigrep_home)
@@ -283,7 +279,7 @@ fn aig_in(aigrep_home: &std::path::Path, args: &[&str]) -> (bool, String) {
 #[test]
 fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
     let aigrep_home = tempfile::TempDir::new().unwrap();
-    let first = aig_in(aigrep_home.path(), &["index"]);
+    let first = aigrep_in(aigrep_home.path(), &["index"]);
     assert_eq!(
         first,
         (
@@ -291,7 +287,7 @@ fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
             "indexed · 3 files read · 3 sessions written · 0 removed\n".into()
         )
     );
-    let second = aig_in(aigrep_home.path(), &["index"]);
+    let second = aigrep_in(aigrep_home.path(), &["index"]);
     assert_eq!(
         second,
         (
@@ -299,7 +295,7 @@ fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
             "indexed · 0 files read · 0 sessions written · 0 removed\n".into()
         )
     );
-    let rebuilt = aig_in(aigrep_home.path(), &["index", "--rebuild"]);
+    let rebuilt = aigrep_in(aigrep_home.path(), &["index", "--rebuild"]);
     assert_eq!(
         rebuilt,
         (
@@ -312,14 +308,14 @@ fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
 #[test]
 fn index_semantic_prints_the_v1_1_notice() {
     let aigrep_home = tempfile::TempDir::new().unwrap();
-    let (ok, stdout) = aig_in(aigrep_home.path(), &["index", "--semantic"]);
+    let (ok, stdout) = aigrep_in(aigrep_home.path(), &["index", "--semantic"]);
     assert!(ok);
     assert_eq!(stdout, "semantic search is coming in v1.1\n");
     assert!(!aigrep_home.path().join("index.db").exists());
 }
 
-fn aig_init(shell: &str) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_aig"))
+fn aigrep_init(shell: &str) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_aigrep"))
         .args(["init", shell])
         .output()
         .unwrap()
@@ -328,13 +324,13 @@ fn aig_init(shell: &str) -> std::process::Output {
 #[test]
 fn init_prints_a_wrapper_for_each_supported_shell() {
     for (shell, defines) in [
-        ("zsh", "aig() {"),
-        ("bash", "aig() {"),
-        ("fish", "function aig"),
-        ("pwsh", "function aig {"),
+        ("zsh", "aigrep() {"),
+        ("bash", "aigrep() {"),
+        ("fish", "function aigrep"),
+        ("pwsh", "function aigrep {"),
     ] {
-        let out = aig_init(shell);
-        assert!(out.status.success(), "aig init {shell} failed");
+        let out = aigrep_init(shell);
+        assert!(out.status.success(), "aigrep init {shell} failed");
         let text = stdout_of(&out);
         assert!(text.contains(defines), "{shell}:\n{text}");
         assert!(text.contains("AIGREP_CD_FILE"), "{shell}:\n{text}");
@@ -343,7 +339,7 @@ fn init_prints_a_wrapper_for_each_supported_shell() {
 
 #[test]
 fn init_refuses_an_unsupported_shell_with_the_supported_list() {
-    let out = aig_init("nu");
+    let out = aigrep_init("nu");
     assert!(!out.status.success());
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
@@ -351,13 +347,13 @@ fn init_refuses_an_unsupported_shell_with_the_supported_list() {
     );
 }
 
-/// Sources `aig init <shell>` in a real shell, with a fake `aig` on `PATH` that writes `target`
+/// Sources `aigrep init <shell>` in a real shell, with a fake `aigrep` on `PATH` that writes `target`
 /// to the cd file, and returns the shell's working directory afterwards.
 fn cd_through_wrapper(shell: &str, target: &std::path::Path) -> String {
     let dir = tempfile::TempDir::new().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir(&bin).unwrap();
-    let fake = bin.join("aig");
+    let fake = bin.join("aigrep");
     std::fs::write(
         &fake,
         format!(
@@ -368,8 +364,8 @@ fn cd_through_wrapper(shell: &str, target: &std::path::Path) -> String {
     .unwrap();
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let hook = stdout_of(&aig_init(shell));
-    let script = format!("{hook}\naig; echo \"status=$?\"; pwd; ls \"${{TMPDIR:-/tmp}}\" | grep -c '^aigrep-cd' || true\n");
+    let hook = stdout_of(&aigrep_init(shell));
+    let script = format!("{hook}\naigrep; echo \"status=$?\"; pwd; ls \"${{TMPDIR:-/tmp}}\" | grep -c '^aigrep-cd' || true\n");
     let out = Command::new(shell)
         .arg("-c")
         .arg(script)
@@ -388,7 +384,7 @@ fn cd_through_wrapper(shell: &str, target: &std::path::Path) -> String {
 
 #[cfg(unix)]
 #[test]
-fn the_wrapper_cds_into_the_path_aig_wrote_and_removes_the_file() {
+fn the_wrapper_cds_into_the_path_aigrep_wrote_and_removes_the_file() {
     let target = tempfile::TempDir::new().unwrap();
     let target = target.path().join("my project");
     std::fs::create_dir(&target).unwrap();
@@ -407,7 +403,7 @@ fn the_wrapper_cds_into_the_path_aig_wrote_and_removes_the_file() {
 
 #[test]
 fn sources_lists_every_harness_with_its_status() {
-    let (out, _home) = aig_on_fixture(&["sources"]);
+    let (out, _home) = aigrep_on_fixture(&["sources"]);
     assert!(out.status.success());
     let stdout = String::from_utf8(out.stdout).unwrap();
     let lines: Vec<&str> = stdout.lines().collect();
@@ -444,7 +440,7 @@ fn sources_lists_every_harness_with_its_status() {
 
 #[test]
 fn sources_json_prints_one_line_per_harness() {
-    let (out, _home) = aig_on_fixture(&["sources", "--json"]);
+    let (out, _home) = aigrep_on_fixture(&["sources", "--json"]);
     assert!(out.status.success());
     let stdout = String::from_utf8(out.stdout).unwrap();
     let lines: Vec<serde_json::Value> = stdout
@@ -483,7 +479,7 @@ fn sources_json_prints_one_line_per_harness() {
 fn headless_search_follows_the_saved_case() {
     let aigrep_home = tempfile::TempDir::new().unwrap();
     // Smart (the default): no capital, so case is ignored.
-    let (ok, out) = aig_in(aigrep_home.path(), &["rate limit"]);
+    let (ok, out) = aigrep_in(aigrep_home.path(), &["rate limit"]);
     assert!(ok);
     assert!(out.ends_with("\n5 hits · 3 sessions\n"), "{out}");
     std::fs::write(
@@ -491,17 +487,17 @@ fn headless_search_follows_the_saved_case() {
         "[search]\ncase = \"exact\"\n",
     )
     .unwrap();
-    let (ok, out) = aig_in(aigrep_home.path(), &["rate limit"]);
+    let (ok, out) = aigrep_in(aigrep_home.path(), &["rate limit"]);
     assert!(ok);
     assert!(!out.contains("Rate Limit"), "{out}");
     assert!(out.ends_with("\n4 hits · 3 sessions\n"), "{out}");
 }
 
-/// Runs `aig` (the TUI) in a pseudo-terminal from util-linux `script`, with stdout captured
-/// as in `cd "$(aig)"`, and returns what aig wrote to stdout. `keys` are typed in turn, each
+/// Runs `aigrep` (the TUI) in a pseudo-terminal from util-linux `script`, with stdout captured
+/// as in `cd "$(aigrep)"`, and returns what aigrep wrote to stdout. `keys` are typed in turn, each
 /// once the screen shows its `wait_for` text.
 #[cfg(target_os = "linux")]
-fn aig_tui_captured(
+fn aigrep_tui_captured(
     home: &std::path::Path,
     aigrep_home: &std::path::Path,
     keys: &[(&str, &str)],
@@ -515,7 +511,7 @@ fn aig_tui_captured(
         eprintln!("skipped: no util-linux `script`");
         return None;
     }
-    let aig = env!("CARGO_BIN_EXE_aig");
+    let aigrep = env!("CARGO_BIN_EXE_aigrep");
     // Only these variables: no real harness store leaks in.
     let isolated = |cmd: &mut Command| {
         cmd.env_clear()
@@ -526,7 +522,7 @@ fn aig_tui_captured(
             .env("SHELL", "/bin/sh")
             .env("TERM", "xterm-256color");
     };
-    let mut index = Command::new(aig);
+    let mut index = Command::new(aigrep);
     isolated(&mut index);
     assert!(index.arg("index").output().unwrap().status.success());
 
@@ -536,7 +532,7 @@ fn aig_tui_captured(
     let mut child = cmd
         .arg("-qec")
         .arg(format!(
-            "stty rows 40 cols 132; '{aig}' > '{}'",
+            "stty rows 40 cols 132; '{aigrep}' > '{}'",
             out.display()
         ))
         .arg("/dev/null")
@@ -578,7 +574,7 @@ fn aig_tui_captured(
     while child.try_wait().unwrap().is_none() {
         if start.elapsed() > Duration::from_secs(20) {
             child.kill().unwrap();
-            panic!("aig didn't exit");
+            panic!("aigrep didn't exit");
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -616,7 +612,7 @@ fn print_path_prints_only_the_project_on_stdout() {
     .unwrap();
 
     let keys = [("search everything", "rate limit\r"), ("3 hits", "\r")];
-    let Some(stdout) = aig_tui_captured(&home, &aigrep_home, &keys) else {
+    let Some(stdout) = aigrep_tui_captured(&home, &aigrep_home, &keys) else {
         return;
     };
     assert_eq!(stdout, format!("{}\n", project.display()));
@@ -631,20 +627,20 @@ fn a_saved_default_range_narrows_headless_results_unless_the_query_has_its_own()
         "[search]\nafter = \"7d\"\n",
     )
     .unwrap();
-    let (ok, out) = aig_in(aigrep_home.path(), &["rate limit"]);
+    let (ok, out) = aigrep_in(aigrep_home.path(), &["rate limit"]);
     assert!(ok);
     assert_eq!(out, "0 hits\n");
-    let (ok, out) = aig_in(aigrep_home.path(), &["rate limit after:2026-10-01"]);
+    let (ok, out) = aigrep_in(aigrep_home.path(), &["rate limit after:2026-10-01"]);
     assert!(ok);
     assert!(out.ends_with("\n5 hits · 3 sessions\n"), "{out}");
 }
 
 #[test]
 fn headless_search_leaves_subagent_sessions_out_when_the_config_says_so() {
-    let (out, _home) = aig_on_fixture(&["--json", "rate limit"]);
+    let (out, _home) = aigrep_on_fixture(&["--json", "rate limit"]);
     assert!(stdout_of(&out).contains("agent-a1b2c3"));
     let (out, _home) =
-        aig_on_fixture_with("[index]\nsubagents = false\n", &["--json", "rate limit"]);
+        aigrep_on_fixture_with("[index]\nsubagents = false\n", &["--json", "rate limit"]);
     let json = stdout_of(&out);
     assert!(!json.contains("agent-a1b2c3"), "{json}");
     assert!(
@@ -658,8 +654,8 @@ fn headless_search_leaves_subagent_sessions_out_when_the_config_says_so() {
 #[test]
 fn the_index_opens_in_the_dir_index_location_names() {
     let home = tempfile::TempDir::new().unwrap();
-    let aig_index = || {
-        let out = Command::new(env!("CARGO_BIN_EXE_aig"))
+    let aigrep_index = || {
+        let out = Command::new(env!("CARGO_BIN_EXE_aigrep"))
             .arg("index")
             .env_clear()
             .env("HOME", home.path())
@@ -669,7 +665,7 @@ fn the_index_opens_in_the_dir_index_location_names() {
     };
     let data = home.path().join(".local/share/aigrep/index.db");
     let cache = home.path().join(".cache/aigrep/index.db");
-    aig_index();
+    aigrep_index();
     assert!(data.is_file() && !cache.exists());
 
     std::fs::create_dir_all(home.path().join(".aigrep")).unwrap();
@@ -678,6 +674,6 @@ fn the_index_opens_in_the_dir_index_location_names() {
         "[index]\nlocation = \"cache\"\n",
     )
     .unwrap();
-    aig_index();
+    aigrep_index();
     assert!(cache.is_file());
 }

@@ -9,7 +9,7 @@ set -eu
 
 REPO="tinesoft/aigrep"
 BINARY="aigrep"
-BINARIES="aigrep aig"  # aig is the short alias of aigrep
+BINARIES="aigrep"
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -141,4 +141,4 @@ for name in $BINARIES; do
 done
 
 info "Installed $BINARIES to $INSTALL_DIR"
-printf '\n\033[0;32m%s v%s installed!\033[0m Run: %s (or aig)\n\n' "$BINARY" "$VERSION" "$BINARY"
+printf '\n\033[0;32m%s v%s installed!\033[0m Run: %s\n\n' "$BINARY" "$VERSION" "$BINARY"

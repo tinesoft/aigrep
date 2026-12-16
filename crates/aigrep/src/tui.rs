@@ -68,7 +68,7 @@ pub(crate) fn run() -> Result<(), Failure> {
 }
 
 /// Where the TUI draws: stdout, or the controlling terminal when stdout is captured
-/// (`cd "$(aig)"` with "enter does: print path"), so stdout holds only the printed path.
+/// (`cd "$(aigrep)"` with "enter does: print path"), so stdout holds only the printed path.
 fn terminal() -> io::Result<Box<dyn io::Write>> {
     if io::stdout().is_terminal() {
         return Ok(Box::new(io::stdout()));

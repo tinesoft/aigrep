@@ -22,7 +22,7 @@ fn add_session(home: &Path, word: &str) {
         concat!(
             r#"{{"type":"user","cwd":"/tmp/live","sessionId":"{id}","gitBranch":"main","#,
             r#""timestamp":"2026-12-01T10:00:00.000Z","uuid":"u-live","#,
-            r#""message":{{"role":"user","content":"{w} appeared while aig ran"}}}}"#
+            r#""message":{{"role":"user","content":"{w} appeared while aigrep ran"}}}}"#
         ),
         id = NEW_ID,
         w = word
@@ -151,7 +151,7 @@ fn a_session_written_while_the_watcher_runs_is_indexed() {
 }
 
 #[test]
-fn a_harness_whose_store_appears_while_aig_runs_is_followed() {
+fn a_harness_whose_store_appears_while_aigrep_runs_is_followed() {
     // No Claude Code store at all when the indexer starts.
     let fx = Fixture::new("cdx");
     let core = Aigrep::open(fx.env()).unwrap();

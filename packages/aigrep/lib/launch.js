@@ -1,7 +1,7 @@
 'use strict';
 
-// Shared launcher for the `aigrep` and `aig` npm bins: resolves the prebuilt
-// binary of the same name from this platform's @aigrep/* package and runs it.
+// Launcher for the `aigrep` npm bin (the only one, so `npx @aigrep/cli` knows what to run):
+// resolves the prebuilt binary of that name from this platform's @aigrep/* package and runs it.
 
 const { spawnSync } = require('node:child_process');
 

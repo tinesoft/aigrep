@@ -28,20 +28,20 @@ pub enum Effect {
     OpenEditor { argv: Vec<String>, gui: bool },
     /// Write an exported session to `path`, creating its folder.
     Export { path: PathBuf, text: String },
-    /// Print `dir` on stdout, alone (on exit; "enter does: print path", for `cd "$(aig)"`).
+    /// Print `dir` on stdout, alone (on exit; "enter does: print path", for `cd "$(aigrep)"`).
     Print(PathBuf),
 }
 
 /// What the App knows about the shell hook, detected once at startup.
 #[derive(Debug, Clone)]
 pub struct HookEnv {
-    /// `AIGREP_CD_FILE`: set exactly when this aig was started through the hook.
+    /// `AIGREP_CD_FILE`: set exactly when this aigrep was started through the hook.
     pub cd_file: Option<PathBuf>,
     pub login: LoginShell,
     /// The modal's tabs, login shell first, each with its rc file.
     pub shells: Vec<(Shell, PathBuf)>,
-    /// Whether `aig` is on `PATH` (the rc gets an `eval` line, else the static wrapper).
-    pub aig_on_path: bool,
+    /// Whether `aigrep` is on `PATH` (the rc gets an `eval` line, else the static wrapper).
+    pub aigrep_on_path: bool,
 }
 
 impl HookEnv {
@@ -56,7 +56,7 @@ impl HookEnv {
             cd_file: env.var(hook::CD_FILE_VAR).map(PathBuf::from),
             login,
             shells,
-            aig_on_path: on_path("aig", env.var("PATH").unwrap_or_default()),
+            aigrep_on_path: on_path("aigrep", env.var("PATH").unwrap_or_default()),
         }
     }
 }
@@ -74,7 +74,7 @@ fn on_path(bin: &str, path: &str) -> bool {
 #[derive(Debug, Default)]
 pub(crate) struct ExitState {
     pub effects: Vec<Effect>,
-    /// The folder the shell moves to when aig exits.
+    /// The folder the shell moves to when aigrep exits.
     pub pending_cd: Option<PathBuf>,
     /// The rc file this run appended the hook to.
     pub hook_added: Option<PathBuf>,
@@ -84,7 +84,7 @@ pub(crate) struct ExitState {
     pub picked: Option<PathBuf>,
     /// The resume to run once the TUI has closed (it replaces the pending cd).
     pub resume: Option<super::launch::PendingResume>,
-    /// The folder `enter` picked to print on exit ("print path"); set, aig quits.
+    /// The folder `enter` picked to print on exit ("print path"); set, aigrep quits.
     pub print: Option<PathBuf>,
 }
 
@@ -162,15 +162,15 @@ impl App {
     /// The line the hook modal shows and copies: `eval …`, or the static block.
     pub fn hook_line(&self) -> String {
         let (sh, _) = self.hook_tab();
-        if self.opts.hook.aig_on_path {
+        if self.opts.hook.aigrep_on_path {
             sh.init_line()
         } else {
             sh.rc_block(false)
         }
     }
 
-    pub fn aig_on_path(&self) -> bool {
-        self.opts.hook.aig_on_path
+    pub fn aigrep_on_path(&self) -> bool {
+        self.opts.hook.aigrep_on_path
     }
 
     pub(crate) fn select_hook_tab(&mut self, i: usize) {
@@ -194,7 +194,7 @@ impl App {
         self.exit.print = Some(dir);
     }
 
-    /// Whether `enter` asked aig to quit ("print path").
+    /// Whether `enter` asked aigrep to quit ("print path").
     pub(crate) fn printing(&self) -> bool {
         self.exit.print.is_some()
     }
@@ -218,7 +218,7 @@ impl App {
         Some(dir)
     }
 
-    /// `enter` with "cd on exit": cd into its project when aig exits (the prototype's
+    /// `enter` with "cd on exit": cd into its project when aigrep exits (the prototype's
     /// `act('Enter')`).
     fn cd(&mut self) {
         let Some(dir) = self.enter_project() else {
@@ -233,14 +233,14 @@ impl App {
         let copy = Effect::Copy(dir.display().to_string());
         if let LoginShell::Unsupported(name) = &self.opts.hook.login {
             let text =
-                format!("{name} has no aig hook · path copied · supported: zsh bash fish pwsh");
+                format!("{name} has no aigrep hook · path copied · supported: zsh bash fish pwsh");
             self.exit.effects.push(copy);
             return self.show_toast(&text, ToastKind::Warn);
         }
         if self.hook_in_rc() {
             self.exit.effects.push(copy);
             return self.show_toast(
-                "this aig didn't start through the hook · path copied · run \"aig\"",
+                "this aigrep didn't start through the hook · path copied · run \"aigrep\"",
                 ToastKind::Warn,
             );
         }
@@ -268,7 +268,7 @@ impl App {
             KeyCode::Enter => {
                 self.modals.pop();
                 let (sh, rc) = self.hook_tab();
-                let (rc, text) = (rc.to_path_buf(), sh.rc_block(self.opts.hook.aig_on_path));
+                let (rc, text) = (rc.to_path_buf(), sh.rc_block(self.opts.hook.aigrep_on_path));
                 let shown = self.display_path(&rc);
                 self.exit.effects.push(Effect::AppendHook {
                     rc: rc.clone(),
@@ -283,8 +283,9 @@ impl App {
                     ""
                 };
                 self.exit.hook_added = Some(rc);
-                let text =
-                    format!("added to {shown}{copied} · start aig with \"aig\" in a new shell");
+                let text = format!(
+                    "added to {shown}{copied} · start aigrep with \"aigrep\" in a new shell"
+                );
                 self.show_toast(&text, ToastKind::Good);
             }
             _ => {}

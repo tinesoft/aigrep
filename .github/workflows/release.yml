@@ -349,9 +349,9 @@ jobs:
           path: dist/artifacts
           merge-multiple: true
 
-      # Templates each of the 5 platform packages' package.json, copies its two
-      # binaries (aigrep, aig) in from the downloaded archives, npm publishes each, then
-      # syncs the main `aigrep` shim package to the same version and
+      # Templates each of the 5 platform packages' package.json, copies its
+      # binary (aigrep) in from the downloaded archives, npm publishes each, then
+      # syncs the main `@aigrep/cli` shim package to the same version and
       # publishes it. See tools/scripts/npm-publish.mjs.
       # npm uses trusted publishing (OIDC) when it is set up for the package. NPM_TOKEN is only for the
       # first publish, before the packages exist: delete the secret once trusted publishing is on.

@@ -42,7 +42,7 @@ no tests, no merge-commit guard) and says nothing. Give each worktree its own in
 | Path                      | What                                                                           |
 | ------------------------- | ------------------------------------------------------------------------------ |
 | `crates/aigrep-core`      | The library: adapters (one per harness), redaction, the SQLite index, queries  |
-| `crates/aigrep`           | The `aigrep` and `aig` binaries: CLI, headless output, the ratatui TUI         |
+| `crates/aigrep`           | The `aigrep` binary: CLI, headless output, the ratatui TUI                     |
 | `packages/aigrep`         | The npm shim `@aigrep/cli` (per-platform packages are built at release)        |
 | `docs/design`             | The design: `Main.dc.html` (TUI prototype), `Logos.dc.html`, `plan.md`         |
 | `docs/adr`, `GLOSSARY.md` | Decisions and the domain vocabulary (harness, store, session, hit, …)          |
@@ -125,7 +125,7 @@ pnpm nx build aigrep
 
 # Via cargo
 cargo build -p aigrep
-cargo build --release -p aigrep    # dist/target/release/{aigrep,aig}
+cargo build --release -p aigrep    # dist/target/release/aigrep
 ```
 
 ---
@@ -155,11 +155,11 @@ Snapshots use [insta](https://insta.rs). A changed screen writes a `.snap.new` n
 snapshot: read it, then accept it with `cargo insta review` (the devcontainer installs
 `cargo-insta`) or by renaming it to `.snap`.
 
-Point `AIGREP_HOME` at an empty folder when you run aig by hand, so your real index and config
+Point `AIGREP_HOME` at an empty folder when you run aigrep by hand, so your real index and config
 stay untouched:
 
 ```sh
-AIGREP_HOME=$(mktemp -d) cargo run -p aigrep --bin aig
+AIGREP_HOME=$(mktemp -d) cargo run -p aigrep --bin aigrep
 ```
 
 ---

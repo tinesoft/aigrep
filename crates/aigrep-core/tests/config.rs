@@ -51,7 +51,7 @@ fn saving_after_one_bad_value_keeps_the_users_comments_and_unknown_keys() {
     let one_typo = "\
 # where my repos live
 project_roots = [\"~/code\"]
-future = 3  # a key from a newer aig
+future = 3  # a key from a newer aigrep
 
 [ui]
 theme = 3  # oops

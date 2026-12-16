@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/palette.rs
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   
@@ -32,9 +32,9 @@ expression: screen
    ╰─────────────────────────────│                                                                │─────────────────────────────╯   
    ╭─┤ By harness ├─────────────╮│                                                                │─────────────────────────────╮   
    │                            ││                                                                │                             │   
-   │   cla  ███████████       5 ││                                                                │ limit" --harness cla --json │   
-   │                            ││                                                                │e src/auth.rs                │   
-   │                            ││                                                                │                             │   
+   │   cla  ███████████       5 ││                                                                │etry" --harness cla --json   │   
+   │                            ││                                                                │file src/auth.rs             │   
+   │                            ││                                                                │p                            │   
    │                            │╰────────────────────────────────────────────────────────────────╯                             │   
    │                            │  │  semantic  off                   │  │                                                      │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   

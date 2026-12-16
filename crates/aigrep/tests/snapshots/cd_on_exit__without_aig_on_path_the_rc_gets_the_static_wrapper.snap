@@ -2,7 +2,7 @@
 source: crates/aigrep/tests/cd_on_exit.rs
 expression: screen
 ---
-   (◉)╲ ⌂ aigrep › npx aigrep@▒.▒   indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
    │                                                                                                                            │   
@@ -20,7 +20,7 @@ expression: screen
    │    ▾ 2026-11-02 14│   zsh  ·  bash  ·  fish  ·  pwsh                                                   │  agent-a1  1 hit  │   
    │        ▸  Find eve│    # ~/.zshrc                                                                      │  14:05  ▰▰▰▰▰▰▰▱  │   
    │    ▾ 2026-10-20 09│    # >>> aigrep >>> · aig() wrapper, 15 lines · # <<< aigrep <<<                   │er deleted  1 hit  │   
-   │───────────────────│    aig isn't on PATH: the wrapper runs npx -y aigrep                               │───────────────────│   
+   │───────────────────│    aig isn't on PATH: the wrapper runs npx -y @aigrep/cli                          │───────────────────│   
    │  ▍ context ±3 ·  c│                                                                                    │v open transcript  │   
    │▌   14:03 ▸  Why do│  what it does  defines a small aig() wrapper: aig writes the folder you picked     │                   │   
    │    14:04 ◇  Let me│                to a temp file, the wrapper runs cd after aig exits.                │                   │   

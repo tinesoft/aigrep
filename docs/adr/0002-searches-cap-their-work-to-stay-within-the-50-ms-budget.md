@@ -15,7 +15,7 @@ the user types. Two kinds of query can't meet that if they do all their work, so
   fuzzy), it reads at most 8 MB, newest sessions first. A scan that stops there is **partial**:
   hit counts are lower bounds and the UI shows "hits · partial". (`SCAN_BYTES`.)
 
-Headless queries (`aig "<query>"`, `--json`) are never capped: scripts get complete results and
+Headless queries (`aigrep "<query>"`, `--json`) are never capped: scripts get complete results and
 pay for them in time.
 
 ## Considered options

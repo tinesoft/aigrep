@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build and package an aigrep release artifact (aigrep + aig) for the current or specified platform.
+# Build and package an aigrep release artifact for the current or specified platform.
 #
 # Usage:
 #   sh tools/scripts/build-artifacts.sh                              # local: auto-detect + build
@@ -66,14 +66,13 @@ else
 fi
 
 # ── locate binaries ───────────────────────────────────────────────────────────
-# Two binaries, one program: `aigrep` and its short alias `aig` (both thin
-# mains over aigrep::run()). Every artifact ships both.
+# One binary: `aigrep`.
 
 case "$TARGET" in
     *windows*) EXE=".exe" ;;
     *)         EXE="" ;;
 esac
-BIN_NAMES="aigrep${EXE} aig${EXE}"
+BIN_NAMES="aigrep${EXE}"
 
 for BIN_NAME in $BIN_NAMES; do
     [ -f "${BIN_DIR}/${BIN_NAME}" ] || {

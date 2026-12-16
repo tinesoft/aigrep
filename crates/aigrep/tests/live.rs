@@ -152,7 +152,7 @@ fn add_session(home: &Path) {
         concat!(
             r#"{{"type":"user","cwd":"/tmp/live","sessionId":"{id}","gitBranch":"main","#,
             r#""timestamp":"2026-12-01T10:00:00.000Z","uuid":"u-live","#,
-            r#""message":{{"role":"user","content":"zebracorn appeared while aig ran"}}}}"#
+            r#""message":{{"role":"user","content":"zebracorn appeared while aigrep ran"}}}}"#
         ),
         id = id
     );

@@ -9,11 +9,11 @@ use aigrep::app::{Control, Effect, Modal, ToastKind};
 use common::Harness;
 use ratatui::crossterm::event::KeyCode;
 
-/// A Harness whose `$SHELL` is zsh, with `aig` on `PATH` and the hook active (when `cd_file`).
-fn harness(cd_file: Option<&str>, path_has_aig: bool) -> (Harness, tempfile::TempDir) {
+/// A Harness whose `$SHELL` is zsh, with `aigrep` on `PATH` and the hook active (when `cd_file`).
+fn harness(cd_file: Option<&str>, path_has_aigrep: bool) -> (Harness, tempfile::TempDir) {
     let bin = tempfile::TempDir::new().unwrap();
-    if path_has_aig {
-        std::fs::write(bin.path().join("aig"), "").unwrap();
+    if path_has_aigrep {
+        std::fs::write(bin.path().join("aigrep"), "").unwrap();
     }
     let path = bin.path().display().to_string();
     let mut vars = vec![("SHELL", "/bin/zsh"), ("PATH", path.as_str())];
@@ -54,7 +54,7 @@ fn enter_with_the_hook_active_leaves_a_pending_cd_for_exit() {
     );
     h.key(KeyCode::Char('q'));
     let screen = h.screen();
-    assert!(screen.contains("Nothing was changed — aig is read-only."));
+    assert!(screen.contains("Nothing was changed — aigrep is read-only."));
     assert!(screen.contains("on exit cd /tmp/demo"));
     insta::assert_snapshot!(screen);
     assert_eq!(h.key(KeyCode::Char('q')), Control::Quit);
@@ -79,7 +79,7 @@ fn without_the_hook_in_the_rc_enter_offers_it() {
     assert_eq!(h.app.modal(), Some(Modal::Hook));
     let screen = h.screen();
     assert!(screen.contains("# ~/.zshrc"));
-    assert!(screen.contains("eval \"$(aig init zsh)\""));
+    assert!(screen.contains("eval \"$(aigrep init zsh)\""));
     assert!(screen.contains("[enter] append to ~/.zshrc"));
     insta::assert_snapshot!(screen);
 }
@@ -93,17 +93,17 @@ fn tab_switches_the_shell_and_c_copies_its_line() {
     h.key(KeyCode::Tab);
     let screen = h.screen();
     assert!(screen.contains("# ~/.config/fish/config.fish"));
-    assert!(screen.contains("aig init fish | source"));
+    assert!(screen.contains("aigrep init fish | source"));
     h.key(KeyCode::Char('c'));
     assert_eq!(
         h.app.take_effects(),
-        vec![Effect::Copy("aig init fish | source".into())]
+        vec![Effect::Copy("aigrep init fish | source".into())]
     );
     assert_eq!(toast(&h).0, "copied the hook line");
     h.click_text(" pwsh ");
     assert!(h
         .screen()
-        .contains("Invoke-Expression (& aig init pwsh | Out-String)"));
+        .contains("Invoke-Expression (& aigrep init pwsh | Out-String)"));
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn enter_in_the_hook_modal_appends_to_the_rc_and_copies_the_path() {
         vec![
             Effect::AppendHook {
                 rc: h.home.path().join(".zshrc"),
-                text: "# >>> aigrep >>>\neval \"$(aig init zsh)\"\n# <<< aigrep <<<\n".into(),
+                text: "# >>> aigrep >>>\neval \"$(aigrep init zsh)\"\n# <<< aigrep <<<\n".into(),
             },
             Effect::Copy("/tmp/demo".into()),
         ]
@@ -126,7 +126,7 @@ fn enter_in_the_hook_modal_appends_to_the_rc_and_copies_the_path() {
     assert_eq!(
         toast(&h),
         (
-            "added to ~/.zshrc · path copied · start aig with \"aig\" in a new shell".into(),
+            "added to ~/.zshrc · path copied · start aigrep with \"aigrep\" in a new shell".into(),
             ToastKind::Good
         )
     );
@@ -137,15 +137,15 @@ fn enter_in_the_hook_modal_appends_to_the_rc_and_copies_the_path() {
     );
     h.key(KeyCode::Char('q'));
     let screen = h.screen();
-    assert!(screen.contains("aig only added the shell hook to ~/.zshrc."));
+    assert!(screen.contains("aigrep only added the shell hook to ~/.zshrc."));
     insta::assert_snapshot!(screen);
-    // The hook is in the rc now, but this aig still runs outside it.
+    // The hook is in the rc now, but this aigrep still runs outside it.
     h.key(KeyCode::Esc);
     h.key(KeyCode::Enter);
     assert_eq!(h.app.modal(), None);
     assert_eq!(
         toast(&h).0,
-        "this aig didn't start through the hook · path copied · run \"aig\""
+        "this aigrep didn't start through the hook · path copied · run \"aigrep\""
     );
 }
 
@@ -171,20 +171,20 @@ fn a_failed_append_says_so_and_changes_nothing() {
 }
 
 #[test]
-fn without_aig_on_path_the_rc_gets_the_static_wrapper() {
+fn without_aigrep_on_path_the_rc_gets_the_static_wrapper() {
     let (mut h, _bin) = harness(None, false);
     h.search("rate limit");
     h.key(KeyCode::Enter);
     let screen = h.screen();
-    assert!(screen.contains("# >>> aigrep >>> · aig() wrapper"));
+    assert!(screen.contains("# >>> aigrep >>> · aigrep() wrapper"));
     insta::assert_snapshot!(screen);
     h.key(KeyCode::Enter);
     let effects = h.app.take_effects();
     let Effect::AppendHook { text, .. } = &effects[0] else {
         panic!("{effects:?}")
     };
-    assert!(text.starts_with("# >>> aigrep >>>\naig() {"));
-    assert!(text.contains("npx -y aigrep"));
+    assert!(text.starts_with("# >>> aigrep >>>\naigrep() {"));
+    assert!(text.contains("npx -y @aigrep/cli"));
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn a_hook_already_in_the_rc_copies_the_path_and_says_why() {
     assert_eq!(
         toast(&h),
         (
-            "this aig didn't start through the hook · path copied · run \"aig\"".into(),
+            "this aigrep didn't start through the hook · path copied · run \"aigrep\"".into(),
             ToastKind::Warn
         )
     );
@@ -218,7 +218,7 @@ fn an_unsupported_shell_gets_the_copy_fallback() {
     assert_eq!(
         toast(&h),
         (
-            "nu has no aig hook · path copied · supported: zsh bash fish pwsh".into(),
+            "nu has no aigrep hook · path copied · supported: zsh bash fish pwsh".into(),
             ToastKind::Warn
         )
     );

@@ -11,7 +11,7 @@ use ratatui::crossterm::event::KeyCode;
 use super::{App, Control, Effect, Modal, Screen, ToastKind};
 
 /// What `r`, `w` and `e` need from the outside world, detected once at startup. The pane and
-/// the editor also follow `config.toml`, which Settings changes while aig runs.
+/// the editor also follow `config.toml`, which Settings changes while aigrep runs.
 #[derive(Debug, Clone)]
 pub struct ActionEnv {
     /// `$PATH`, to check the harness binary before leaving the TUI.

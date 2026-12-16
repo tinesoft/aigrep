@@ -1,0 +1,44 @@
+---
+source: crates/aigrep/tests/cd_on_exit.rs
+expression: screen
+---
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├───────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
+                                                                                                                                    
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · o sort ├─╮   
+   │  harness  ›  session  ›  hit                                                                              time  relevance  │   
+   │  ▾  cla  Claude Code ● Anthropic                                                                      5 hits · 3 sessions  │   
+   │    ▾ 2026-11-02 14╭─┤ One-time setup · shell hook ├────────────────────────────────────────────────────╮ 11111111  3 hits  │   
+   │▌       ▸  Why does│                                                                                    │  14:03  ▰▰▰▰▰▰▰▰  │   
+   │        ◇  The clie│  To let enter cd into a project when aigrep exits, add this hook to your shell:    │  14:05  ▰▰▰▰▰▰▰▰  │   
+   │        ▸  /compact│                                                                                    │  14:09  ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-02 14│   zsh  ·  bash  ·  fish  ·  pwsh                                                   │  agent-a1  1 hit  │   
+   │        ▸  Find eve│    # ~/.zshrc                                                                      │  14:05  ▰▰▰▰▰▰▰▱  │   
+   │    ▾ 2026-10-20 09│    # >>> aigrep >>> · aigrep() wrapper, 15 lines · # <<< aigrep <<<                │er deleted  1 hit  │   
+   │───────────────────│    aigrep isn't on PATH: the wrapper runs npx -y @aigrep/cli                       │───────────────────│   
+   │  ▍ context ±3 ·  c│                                                                                    │v open transcript  │   
+   │▌   14:03 ▸  Why do│  what it does  defines an aigrep() wrapper: aigrep writes the folder you picked    │                   │   
+   │    14:04 ◇  Let me│                to a temp file, the wrapper runs cd after aigrep exits.             │                   │   
+   │    14:04 ⚙  Grep /│  without it    y still copies the path — you can cd yourself.                      │                   │   
+   │    14:05 ◇  The cl│                                                                                    │                   │   
+   │    14:05 ‹› let de│                                                                                    │                   │   
+   │    14:05 ◇  That s│  [enter] append to ~/.zshrc   [c] copy line   [tab] shell   [esc] not now          │                   │   
+   │    14:06 ±  /tmp/d│                                                                                    │                   │   
+   ╰───────────────────╰────────────────────────────────────────────────────────────────────────────────────╯───────────────────╯   
+   ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
+   │                            │  │                                  │  │                                                      │   
+   │   cla  ███████████       5 │  │  sessions  13 in 5 stores        │  │  as JSON     $ aigrep "retry" --harness cla --json   │   
+   │                            │  │  on disk   22 KB · index ▒▒ KB   │  │  by file     $ aigrep --file src/auth.rs             │   
+   │                            │  │  updated   now · incremental     │  │  for agents  $ aigrep mcp                            │   
+   │                            │  │  watching  off · rescan on start │  │                                                      │   
+   │                            │  │  semantic  off                   │  │                                                      │   
+   ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   enter append to ~/.zshrc  ·  c copy  ·  tab shell  ·  esc not now                                                                
+                                                                                                                                    
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

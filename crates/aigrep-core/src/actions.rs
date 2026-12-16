@@ -1,4 +1,4 @@
-//! The actions model for leaving aig or handing a project to another program: resume argv
+//! The actions model for leaving aigrep or handing a project to another program: resume argv
 //! building, terminal panes and editors. Pure: the binary's executor runs what these return.
 //! (The shell hook lives in [`crate::hook`].)
 
@@ -158,7 +158,7 @@ impl Pane {
         }
     }
 
-    /// Whether aig runs inside it (its variable is set).
+    /// Whether aigrep runs inside it (its variable is set).
     pub fn running(self, env: &Env) -> bool {
         let var = match self {
             Pane::Tmux => "TMUX",
