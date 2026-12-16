@@ -1,3 +1,14 @@
+## 1.0.1 (2026-12-16)
+
+### 🩹 Fixes
+
+- drop the aig alias and run from npm as npx @aigrep/cli ([d20a940](https://github.com/tinesoft/aigrep/commit/d20a940))
+- **npm:** publish the shim as @aigrep/cli, and skip versions already on npm ([1ab5121](https://github.com/tinesoft/aigrep/commit/1ab5121))
+
+### ❤️ Thank You
+
+- Tine Kondo @tinesoft
+
 # 1.0.0 (2026-12-15)
 
 ### 🚀 Features

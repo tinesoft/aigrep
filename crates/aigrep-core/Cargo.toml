@@ -1,7 +1,7 @@
 
 [package]
 name = 'aigrep-core'
-version = '1.0.0'
+version = '1.0.1'
 edition = '2021'
 description = 'Core library for aigrep: session model, harness adapters, index, query and secret redaction'
 license = 'MIT'
