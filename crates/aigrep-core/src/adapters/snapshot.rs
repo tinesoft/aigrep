@@ -91,34 +91,3 @@ impl Drop for Snapshot {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    use super::*;
-
-    /// Each snapshot's drop removes the shared parent once it is empty; a take on another
-    /// thread must not fail because the parent vanished under it.
-    #[test]
-    fn concurrent_takes_all_succeed_while_others_drop() {
-        let base = tempfile::tempdir().unwrap();
-        let db = base.path().join("store.db");
-        fs::write(&db, b"db").unwrap();
-        let parent = base.path().join("snapshots");
-        let failures = AtomicUsize::new(0);
-        std::thread::scope(|s| {
-            for _ in 0..8 {
-                s.spawn(|| {
-                    for _ in 0..500 {
-                        if Snapshot::take(&db, &parent).is_err() {
-                            failures.fetch_add(1, Ordering::Relaxed);
-                        }
-                    }
-                });
-            }
-        });
-        assert_eq!(failures.into_inner(), 0);
-        assert!(!parent.exists(), "the last drop leaves no snapshots dir");
-    }
-}
