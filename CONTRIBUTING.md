@@ -239,6 +239,10 @@ conventional commits:
 pnpm release:dry    # preview the next version and changelog locally
 ```
 
+The crates and the npm package (`packages/aigrep`) share one version. A `fix` or `feat` commit
+releases only when it touches one of them: a change to `tools/scripts` or the workflows alone ships
+with the next release, not on its own.
+
 Fast-forwarding `main` to `develop` (`git push origin develop:main`) runs
 `.github/workflows/release.yml`: it tests the tree, bumps the
 version, writes `CHANGELOG.md`, tags `v<version>`, cross-compiles both binaries for every platform,

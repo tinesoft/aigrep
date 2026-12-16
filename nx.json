@@ -32,7 +32,7 @@
   },
   "plugins": ["@monodon/rust"],
   "release": {
-    "projects": ["crates/*"],
+    "projects": ["crates/*", "packages/*"],
     "projectsRelationship": "fixed",
     "releaseTag": {
       "pattern": "v{version}"
