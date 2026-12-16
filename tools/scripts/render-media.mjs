@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Renders the README's screenshots and demo GIF from the real TUI on the test fixtures.
-// Run from the workspace root (needs ImageMagick's `magick` for the GIF):
+// Run from the workspace root (needs ImageMagick's `magick` for the GIF, and the JetBrains Mono font):
 //
 //   node tools/scripts/render-media.mjs
 //
 // 1. `crates/aigrep/tests/readme_media.rs` (an ignored test) drives the App and writes one SVG
 //    per screenshot and per demo frame into a temp dir.
-// 2. Each SVG is rasterised with resvg (JetBrains Mono if installed, else DejaVu Sans Mono).
+// 2. Each SVG is rasterised with resvg in JetBrains Mono, the font the committed images use.
 // 3. The screenshots land in assets/images/screen-<name>.png and the frames become
 //    assets/images/aigrep-demo.gif.
 
@@ -23,6 +23,21 @@ import path from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 
 const OUT = 'assets/images';
+
+// resvg quietly falls back to another monospace font, which changes every image: stop instead.
+let families = '';
+try {
+    families = execFileSync('fc-list', [':', 'family'], { encoding: 'utf8' });
+} catch {
+    // No fontconfig (macOS without it): resvg finds installed fonts on its own.
+}
+if (families && !families.includes('JetBrains Mono')) {
+    console.error(
+        'render-media: JetBrains Mono is not installed, and the images must use it. Install it ' +
+            '(the devcontainer does) from https://github.com/JetBrains/JetBrainsMono/releases.',
+    );
+    process.exit(1);
+}
 const dir = mkdtempSync(path.join(tmpdir(), 'aigrep-media-'));
 
 execFileSync(

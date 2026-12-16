@@ -221,7 +221,7 @@ The app icons and the README images are generated and committed. Regenerate them
 node tools/scripts/export-icons.mjs
 
 # The screenshots and the demo GIF, drawn by the real TUI on the test fixtures
-# (crates/aigrep/tests/readme_media.rs). Needs ImageMagick (`magick`) for the GIF.
+# (crates/aigrep/tests/readme_media.rs). Needs ImageMagick (`magick`) for the GIF, and the JetBrains Mono font.
 node tools/scripts/render-media.mjs
 ```
 

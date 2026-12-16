@@ -85,7 +85,7 @@ install_claude_plugins
 echo "✅ Done"
 
 echo -e "\n🎨 Installing JetBrains Mono font..."
-run_command "curl -fsSL https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/install_manual.sh"
+run_command "curl -fsSL https://raw.githubusercontent.com/JetBrains/JetBrainsMono/master/install_manual.sh | bash"
 echo "✅ Done"
 
 echo -e "\n🎤 Installing SoX for audio recording (in order to use '/voice' in Claude Code)..."
