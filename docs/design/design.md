@@ -1,4 +1,4 @@
-# Design brief: "aigrep" (aig) — terminal UI for searching past AI coding sessions
+# Design brief: "aigrep" — terminal UI for searching past AI coding sessions
 
 ## What to design
 An interactive, high-fidelity **design prototype** of a terminal UI, plus a **logo sheet**. Design only;
@@ -33,7 +33,7 @@ feel, same chrome, same component vocabulary, its own identity. If you can't ope
 - **Toggles.** `t` toggles dark/light and `A` cycles accent.
 
 ## The product (for context)
-`aigrep` / `aig` indexes every AI coding session stored on the machine, across all harnesses. The user can:
+`aigrep` indexes every AI coding session stored on the machine, across all harnesses. The user can:
 - search the sessions
 - jump to the related project folder (`enter` = cd into it on exit)
 - resume the session in its original harness (`r`)
@@ -68,11 +68,11 @@ support dot: `●` full, `◐` partial, `○` experimental.
 only the sessions from their CLI store).
 
 ## Shared chrome content
-- **Header.** `(mark) aigrep › npx aigrep@1.0   indexed 19 harnesses · 4,812 sessions · 0.04s`, right-aligned
+- **Header.** `(mark) aigrep › npx @aigrep/cli   indexed 19 harnesses · 4,812 sessions · 0.04s`, right-aligned
   `1/4  Results   ◖ dark  ◆ teal`.
 - **Query bar** (on every main view, under the header):
   - mode switch `literal · regex · fuzzy · semantic`, with semantic greyed out and the hint
-    "enable with aig index --semantic"
+    "enable with aigrep index --semantic"
   - live hit count
   - syntax highlighting: facets in accent, values in fg, invalid tokens in bad
   - example query: `rate limit harness:cla,cdx role:user after:30d`
@@ -91,7 +91,7 @@ only the sessions from their CLI store).
    - A lower band of three blocks:
      - `By harness`: bars
      - `Index`: sessions, size, last update, watching
-     - `Same thing, headless`: `aig "rate limit" --harness cla --json` · `aig --file src/auth.rs` · `aig mcp`
+     - `Same thing, headless`: `aigrep "rate limit" --harness cla --json` · `aigrep --file src/auth.rs` · `aigrep mcp`
    - `g` cycles the grouping harness → project → day → none, and the block title shows the current one.
 2. **Split.** Left: a facet sidebar with counts (harness, project, role, date buckets). Middle: the results.
    Right: a live transcript pane scrolled to the hit.
@@ -117,7 +117,7 @@ only the sessions from their CLI store).
   - Orphaned project (folder deleted), offering "clean up with aikill"
   - Export session to Markdown
   - Reveal redacted secret warning
-  - First-run shell hook setup (`aig init zsh` snippet)
+  - First-run shell hook setup (`aigrep init zsh` snippet)
   - Help (`?`)
   - Quit (`q`)
 

@@ -1,4 +1,4 @@
-# Task: implement `aigrep` (aig) — a Rust + ratatui TUI to search past AI coding sessions
+# Task: implement `aigrep` — a Rust + ratatui TUI to search past AI coding sessions
 
 ## Source of truth
 - **Design prototype:** `docs/design/Main.dc.html`, an interactive HTML mock of a 132×40 terminal (also at
@@ -22,7 +22,7 @@
 `aigrep` indexes every AI coding session stored on the machine, across multiple AI harnesses, and lets the user:
 - search messages
 - read transcripts
-- `enter`: cd into the session's project folder when aig exits
+- `enter`: cd into the session's project folder when aigrep exits
 - `r`: resume the session in its own harness
 - open the folder in `$EDITOR` or a new tmux/zellij pane
 
@@ -49,8 +49,7 @@ all output by default.
   - TUI: ratatui + crossterm, mouse capture, one `draw_*` per screen. Shared chrome: header, query bar, hint
     row, status bar, toast, modal stack.
   - Config and theme.
-  - It builds **two binaries**, `aigrep` and the short alias `aig`, as two `[[bin]]` targets that both call
-    `aigrep::run()`.
+  - It builds **one binary**, `aigrep`, a thin `main` over `aigrep::run()`.
 
 Names and locations:
 - `aigrep` on crates.io and npm. Per-platform npm packages live under the `@aigrep/*` scope.
@@ -134,7 +133,7 @@ enum AdapterWarning { UnknownSchema { version: String }, Encrypted { count: u32 
   adapter for Sources.
 - Shared formats are plain modules (`formats::cline_tasks` for `cln` and `kil` legacy, `formats::opencode_db`
   for `opc` and `kil`), with no adapter inheritance. A static registry lists the adapters in table order.
-- Each aig reads only the OS it runs on (no WSL ↔ Windows bridge in v1).
+- Each aigrep reads only the OS it runs on (no WSL ↔ Windows bridge in v1).
 - **Fixtures:** `crates/aigrep-core/tests/fixtures/<code>/home/…` copies the real layout under a fake home,
   one folder per store generation, captured from real runs where possible and scrubbed (fake tokens that match
   the redaction rules). Each adapter has an `insta` snapshot of its parsed sessions.
@@ -202,7 +201,7 @@ folder, so an orphan can't resume it in `~`. Placeholders are `{id}`, `{project}
   - `role` takes `user|agent|tool|shell|diff|code`.
   - `after`/`before` take durations (`7d`, `30d`, `90d`) or ISO dates.
 - Match modes (`tab` cycles): `literal → regex → fuzzy`. `semantic` is shown but disabled; clicking it shows
-  the toast "semantic search is off · enable with aig index --semantic" (a v1.1 feature).
+  the toast "semantic search is off · enable with aigrep index --semantic" (a v1.1 feature).
 - Highlighting in the query bar:
   - facet keys: accent bold
   - valid values: fg
@@ -230,7 +229,7 @@ Side margins are 3 columns.
 **Shared chrome**
 - **Header** (`drawHeader`), on `headerBg`:
   - inline mark `(◉)╲`, with parens faint, `◉` accent bold, `╲` dim
-  - `aigrep` in accent bold, then `›`, then `npx aigrep@1.0`
+  - `aigrep` in accent bold, then `›`, then `npx @aigrep/cli`
   - index summary, faint
   - right side: `<n>/4  <View>` (or `⌕ Search` / `◫ Sources` / `≣ Transcript`) + `◖ dark`/`◗ light` +
     `◆ <accent>`; theme and accent are clickable
@@ -241,7 +240,7 @@ Side margins are 3 columns.
   - Bottom-border insets:
     - left, focused: `enter run · tab mode · ctrl-u clear · esc leave`
     - left, unfocused: `/ to type · facets: …`
-    - right: `semantic off · enable with aig index --semantic`
+    - right: `semantic off · enable with aigrep index --semantic`
   - The block cursor blinks.
 - **Key hint row** (`drawHints`): context-sensitive.
   - Disabled actions are drawn faint with the reason, e.g. `r resume (reopens in the editor only)`.
@@ -284,8 +283,8 @@ Side margins are 3 columns.
 - **Lower band**, three blocks:
   - `By harness`: top 5 chips with bars in the chip colour, and `+N more harnesses`
   - `Index`: sessions, on disk, updated, watching (spinner, good), semantic (faint)
-  - `Same thing, headless`: `$ aig "rate limit" --harness cla --json`, `$ aig --file src/auth.rs`,
-    `$ aig mcp`, with explanations
+  - `Same thing, headless`: `$ aigrep "rate limit" --harness cla --json`, `$ aigrep --file src/auth.rs`,
+    `$ aigrep mcp`, with explanations
 - Grouping `g`: harness → project → day → none. Sort `o`: relevance → newest → oldest.
 - `h/l` fold and unfold, `n/N` jump between hit rows.
 
@@ -353,24 +352,24 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 
 | Modal | Size | Contents | Keys |
 |---|---|---|---|
-| **Resume** | 84×14 | chip/name/date/messages; `command` on panelAlt (`$` good); `in` path `● exists`; branch; "runs in: this terminal · aig exits first"; read-only note | `[enter] resume [o] in a new pane [c] copy command [esc]` |
+| **Resume** | 84×14 | chip/name/date/messages; `command` on panelAlt (`$` good); `in` path `● exists`; branch; "runs in: this terminal · aigrep exits first"; read-only note | `[enter] resume [o] in a new pane [c] copy command [esc]` |
 | **Orphan** | 84×17 | gone path in bad; last seen; sessions stay searchable; cd/editor/pane are off; `▍ clean up with aikill` + `$ npx aikill` (aikill has no path filter); when the session resumes only from its project folder, `[r] resume in ~` is faint with `<harness> resumes only from the project folder` | `[a] copy aikill command [r] resume in ~ [y] copy path [esc]` |
 | **Export to Markdown** | 84×17 | session, target file `~/Downloads/<date> <project> <harness> <id>.md`; options: include tool calls, include shell output, keep secrets redacted (when off: warn + "⚠ secrets will be written in clear text"), bold every hit, YAML front matter; preview | `↑↓ space enter esc` |
 | **Reveal secret** | 84×14, warn border | which message holds it; `VAR=sk-…████████`; scrollback warning; redaction returns when you leave the session | `enter esc` |
-| **Shell hook setup** | 86×17 | shell tabs zsh/bash/fish/pwsh (first tab: the shell in `$SHELL`, always pwsh on Windows); rc file comment; the line (`eval "$(aig init zsh)"` / `aig init fish \| source` / `Invoke-Expression (& aig init pwsh \| Out-String)`); what it does; "without it: y still copies the path" | `[enter] append to <rc> [c] copy [tab] shell [esc] not now` |
+| **Shell hook setup** | 86×17 | shell tabs zsh/bash/fish/pwsh (first tab: the shell in `$SHELL`, always pwsh on Windows); rc file comment; the line (`eval "$(aigrep init zsh)"` / `aigrep init fish \| source` / `Invoke-Expression (& aigrep init pwsh \| Out-String)`); what it does; "without it: y still copies the path" | `[enter] append to <rc> [c] copy [tab] shell [esc] not now` |
 | **Help** | 104×26 | two columns of groups: Search, Move, Read / Act on a hit, Look; copy them from the prototype | `esc` |
-| **Quit** | 56×8 | "Nothing was changed — aig is read-only." (or "aig only added the shell hook to <rc>." after an append) plus `on exit cd <path>` when a cd is pending | `[q] quit [esc] stay` |
+| **Quit** | 56×8 | "Nothing was changed — aigrep is read-only." (or "aigrep only added the shell hook to <rc>." after an append) plus `on exit cd <path>` when a cd is pending | `[q] quit [esc] stay` |
 
 ## Actions and behaviour
 - **`enter` (cd).**
   - If the project is orphaned, open the orphan modal.
   - If the hook isn't in the rc, open the shell-hook modal. After `enter` appends it, copy the path and toast
-    `added to <rc> · path copied · start aig with "aig" in a new shell`.
-  - If the hook is in the rc but this aig didn't start through it (`AIGREP_CD_FILE` unset), copy the path
-    and toast `this aig didn't start through the hook · path copied · run "aig"`.
+    `added to <rc> · path copied · start aigrep in a new shell`.
+  - If the hook is in the rc but this aigrep didn't start through it (`AIGREP_CD_FILE` unset), copy the path
+    and toast `this aigrep didn't start through the hook · path copied · run "aigrep"`.
   - Otherwise store a pending cd and toast `on exit your shell will cd <path> · q to quit now`.
-  - On exit, aig writes the path to the temp file the `aig()` wrapper reads, and the wrapper runs `cd`.
-    `aig init <shell>` prints that wrapper.
+  - On exit, aigrep writes the path to the temp file the `aigrep()` wrapper reads, and the wrapper runs `cd`.
+    `aigrep init <shell>` prints that wrapper.
   - After quitting, print a one-line summary to stdout: `aigrep · N hits in M sessions · read-only, nothing
     changed`, ending `· added hook to <rc>` instead when this run appended the hook, plus `· cd <path>` when a
     cd is pending. Details in [Exit actions](../../.scratch/aigrep/issues/05-exit-actions.md).
@@ -427,13 +426,13 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
   - No emoji anywhere.
 
 ## Headless CLI (same index, no TUI)
-- `aig "<query>" [--harness cla,cdx] [--role user] [--after 30d] [--project p] [--json] [--limit N]`
+- `aigrep "<query>" [--harness cla,cdx] [--role user] [--after 30d] [--project p] [--json] [--limit N]`
   prints grouped plain text, or JSON lines when `--json` is given.
-- `aig --file <path>` lists sessions that touched a file.
-- `aig init <zsh|bash|fish|pwsh>` prints the shell hook.
-- `aig index [--rebuild] [--semantic]`: `--semantic` prints "coming in v1.1" for now.
-- `aig sources [--json]`.
-- `aig mcp`: **v1.1**. Stub the subcommand with a clear message.
+- `aigrep --file <path>` lists sessions that touched a file.
+- `aigrep init <zsh|bash|fish|pwsh>` prints the shell hook.
+- `aigrep index [--rebuild] [--semantic]`: `--semantic` prints "coming in v1.1" for now.
+- `aigrep sources [--json]`.
+- `aigrep mcp`: **v1.1**. Stub the subcommand with a clear message.
 
 ## Milestones (deliver and demo each before moving on)
 1. Workspace, model, SQLite index, query parser + tests; adapters for cla, cdx, opc, plus a fixture corpus.

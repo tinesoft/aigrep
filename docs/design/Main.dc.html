@@ -77,7 +77,7 @@ const fillCmd = (t,S,id) => t.replace('{id}', id==null ? S.id : id).replace('{pr
 const PANE_WHY = 'needs tmux, zellij, Windows Terminal or WezTerm';
 const SHELLS = ['zsh','bash','fish','pwsh'];
 const rcOf = sh => sh==='fish' ? '~/.config/fish/config.fish' : sh==='pwsh' ? '~/Documents/PowerShell/profile.ps1' : '~/.'+sh+'rc';
-const hookLine = sh => sh==='fish' ? 'aig init fish | source' : sh==='pwsh' ? 'Invoke-Expression (& aig init pwsh | Out-String)' : 'eval "$(aig init '+sh+')"';
+const hookLine = sh => sh==='fish' ? 'aigrep init fish | source' : sh==='pwsh' ? 'Invoke-Expression (& aigrep init pwsh | Out-String)' : 'eval "$(aigrep init '+sh+')"';
 // mock totals for "rate limit" — 1,284 hits · 212 sessions · 14 harnesses
 const HSTAT = { cla:[412,61], cdx:[288,44], cur:[171,29], opc:[96,18], cpc:[84,14], agy:[61,11], aid:[48,9], grk:[37,6], cln:[29,5], vib:[22,4], dvn:[14,4], kil:[9,3], kir:[8,3], cpv:[5,1] };
 const ROLE_SHARE = { user:.34, agent:.41, tool:.12, shell:.05, diff:.05, code:.03 };
@@ -649,7 +649,7 @@ class Component extends DCLogic {
     this.text(10,0,'aigrep',C('accent'),hb,true);
     this.reg(3,0,13,1,()=>this.goHome());
     this.text(17,0,'›',C('faint'),hb);
-    this.text(19,0,'npx aigrep@1.0',C('dim'),hb);
+    this.text(19,0,'npx @aigrep/cli',C('dim'),hb);
     this.text(36,0,'indexed 19 harnesses · 4,812 sessions · 0.04s',C('faint'),hb);
     const names = {1:'Results',2:'Split',3:'Tree',4:'Timeline'};
     const pos = typeof st.view==='number' ? st.view+'/4  '+names[st.view] : st.view==='sources' ? '◫ Sources' : st.view==='settings' ? '⚙ Settings' : st.view==='home' ? '⌕ Search' : '≣ Transcript';
@@ -1010,7 +1010,7 @@ class Component extends DCLogic {
       this.text(x2+3,y0+2+i,k,C('dim')); this.text(x2+13,y0+2+i,v,k==='semantic'?C('faint'):k==='watching'?C('good'):C('fg')); });
     const x3 = x2+w2+2;
     this.box(x3,y0,w3,bh,'Same thing, headless',C('border'),{titleFg:C('fg')});
-    const cmds = [['aig "rate limit" --harness cla --json','as JSON'],['aig --file src/auth.rs','by file'],['aig mcp','for agents']];
+    const cmds = [['aigrep "retry" --harness cla --json','as JSON'],['aigrep --file src/auth.rs','by file'],['aigrep mcp','for agents']];
     // like the Index block: label column, then the command — when the widest pair fits; otherwise label under command
     const lw = Math.max.apply(null, cmds.map(c=>c[1].length)), cw = Math.max.apply(null, cmds.map(c=>c[0].length+2));
     const inline = 3+lw+2+cw <= w3-2;
@@ -1285,7 +1285,7 @@ class Component extends DCLogic {
     ];
     if(s.note) rows.push(['note', s.note]);
     if(s.st==='warn') rows.push(['warning', s.warn]);
-    else if(s.st==='none') rows.push(['status','store not found on this machine · aig checks again on every launch']);
+    else if(s.st==='none') rows.push(['status','store not found on this machine · aigrep checks again on every launch']);
     else if(s.st==='idx') rows.push(['status','indexing 23 new conversations · search already includes the rest']);
     else rows.push(['status','up to date · watched for new sessions']);
     rows.forEach(([k,v],i) => { this.text(r.x+5,y+2+i,k,C('dim')); this.text(r.x+15,y+2+i,this.clip(v,r.w-18),k==='warning'?C('warn'):k==='resume'&&!s.res?C('faint'):C('fg'),null,k==='warning'); });
@@ -1374,10 +1374,10 @@ class Component extends DCLogic {
     const C = k=>this.C(k), st = this.state;
     const dir = st.pendingCd || '~/code';
     let y = 2;
-    this.text(2,y,'~/code',C('info')); this.text(9,y,'❯',C('accent'),null,true); this.text(11,y,'aig "rate limit"',C('fg')); y++;
+    this.text(2,y,'~/code',C('info')); this.text(9,y,'❯',C('accent'),null,true); this.text(11,y,'aigrep "rate limit"',C('fg')); y++;
     this.text(2,y,'aigrep · 1,284 hits in 212 sessions · '+(st.hookAdded ? 'added hook to '+st.hookAdded : 'read-only, nothing changed')+(st.pendingCd ? ' · cd '+dir : ''),C('faint')); y++;
     this.text(2,y,dir,C('info')); this.text(3+dir.length,y,'❯',C('accent'),null,true); this.put(5+dir.length,y,' ',C('bg'),C('fg'));
-    const ft = 'prototype · aig has exited · press any key to relaunch';
+    const ft = 'prototype · aigrep has exited · press any key to relaunch';
     this.text(Math.floor((COLS-ft.length)/2),ROWS-3,ft,C('faint'));
   }
 
@@ -1406,8 +1406,8 @@ class Component extends DCLogic {
       this.text(b.x+15,b.y+4,'$',C('good'),C('panelAlt')); this.text(b.x+17,b.y+4,this.clip(cmd,b.w-21),C('fg'),C('panelAlt'),true);
       this.text(b.x+3,b.y+5,'in',C('dim'),P); this.text(b.x+15,b.y+5,S.p,C('info'),P,true); this.text(b.x+17+S.p.length,b.y+5,'● exists',C('good'),P);
       this.text(b.x+3,b.y+6,'branch',C('dim'),P); this.text(b.x+15,b.y+6,'⎇ '+S.br+' · checked out, nothing to switch',C('fg'),P);
-      this.text(b.x+3,b.y+7,'runs in',C('dim'),P); this.text(b.x+15,b.y+7,'this terminal · aig exits first',C('fg'),P);
-      this.text(b.x+3,b.y+9,'aig only reads the store; the harness picks up where it stopped.',C('dim'),P);
+      this.text(b.x+3,b.y+7,'runs in',C('dim'),P); this.text(b.x+15,b.y+7,'this terminal · aigrep exits first',C('fg'),P);
+      this.text(b.x+3,b.y+9,'aigrep only reads the store; the harness picks up where it stopped.',C('dim'),P);
       if(!st.pane) this.text(b.x+3,b.y+10,'w: '+PANE_WHY,C('faint'),P);
       this.keys(b.x+3,b.y+11,[['enter','resume','','Enter'],['w','in a new pane',!st.pane],['c','copy command'],['esc','cancel','','Escape']]);
     }
@@ -1448,18 +1448,18 @@ class Component extends DCLogic {
       let x = b.x+3; x += this.chip(x,b.y+4,S.h)+1; this.text(x,b.y+4,S.p+' · msg '+(sm+1)+' · '+m.t,C('dim'),P);
       this.fill(b.x+3,b.y+5,b.w-6,1,C('panelAlt')); this.text(b.x+4,b.y+5,varName+'=',C('fg'),C('panelAlt')); this.text(b.x+5+varName.length,b.y+5,this.redact(sec),C('warn'),C('panelAlt'));
       this.text(b.x+3,b.y+7,'Revealing shows it on screen and in your terminal scrollback.',C('fg'),P);
-      this.text(b.x+3,b.y+8,'aig never writes it anywhere; redaction returns when you leave the session.',C('dim'),P);
+      this.text(b.x+3,b.y+8,'aigrep never writes it anywhere; redaction returns when you leave the session.',C('dim'),P);
       this.keys(b.x+3,b.y+11,[['enter','reveal','','Enter'],['esc','keep hidden','','Escape']]);
     }
     else if(kind==='init'){
       const b = this.centeredBox(86,17,'One-time setup · shell hook');
-      this.text(b.x+3,b.y+2,'To let enter cd into a project when aig exits, add this hook to your shell:',C('fg'),P);
+      this.text(b.x+3,b.y+2,'To let enter cd into a project when aigrep exits, add this hook to your shell:',C('fg'),P);
       let x = b.x+3; SHELLS.forEach((s,i) => { const on = st.shell===s; this.text(x,b.y+4,' '+s+' ',on?C('accent'):C('dim'),on?C('sel'):P,on); this.reg(x,b.y+4,s.length+2,1,()=>this.setState({shell:s})); x += s.length+2; if(i<SHELLS.length-1){ this.text(x+1,b.y+4,'·',C('faint'),P); x += 3; } });
       const rc = rcOf(st.shell), line = hookLine(st.shell);
       this.fill(b.x+3,b.y+5,b.w-6,3,C('panelAlt'));
       this.text(b.x+5,b.y+5,'# '+rc,C('faint'),C('panelAlt')); this.text(b.x+5,b.y+6,line,C('fg'),C('panelAlt'),true);
-      this.text(b.x+3,b.y+9,'what it does',C('dim'),P); this.text(b.x+17,b.y+9,'defines a small aig() wrapper: aig writes the folder you picked',C('fg'),P);
-      this.text(b.x+17,b.y+10,'to a temp file, the wrapper runs cd after aig exits.',C('fg'),P);
+      this.text(b.x+3,b.y+9,'what it does',C('dim'),P); this.text(b.x+17,b.y+9,'defines an aigrep() wrapper: aigrep writes the folder you picked',C('fg'),P);
+      this.text(b.x+17,b.y+10,'to a temp file, the wrapper runs cd after aigrep exits.',C('fg'),P);
       this.text(b.x+3,b.y+11,'without it',C('dim'),P); this.text(b.x+17,b.y+11,'y still copies the path — you can cd yourself.',C('dim'),P);
       this.keys(b.x+3,b.y+14,[['enter','append to '+rc,'','Enter'],['c','copy line'],['tab','shell','','Tab'],['esc','not now','','Escape']]);
     }
@@ -1507,7 +1507,7 @@ class Component extends DCLogic {
     }
     else if(kind==='quit'){
       const b = this.centeredBox(56,8,'Quit aigrep?');
-      this.text(b.x+3,b.y+2,st.hookAdded ? 'aig only added the shell hook to '+st.hookAdded+'.' : 'Nothing was changed — aig is read-only.',C('dim'),P);
+      this.text(b.x+3,b.y+2,st.hookAdded ? 'aigrep only added the shell hook to '+st.hookAdded+'.' : 'Nothing was changed — aigrep is read-only.',C('dim'),P);
       if(st.pendingCd){ this.text(b.x+3,b.y+3,'on exit',C('dim'),P); this.text(b.x+11,b.y+3,'cd '+st.pendingCd,C('good'),P,true); }
       this.keys(b.x+3,b.y+5,[['q','quit'],['esc','stay','','Escape']]);
     }
@@ -1557,7 +1557,7 @@ class Component extends DCLogic {
       {t:'sec',label:'Appearance'},
       en('theme','theme','Base palette. Light is tuned for paper-white terminals and Solarized-ish profiles. Same as t.',['dark','light'],st.theme,v=>this.setState({theme:v})),
       en('accent','accent','Accent hue for selection, matches, bars and the aigrep wordmark. Same as A.',ACC_ORDER,st.accent,v=>this.setState({accent:v})),
-      en('start','open on','What aig shows when launched without a query: the big search box, or straight into the last layout with your previous query.',['start screen','last layout'],c.startOn,v=>set({startOn:v})),
+      en('start','open on','What aigrep shows when launched without a query: the big search box, or straight into the last layout with your previous query.',['start screen','last layout'],c.startOn,v=>set({startOn:v})),
       en('layout','results layout','Layout used after a search. 1–4 still switch at any time.',['results','split','tree','timeline'],lay,v=>{ const n = {results:1,split:2,tree:3,timeline:4}[v]; this.setState({prevView:n}); }),
       en('group','group results by','Default grouping for the Results layout. g cycles it for the current session.',['harness','project','day','none'],st.group,v=>this.setState({group:v, sel:-1})),
       en('sort','sort sessions by','Default order of sessions inside each group. o cycles it for the current session.',['relevance','newest','oldest'],st.sort,v=>this.setState({sort:v})),
@@ -1567,7 +1567,7 @@ class Component extends DCLogic {
       en('range','default date range','Adds an after: facet to every new query. Facets you type always win.',['any time','90 days','30 days','7 days'],c.range,v=>set({range:v})),
       en('per','sessions per group','How many sessions each Results group shows before "… more sessions". l loads 5 more.',[3,5,10],c.per,v=>set({per:v})),
       {t:'sec',label:'Index'},
-      bool('watch','watch stores live','Re-index as harnesses write new sessions. Off: aig rescans on every launch instead.',c.watch,v=>set({watch:v})),
+      bool('watch','watch stores live','Re-index as harnesses write new sessions. Off: aigrep rescans on every launch instead.',c.watch,v=>set({watch:v})),
       bool('sub','include subagent sessions','Show sessions a harness starts on its own inside another session. They stay in the index and resume through their parent.',c.sub,v=>set({sub:v})),
       en('idx','index location','Where the search index lives: the platform data dir (~/.local/share/aigrep on Linux) or cache dir (~/.cache/aigrep), to keep it out of backups. Applies at the next launch; AIGREP_HOME overrides it. Transcripts are never copied.',['data dir','cache dir'],c.idx,v=>{ set({idx:v}); this.toast('index moves at next launch','info'); }),
       {t:'row',key:'sources',label:'harness sources',desc:'Which harness stores are found, their paths and adapter warnings. Opens the Sources screen.',disp:'open  S',cyc:()=>this.openSources()},
@@ -1579,7 +1579,7 @@ class Component extends DCLogic {
       en('editor','editor (e)','Command used to open a project folder.',['$EDITOR','code','zed','nvim','cursor'],c.editor,v=>set({editor:v})),
       en('pane','new pane (w)','Where w and "resume in a new pane" open. Auto tries tmux, then zellij, Windows Terminal and WezTerm. Off turns w off.',paneOpts,c.pane,v=>this.setState({cfg:Object.assign({},c,{pane:v}), pane: v==='off' ? null : v==='auto' ? st.envPane : v})),
       en('enter','enter does','cd on exit needs the shell hook. copy path and print path work without it.',['cd on exit','copy path','print path'],c.enter,v=>set({enter:v})),
-      {t:'row',key:'hook',label:'shell hook',desc:'Lets enter cd into a project after aig exits. Added once with aig init.',disp:st.hook==='active'?'active':st.hook==='rc'?'in rc · restart shell':'not installed', ok:st.hook==='active'?true:undefined,
+      {t:'row',key:'hook',label:'shell hook',desc:'Lets enter cd into a project after aigrep exits. Added once with aigrep init.',disp:st.hook==='active'?'active':st.hook==='rc'?'in rc · restart shell':'not installed', ok:st.hook==='active'?true:undefined,
         cyc:()=> st.hook==='active' ? this.toast('shell hook is active','info') : this.setState({modal:{kind:'init'}})},
     ];
   }
@@ -1651,7 +1651,7 @@ class Component extends DCLogic {
   act(k){
     const c = this.cur(); if(!c) return; const S = c.S, orph = this.orphan(S);
     if(S.p===NOP && (k==='Enter'||k==='e'||k==='w'||k==='y')) return this.toast('no project recorded · cd, editor and pane are off','warn');
-    if(k==='Enter'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(this.state.hook==='none') return this.setState({modal:{kind:'init'}, pickedCd:S.p}); if(this.state.hook==='rc') return this.toast('this aig didn\'t start through the hook · path copied · run "aig"','warn'); this.setState({pendingCd:S.p}); return this.toast('on exit your shell will cd '+S.p+' · q to leave'); }
+    if(k==='Enter'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(this.state.hook==='none') return this.setState({modal:{kind:'init'}, pickedCd:S.p}); if(this.state.hook==='rc') return this.toast('this aigrep didn\'t start through the hook · path copied · run "aigrep"','warn'); this.setState({pendingCd:S.p}); return this.toast('on exit your shell will cd '+S.p+' · q to leave'); }
     if(k==='r'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!resOf(S).cmd) return this.toast(H[S.h].n+' can\'t resume this session · '+resOf(S).why,'warn'); return this.setState({modal:{kind:'resume'}}); }
     if(k==='e'){ if(orph) return this.setState({modal:{kind:'orphan'}}); return this.toast('opening '+S.p+' in $EDITOR (code)','info'); }
     if(k==='w'){ if(orph) return this.setState({modal:{kind:'orphan'}}); if(!this.state.pane) return this.toast('no pane · '+PANE_WHY,'warn'); return this.toast('opened a new tmux pane in '+S.p,'info'); }
@@ -1706,7 +1706,7 @@ class Component extends DCLogic {
         const rc = rcOf(st.shell);
         if(k==='Tab') return this.setState({shell:SHELLS[(SHELLS.indexOf(st.shell)+1)%SHELLS.length]});
         if(k==='c') return this.toast('copied the hook line');
-        if(k==='Enter'){ this.setState({modal:null, hook:'rc', hookAdded:rc}); this.toast('added to '+rc+' · path copied · start aig with "aig" in a new shell'); }
+        if(k==='Enter'){ this.setState({modal:null, hook:'rc', hookAdded:rc}); this.toast('added to '+rc+' · path copied · start aigrep in a new shell'); }
         return; }
       return;
     }
