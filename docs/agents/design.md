@@ -32,7 +32,11 @@ The steps below name the built-in Artifact tool. With the `claude-artifacts` MCP
 
 ## Syncing from the artifact
 
-1. Read only the project files: Artifact `read` with `paths: ["project/Main.dc.html", "project/Logos.dc.html"]` and `out_dir` in the scratchpad.
+Work in `dist/design/` (`<root>` below): git ignores `dist/`, and `publish_files` attaches only files inside the workspace, so a scratchpad copy can be read but not published.
+
+To check whether the local copy is in sync, compare `sha256sum docs/design/*.dc.html` with the `project/` entries of one `list_files` call: equal hashes mean nothing to sync.
+
+1. Read only the project files: Artifact `read` with `paths: ["project/Main.dc.html", "project/Logos.dc.html"]` and `out_dir: <root>`.
 2. `diff` each against `docs/design/`. The diff of `Main.dc.html` is the spec for the code change.
 3. Copy the new files over as they are (the local copy keeps the artifact's `./support.js` script tag).
 
@@ -52,7 +56,7 @@ The sync ticket blocks the UI tickets that build the change.
 A small change made in code first (wording, a label), when the maintainer skips the design-first step: apply the same edit to the artifact with `edit_version` in the same change, so the local copy never runs ahead of the artifact.
 
 1. Artifact `read` with only the `url` above: a publish is refused until the entry page has been read.
-2. Artifact `read` with `paths: ["project/Main.dc.html"]` and `out_dir: <root>`, a scratchpad folder. The copy lands at `<root>/project/Main.dc.html`; edit it there.
+2. Artifact `read` with `paths: ["project/Main.dc.html"]` and `out_dir: <root>` (`dist/design/`). The copy lands at `<root>/project/Main.dc.html`; edit it there.
 3. Artifact `publish` with that `url`, `root: <root>` and `file_path` the copy's absolute path. Send `project/canvas.json` too only when artboards move or change.
 4. Once the maintainer confirms the design in the artifact, sync it to `docs/design/` (all of the section above, reading the artifact afresh), then code it. Never sync a design the maintainer hasn't confirmed.
 
