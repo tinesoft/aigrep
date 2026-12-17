@@ -249,6 +249,9 @@ pub struct App {
     pub(crate) modals: Vec<Modal>,
     pub(crate) query: String,
     pub(crate) mode: MatchMode,
+    /// The query is focused: printable keys type into it. Every screen change sets it, because
+    /// `key_event` hands keys to the query before Settings' and Sources' own handlers: left set
+    /// there, it swallows their keys.
     pub(crate) focus: bool,
     pub(crate) sort: Sort,
     pub(crate) grouping: Grouping,
@@ -581,6 +584,11 @@ impl App {
         if ev.kind == KeyEventKind::Release {
             return Control::Continue;
         }
+        debug_assert!(
+            !(self.focus && matches!(self.screen, Screen::Settings | Screen::Sources)),
+            "focus left set on {:?}: a screen change must set it",
+            self.screen
+        );
         let ctrl = ev.modifiers.contains(KeyModifiers::CONTROL);
         if ctrl && ev.code == KeyCode::Char('c') {
             return Control::Quit;
