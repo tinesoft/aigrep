@@ -133,9 +133,14 @@ cargo build --release -p aigrep    # dist/target/release/aigrep
 ## Testing
 
 ```sh
-pnpm nx run-many -t test    # all crates via Nx
-cargo test --workspace      # or cargo directly
+pnpm nx run-many -t test                                  # all crates
+pnpm nx test aigrep --no-fail-fast                        # one crate, every failing test binary
+pnpm nx test aigrep --test=tui --args=start_screen        # one test file, filtered by name
 ```
+
+Run tests and lint through Nx rather than plain `cargo`. Nx builds each crate in its own
+`dist/target/<crate>` and caches the result; plain `cargo` builds in `dist/target/debug`, so the
+next Nx run (the pre-commit hook included) compiles everything again.
 
 Tests drive aigrep through one of three seams and check what a user or a script would see. They
 never assert on private functions or SQL. CI enforces the seams: `tools/scripts/check-test-seams.mjs`
@@ -167,9 +172,8 @@ AIGREP_HOME=$(mktemp -d) cargo run -p aigrep --bin aigrep
 ## Linting
 
 ```sh
-pnpm nx run-many -t lint                              # via Nx
-cargo clippy --workspace --all-targets -- -D warnings # via cargo
-cargo fmt --all -- --check                            # format check
+pnpm nx run-many -t lint      # clippy on every target, tests included, -D warnings
+cargo fmt --all -- --check    # format check
 ```
 
 ---

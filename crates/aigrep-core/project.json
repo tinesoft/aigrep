@@ -25,6 +25,7 @@
       "cache": true,
       "executor": "@monodon/rust:lint",
       "options": {
+        "all-targets": true,
         "target-dir": "dist/target/aigrep-core",
         "args": ["-D", "warnings"]
       }
