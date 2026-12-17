@@ -738,7 +738,7 @@ class Component extends DCLogic {
     for(const h of hints){
       const [k,d,dis,why] = h; const extra = dis && why ? ' ('+why+')' : '';
       const need = k.length+1+d.length+extra.length;
-      if(x+need>lim) break;
+      if(x+(x>3?5:0)+need>lim) break; // the separator counts, as in the TUI
       if(x>3){ this.text(x,y,'  ·  ',C('faint')); x += 5; }
       const kk = k, act = k==='←→'||k==='↑↓'||k==='j/k'||k==='type'||k==='←→ h/l'||k==='1–4' ? null : (k==='enter'?'Enter':k==='esc'?'Escape':k==='space'?' ':k==='ctrl-u'?'C-u':k==='tab'?'Tab':k==='n/N'?'n':k==='h/l'?'l':k);
       this.text(x,y,kk,dis?C('faint'):C('accent'),null,!dis); const x0 = x; x += kk.length+1;

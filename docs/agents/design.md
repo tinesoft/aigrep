@@ -34,13 +34,13 @@ The steps below name the built-in Artifact tool. With the `claude-artifacts` MCP
 
 Work in `dist/design/` (`<root>` below): git ignores `dist/`, and `publish_files` attaches only files inside the workspace, so a scratchpad copy can be read but not published.
 
-To check whether the local copy is in sync, compare `sha256sum docs/design/*.dc.html` with the `project/` entries of one `list_files` call: equal hashes mean nothing to sync.
+`docs/design/artifact-version` holds the artifact version the local copy was last synced from. To check whether the local copy is in sync, compare it with the `version` of one `get_artifact` call (cheap): equal means nothing to sync. Different only means maybe: the version also moves when nothing under `project/` changed, so then compare `sha256sum docs/design/*.dc.html` with the `project/` entries of one `list_files` call (costly: it also lists every file of the artifact type). Equal hashes: write the live version to `artifact-version`, nothing else to sync.
 
 1. Read only the project files: Artifact `read` with `paths: ["project/Main.dc.html", "project/Logos.dc.html"]` and `out_dir: <root>`.
 2. `diff` each against `docs/design/`. The diff of `Main.dc.html` is the spec for the code change.
-3. Copy the new files over as they are (the local copy keeps the artifact's `./support.js` script tag).
+3. Copy the new files over as they are (the local copy keeps the artifact's `./support.js` script tag), and write the version you read to `docs/design/artifact-version`.
 
-Shortcut after an `edit_version`: when the artifact's live version is the one that edit returned, and the edit was made on the version last synced, apply the same edits to `docs/design/Main.dc.html` instead of steps 1–3.
+Shortcut after an `edit_version`: when the artifact's live version is the one that edit returned, and the edit was made on the version last synced, apply the same edits to `docs/design/Main.dc.html` instead of steps 1–3, and write the version the edit returned to `docs/design/artifact-version`.
 
 ## Changing the design first
 
