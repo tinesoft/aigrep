@@ -1,3 +1,14 @@
+## 1.0.2 (2026-12-17)
+
+### 🩹 Fixes
+
+- **devcontainer:** install JetBrains Mono, and render media only in it ([e1f2ee0](https://github.com/tinesoft/aigrep/commit/e1f2ee0))
+- **tui:** stop start-screen shortcuts from eating the first letter of a query ([c7f2ec4](https://github.com/tinesoft/aigrep/commit/c7f2ec4))
+
+### ❤️ Thank You
+
+- Tine Kondo @tinesoft
+
 ## 1.0.1 (2026-12-16)
 
 ### 🩹 Fixes

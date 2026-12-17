@@ -1,6 +1,6 @@
 {
   "name": "@aigrep/cli",
-  "version": "0.0.0",
+  "version": "1.0.2",
   "description": "Search, read and resume past AI coding sessions across multiple AI harnesses",
   "license": "MIT",
   "repository": {
