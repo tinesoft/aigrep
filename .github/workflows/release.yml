@@ -289,7 +289,7 @@ jobs:
             dist/artifacts/sha256sums.txt
 
   # ── 5. Publish crates to crates.io ────────────────────────────────────────────
-  publish:
+  crates-publish:
     name: Publish to crates.io
     needs: [version, upload]
     if: needs.version.outputs.released == 'true'
@@ -319,11 +319,14 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Publishes the crates in dependency order via @monodon/rust
-      # (nx-release-publish targets depend on ^nx-release-publish).
+      # (nx-release-publish targets depend on ^nx-release-publish). Runs the
+      # target on the crates only: `nx release publish` would also publish
+      # packages/aigrep, which npm-publish owns and this job has no npm auth for,
+      # and its --projects cannot split the fixed release group.
       - name: Publish to crates.io
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: pnpm nx release publish
+        run: pnpm nx run-many -t nx-release-publish --projects='crates/*'
 
   # ── 6. Publish npm packages (main shim + 5 per-platform packages) ─────────────
   # Runs parallel to crates.io publish (neither depends on the other,
