@@ -176,6 +176,9 @@ impl App {
     /// `esc`: start searching now (indexing goes on in the background).
     pub(crate) fn leave_splash(&mut self) {
         self.screen = self.live.back_to;
+        if self.screen == Screen::Start {
+            self.focus = true;
+        }
         self.live.leave_at = None;
         self.live.rebuilding = false;
     }

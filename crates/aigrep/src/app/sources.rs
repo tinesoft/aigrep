@@ -81,8 +81,7 @@ impl App {
         self.screen = self.src.back.take().unwrap_or(Screen::Results);
     }
 
-    /// `/` from Settings, Sources or the reader: back to the layout, with the query focused (Start's
-    /// search box takes typing as it is).
+    /// `/` from Settings, Sources or the reader: back to the layout, with the query focused.
     pub(super) fn focus_query(&mut self) {
         if self.screen == Screen::Settings {
             self.close_settings();
@@ -92,7 +91,7 @@ impl App {
             Screen::Reader => self.close_reader(),
             _ => {}
         }
-        self.focus = self.screen != Screen::Start;
+        self.focus = true;
     }
 
     pub(super) fn sources_key(&mut self, code: KeyCode) {

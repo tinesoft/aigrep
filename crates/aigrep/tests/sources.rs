@@ -151,6 +151,7 @@ fn esc_and_shift_s_go_back_to_the_layout() {
 #[test]
 fn shift_s_on_start_opens_sources() {
     let mut h = Harness::new();
+    h.key(KeyCode::Esc); // leave typing: single keys act
     h.key(KeyCode::Char('S'));
     assert_eq!(h.app.screen(), Screen::Sources);
     h.key(KeyCode::Esc);

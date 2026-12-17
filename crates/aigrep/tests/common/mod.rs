@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use aigrep::app::{ActionEnv, App, AppOptions, Clipboard, Control, HookEnv};
+use aigrep::app::{ActionEnv, App, AppOptions, Clipboard, Control, HookEnv, Screen};
 use aigrep::config::Config;
 use aigrep_core::{Aigrep, Env, Indexer, LiveOptions};
 use chrono::{DateTime, TimeZone, Utc};
@@ -254,6 +254,14 @@ impl Harness {
         self.draw();
         self.app
             .key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL))
+    }
+
+    /// Presses a single-key shortcut, leaving the Start screen's typing first if need be.
+    pub fn shortcut(&mut self, c: char) -> Control {
+        if self.app.screen() == Screen::Start && self.app.typing() {
+            self.key(KeyCode::Esc);
+        }
+        self.key(KeyCode::Char(c))
     }
 
     pub fn chars(&mut self, s: &str) {

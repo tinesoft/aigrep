@@ -289,13 +289,21 @@ fn hints_for(app: &App) -> Vec<Hint> {
             ],
         };
     }
-    if app.screen() == Screen::Start {
+    if app.screen() == Screen::Start && app.focus {
         return vec![
             hint("type", "query"),
             hint("enter", "search"),
-            hint("↑↓", "pick a suggestion"),
             hint("tab", &format!("mode: {mode}")),
-            hint("ctrl-u", "clear"),
+            hint("esc", "leave"),
+        ];
+    }
+    if app.screen() == Screen::Start {
+        return vec![
+            hint("/", "type"),
+            hint("enter", "search"),
+            hint("↑↓", "suggestion"),
+            hint("S", "sources"),
+            hint("q", "quit"),
         ];
     }
     if app.screen() == Screen::Sources {

@@ -302,7 +302,8 @@ impl App {
             modals: vec![],
             query: String::new(),
             mode,
-            focus: false,
+            // Start opens typing: the search box takes every printable key.
+            focus: true,
             sort,
             grouping,
             outcome: Outcome::Empty,
@@ -352,6 +353,7 @@ impl App {
             Some(s) => {
                 self.query = s.query;
                 self.mode = s.mode;
+                self.focus = false;
             }
             None => self.focus = true,
         }
@@ -385,6 +387,11 @@ impl App {
 
     pub fn query(&self) -> &str {
         &self.query
+    }
+
+    /// Whether the query is focused: printable keys type into it instead of acting.
+    pub fn typing(&self) -> bool {
+        self.focus
     }
 
     pub fn mode(&self) -> MatchMode {
@@ -487,6 +494,10 @@ impl App {
             Click::Mode(m) => self.set_mode(m),
             Click::Semantic => self.semantic_toast(),
             Click::Press(code) => {
+                // A clicked key button acts, even while the query is focused: it never types.
+                if matches!(code, KeyCode::Char(_)) {
+                    self.focus = false;
+                }
                 return self.key(KeyEvent::new(code, KeyModifiers::NONE));
             }
             Click::Row(i) => {
@@ -673,24 +684,28 @@ impl App {
                 })
             }
             KeyCode::Tab => self.cycle_mode(),
-            KeyCode::Backspace => {
+            KeyCode::Char('u') if ctrl => self.clear_query(),
+            // Typing: every printable key goes to the query; esc leaves and keeps it.
+            KeyCode::Esc if self.focus => self.focus = false,
+            KeyCode::Backspace if self.focus => {
                 self.query.pop();
                 self.sug = None;
                 self.run();
             }
-            KeyCode::Char('u') if ctrl => self.clear_query(),
-            KeyCode::Esc => self.clear_query(),
-            KeyCode::Char(c) if self.query.is_empty() && matches!(c, '1'..='4' | 'S') => {
-                self.browse(c)
-            }
-            KeyCode::Char(':' | '`') if self.query.is_empty() => self.open_palette(),
-            KeyCode::Char('s') if self.query.is_empty() => self.open_settings(),
-            KeyCode::Char('?') if self.query.is_empty() => self.modals.push(Modal::Help),
-            KeyCode::Char(c) if !ctrl => {
+            KeyCode::Char(c) if self.focus && !ctrl => {
                 self.query.push(c);
                 self.sug = None;
                 self.run();
             }
+            // Not typing: single keys are shortcuts; `/` (or a click on the box) types again.
+            _ if self.focus || ctrl => {}
+            KeyCode::Esc => self.clear_query(),
+            KeyCode::Char('/') => self.focus = true,
+            KeyCode::Char(c @ ('1'..='4' | 'S')) => self.browse(c),
+            KeyCode::Char(':' | '`') => self.open_palette(),
+            KeyCode::Char('s') => self.open_settings(),
+            KeyCode::Char('?') => self.modals.push(Modal::Help),
+            KeyCode::Char('q') => self.modals.push(Modal::Quit),
             _ => {}
         }
     }
@@ -947,7 +962,7 @@ impl App {
     fn go_home(&mut self) {
         self.screen = Screen::Start;
         self.query.clear();
-        self.focus = false;
+        self.focus = true;
         self.sug = None;
         self.modals.clear();
         self.run();

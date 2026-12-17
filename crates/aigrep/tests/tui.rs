@@ -70,6 +70,7 @@ fn browse_shortcuts_open_results_with_the_default_query() {
     assert_eq!(h.app.query(), "rate limit after:90d");
 
     let mut h = Harness::new();
+    h.key(KeyCode::Esc);
     h.key(KeyCode::Char('1'));
     assert_eq!(h.app.screen(), Screen::Results);
 }
@@ -488,4 +489,119 @@ fn a_partial_search_says_its_counts_are_lower_bounds() {
     let status = screen.lines().rev().find(|l| l.contains("⌕")).unwrap();
     assert!(status.contains("hits · partial"), "{status}");
     insta::assert_snapshot!(screen);
+}
+
+// ---------- Start screen: typing vs not typing ----------
+
+#[test]
+fn typing_on_start_takes_shortcut_letters_as_query_text() {
+    let mut h = Harness::new();
+    h.chars("s1S?:`q settings");
+    assert_eq!(h.app.screen(), Screen::Start);
+    assert!(h.app.modal().is_none());
+    assert_eq!(h.app.query(), "s1S?:`q settings");
+}
+
+#[test]
+fn esc_on_start_leaves_typing_and_keeps_the_query_so_shortcuts_act() {
+    let mut h = Harness::new();
+    h.chars("rate");
+    h.key(KeyCode::Esc);
+    assert_eq!(h.app.query(), "rate");
+    h.key(KeyCode::Char('s'));
+    assert_eq!(h.app.screen(), Screen::Settings);
+}
+
+#[test]
+fn a_second_esc_on_start_clears_the_query() {
+    let mut h = Harness::new();
+    h.chars("rate");
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Esc);
+    assert_eq!(h.app.query(), "");
+    assert_eq!(h.app.screen(), Screen::Start);
+}
+
+#[test]
+fn slash_on_start_types_again() {
+    let mut h = Harness::new();
+    h.chars("rate");
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Char('/'));
+    h.chars(" s");
+    assert_eq!(h.app.query(), "rate s");
+}
+
+#[test]
+fn clicking_the_start_box_types_again_and_clicking_away_leaves() {
+    let mut h = Harness::new();
+    h.click_text("a i g r e p");
+    h.key(KeyCode::Char('?'));
+    assert_eq!(h.app.modal(), Some(Modal::Help));
+    h.key(KeyCode::Esc);
+    h.click_text("search 13 sessions");
+    h.chars("s");
+    assert_eq!(h.app.query(), "s");
+}
+
+#[test]
+fn shortcuts_on_start_act_whatever_the_query_holds() {
+    let mut h = Harness::new();
+    h.chars("rate");
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Char('q'));
+    assert_eq!(h.app.modal(), Some(Modal::Quit));
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Char('2'));
+    assert_eq!(h.app.screen(), Screen::Split);
+    assert_eq!(h.app.query(), "rate");
+}
+
+#[test]
+fn returning_to_start_is_typing() {
+    let mut h = Harness::new();
+    h.search("rate");
+    h.key(KeyCode::Char('H'));
+    assert_eq!(h.app.screen(), Screen::Start);
+    h.chars("s");
+    assert_eq!(h.app.query(), "s");
+
+    let mut h = Harness::new();
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Char('s'));
+    assert_eq!(h.app.screen(), Screen::Settings);
+    h.key(KeyCode::Esc);
+    assert_eq!(h.app.screen(), Screen::Start);
+    h.chars("s");
+    assert_eq!(h.app.query(), "s");
+}
+
+#[test]
+fn a_footer_button_acts_while_typing_on_start() {
+    let mut h = Harness::new();
+    h.chars("rate");
+    h.click_text("settings");
+    assert_eq!(h.app.screen(), Screen::Settings);
+}
+
+#[test]
+fn start_footer_and_box_show_whether_keys_type() {
+    let mut h = Harness::new();
+    let screen = h.screen();
+    assert!(
+        screen.contains("search 13 sessions · 4 harnesses · typing"),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("type query  ·  enter search  ·  tab mode: literal  ·  esc leave"),
+        "{screen}"
+    );
+    h.key(KeyCode::Esc);
+    let screen = h.screen();
+    assert!(!screen.contains("· typing"), "{screen}");
+    assert!(screen.contains("press / to type"), "{screen}");
+    assert!(
+        screen.contains("/ type  ·  enter search  ·  ↑↓ suggestion  ·  S sources  ·  q quit"),
+        "{screen}"
+    );
 }

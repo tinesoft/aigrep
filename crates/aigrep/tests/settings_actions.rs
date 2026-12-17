@@ -22,7 +22,7 @@ fn toast(h: &Harness) -> (String, ToastKind) {
 /// Opens Settings and moves down to the row labelled `label`.
 fn select(h: &mut Harness, label: &str) {
     if h.app.screen() != Screen::Settings {
-        h.key(KeyCode::Char('s'));
+        h.shortcut('s');
     }
     for _ in 0..40 {
         if selected_row(h).contains(&format!("▸ {label} ")) {

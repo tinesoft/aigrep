@@ -86,14 +86,14 @@ fn colon_types_into_the_query_while_it_has_focus() {
 }
 
 #[test]
-fn colon_on_the_start_screen_opens_the_palette_only_before_typing() {
+fn colon_on_the_start_screen_types_and_opens_the_palette_only_after_esc() {
     let mut h = Harness::new();
-    h.key(KeyCode::Char(':'));
-    assert_eq!(h.app.modal(), Some(Modal::Palette));
-    h.key(KeyCode::Esc);
     h.chars("harness:");
     assert_eq!(h.app.modal(), None);
     assert_eq!(h.app.query(), "harness:");
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Char(':'));
+    assert_eq!(h.app.modal(), Some(Modal::Palette));
 }
 
 #[test]

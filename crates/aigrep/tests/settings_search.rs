@@ -36,6 +36,7 @@ fn session_count(h: &Harness) -> usize {
 #[test]
 fn the_search_rows_write_mode_after_and_per_group_under_search() {
     let mut h = Harness::new();
+    h.key(KeyCode::Esc); // leave typing: single keys act
     h.key(KeyCode::Char('s'));
 
     select(&mut h, "match mode");

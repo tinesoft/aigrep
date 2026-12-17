@@ -12,6 +12,7 @@ use ratatui::crossterm::event::KeyCode;
 /// writes).
 fn settings() -> Harness {
     let mut h = Harness::new();
+    h.key(KeyCode::Esc); // leave typing: single keys act
     h.key(KeyCode::Char('s'));
     h
 }
@@ -89,16 +90,20 @@ fn s_opens_settings_from_the_reader_and_sources_and_returns_there() {
 }
 
 #[test]
-fn s_on_the_start_screen_opens_settings_only_before_typing() {
+fn s_on_the_start_screen_types_and_opens_settings_only_after_esc() {
     let mut h = Harness::new();
+    h.chars("rs");
+    assert_eq!(h.app.screen(), Screen::Start);
+    assert_eq!(h.app.query(), "rs");
+
+    h.key(KeyCode::Esc);
     h.key(KeyCode::Char('s'));
     assert_eq!(h.app.screen(), Screen::Settings);
     h.key(KeyCode::Esc);
     assert_eq!(h.app.screen(), Screen::Start);
-
-    h.chars("rs");
-    assert_eq!(h.app.screen(), Screen::Start);
-    assert_eq!(h.app.query(), "rs");
+    // back on Start: typing again
+    h.chars("s");
+    assert_eq!(h.app.query(), "rss");
 }
 
 #[test]
@@ -294,7 +299,7 @@ fn saving_keeps_comments_and_unknown_keys() {
     let path = h.aigrep_home.path().join("config.toml");
     let hand_written = "# mine\nfuture = 1\n\n[ui]\ntheme = \"dark\"  # night\n";
     fs::write(&path, hand_written).unwrap();
-    h.key(KeyCode::Char('s'));
+    h.shortcut('s');
     h.key(KeyCode::Right);
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
@@ -307,7 +312,7 @@ fn a_file_it_cannot_save_gives_a_warning_and_the_change_still_applies() {
     let mut h = Harness::new();
     let path = h.aigrep_home.path().join("config.toml");
     fs::write(&path, "[ui\n").unwrap();
-    h.key(KeyCode::Char('s'));
+    h.shortcut('s');
     h.key(KeyCode::Right);
     assert!(selected_row(&mut h).contains("◂ light ▸"));
     let toast = h.app.toast().expect("a toast");

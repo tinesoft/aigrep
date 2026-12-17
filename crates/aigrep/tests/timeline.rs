@@ -207,6 +207,7 @@ fn v_reads_the_selected_session_and_esc_comes_back() {
 #[test]
 fn the_sessions_stat_and_browse_four_open_the_timeline() {
     let mut h = Harness::new();
+    h.key(KeyCode::Esc); // leave typing: single keys act
     h.key(KeyCode::Char('4'));
     assert_eq!(h.app.screen(), Screen::Timeline);
     assert_eq!(h.app.query(), "rate limit after:90d");

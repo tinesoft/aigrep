@@ -25,7 +25,7 @@ fn recent(q: &str) -> StoredSearch {
 
 /// Settings opened from Start, with the `n`th row (0 = theme) selected.
 fn settings_at(h: &mut Harness, n: usize) {
-    h.key(KeyCode::Char('s'));
+    h.shortcut('s');
     for _ in 0..n {
         h.key(KeyCode::Down);
     }

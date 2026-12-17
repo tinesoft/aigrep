@@ -13,6 +13,7 @@ use ratatui::crossterm::event::KeyCode;
 /// Settings, opened from Start, with the "enter does" row selected.
 fn enter_does_row() -> Harness {
     let mut h = Harness::new();
+    h.key(KeyCode::Esc); // leave typing: single keys act
     h.key(KeyCode::Char('s'));
     for _ in 0..60 {
         if selected_row(&mut h).contains("enter does") {

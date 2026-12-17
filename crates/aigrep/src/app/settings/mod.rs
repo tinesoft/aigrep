@@ -160,6 +160,8 @@ impl App {
 
     pub(super) fn close_settings(&mut self) {
         self.screen = self.settings.back.take().unwrap_or(Screen::Results);
+        // Back on Start is typing again.
+        self.focus = self.screen == Screen::Start;
     }
 
     /// The selected setting.

@@ -14,7 +14,7 @@ const PLANTED: &str = "ghp_eJGSSuZoaI0pNbmzNeN6vtVu8JfWJ7pq3wET";
 /// Opens Settings and selects the row labelled `label`.
 fn select(h: &mut Harness, label: &str) {
     if h.app.screen() != Screen::Settings {
-        h.key(KeyCode::Char('s'));
+        h.shortcut('s');
     }
     for _ in 0..40 {
         h.key(KeyCode::Up);
@@ -245,6 +245,7 @@ fn with_history_off_browsing_uses_the_default_query_and_the_tree_lists_no_recent
 
     // a layout key with an empty query
     let mut h = Harness::with_config(config);
+    h.key(KeyCode::Esc); // leave typing: single keys act
     h.key(KeyCode::Char('3'));
     assert_eq!(h.app.query(), aigrep::app::DEFAULT_QUERY);
     let screen = h.screen();

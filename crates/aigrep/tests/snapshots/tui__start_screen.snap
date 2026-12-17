@@ -15,7 +15,7 @@ expression: screen
                                            search everything you ever asked your AI agents                                          
                                                                                                                                     
                                                                                                                                     
-            ╭─┤ search 13 sessions · 4 harnesses ├─────────────────────────────────────────────────────────────────────╮            
+            ╭─┤ search 13 sessions · 4 harnesses · typing ├────────────────────────────────────────────────────────────╮            
             │                                                                                                          │            
             │                                                                                                          │            
             │   ⌕   try  rate limit after:90d   or pick a suggestion below                                   enter ↵   │            
@@ -39,6 +39,6 @@ expression: screen
                                                                                                                                     
                                                                                                                                     
                                                                                                                                     
-   type query  ·  enter search  ·  ↑↓ pick a suggestion  ·  tab mode: literal    1–4 layout   : commands   ⚙ s settings    ? help   
+   type query  ·  enter search  ·  tab mode: literal  ·  esc leave               1–4 layout   : commands   ⚙ s settings    ? help   
                                                                                                                                     
    ≣ 13 sessions   ◉ 4/19 harnesses   ◫ 7 projects    index ████████████ 100% · just now                 read-only · redaction on

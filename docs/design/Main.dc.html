@@ -251,7 +251,7 @@ class Component extends DCLogic {
     this.state = {
       theme: props.theme==='light'?'light':'dark', accent: ACCENTS[props.accent]?props.accent:'teal',
       view, prevView: typeof view==='number'?view:1,
-      query: view==='home' ? '' : DEFAULT_Q, mode:'literal', qFocus:false,
+      query: view==='home' ? '' : DEFAULT_Q, mode:'literal', qFocus:view==='home',
       group:'harness', sort:'relevance', fold:{}, more:{},
       sel:-1, sug:-1, splitSel:0, splitFocus:'hits', facetSel:1, treeSel:3, tOpen:{}, tlDay:1, tlBlk:0, srcSel:0,
       rid:null, rHit:0, rScroll:null,
@@ -723,7 +723,8 @@ class Component extends DCLogic {
     else if(m==='init') hints = [['enter','append to '+rcOf(st.shell)],['c','copy'],['tab','shell'],['esc','not now']];
     else if(m==='quit') hints = [['q','quit'],['esc','stay']];
     else if(m) hints = [['esc','close']];
-    else if(st.view==='home') hints = [['type','query'],['enter','search'],['↑↓','pick a suggestion'],['tab','mode: '+st.mode],['ctrl-u','clear']];
+    else if(st.view==='home' && st.qFocus) hints = [['type','query'],['enter','search'],['tab','mode: '+st.mode],['esc','leave']];
+    else if(st.view==='home') hints = [['/','type'],['enter','search'],['↑↓','suggestion'],['S','sources'],['q','quit']];
     else if(st.qFocus) hints = [['type','query'],['tab','mode: '+st.mode],['enter','run'],['ctrl-u','clear'],['esc','leave']];
     else if(st.view==='reader') hints = [['n/N','next/prev hit'],['j/k','scroll'],['c','copy code'],['p','copy prompt'],['x','export'],['R', st.revealed?'hide secret':'reveal'],resume,['esc','back']];
     else if(st.view==='sources') hints = [['↑↓','move'],['enter','reindex'],['esc','back']];
@@ -827,12 +828,14 @@ class Component extends DCLogic {
     // the big search box
     const bw = 108, bx = cx-54, by = 13, bh = 7;
     this.fill(bx,by,bw,bh,P);
-    this.box(bx,by,bw,bh,'search 4,812 sessions · 15 harnesses',C('accent'),{titleFg:C('accent'),bold:true});
-    this.reg(bx,by,bw,bh,()=>{}); this.click[this.click.length-1].nohand = true;
+    // typing (accent box, cursor) vs not typing (plain box: single keys are shortcuts)
+    const foc = st.qFocus, bc = foc ? C('accent') : C('border');
+    this.box(bx,by,bw,bh,'search 4,812 sessions · 15 harnesses'+(foc?' · typing':''),bc,{titleFg:foc?C('accent'):C('fg'),bold:true});
+    this.reg(bx,by,bw,bh,()=>this.setState({qFocus:true}));
     const qy = by+3;
     this.text(bx+4,qy,'⌕',C('accent'),P,true);
     const Q = this.Q(); let qx = bx+7; const qmax = bw-30;
-    if(!st.query) this.text(qx+1,qy,'try  '+DEFAULT_Q+'   or pick a suggestion below',C('faint'),P);
+    if(!st.query) this.text(qx+1,qy,foc?'try  '+DEFAULT_Q+'   or pick a suggestion below':'press / to type   or pick a suggestion below',C('faint'),P);
     Q.toks.forEach(t => {
       if(qx-(bx+7)>=qmax) return;
       if(t.k==='sp'){ qx += t.t.length; return; }
@@ -843,7 +846,7 @@ class Component extends DCLogic {
     });
     const dr = this.defRange(); if(dr && qx+2+dr.length <= bx+7+qmax) this.text(qx+2,qy,dr,C('faint'),P);
     const cur = st.query ? qx : bx+7;
-    if(this.still || this.tick%8<5) this.put(cur,qy,' ',P,C('accent'));
+    if(foc && (this.still || this.tick%8<5)) this.put(cur,qy,' ',P,C('accent'));
     // live preview of the count, right side
     if(st.query){
       const R = this.results();
@@ -852,16 +855,16 @@ class Component extends DCLogic {
       this.rtext(ex-2,qy,lbl,R.err?C('bad'):C('accent'),P,true);
     } else this.rtext(bx+bw-5,qy,'enter ↵',C('faint'),P);
     // modes on the bottom border
-    let mx = bx+3; this.put(mx,by+bh-1,'┤',C('accent')); mx += 1;
+    let mx = bx+3; this.put(mx,by+bh-1,'┤',bc); mx += 1;
     ['literal','regex','fuzzy','semantic'].forEach((m,i) => {
       const on = st.mode===m, sem = m==='semantic';
       mx += this.text(mx,by+bh-1,' '+m+' ', sem?C('faint'):on?C('accent'):C('dim'), on?C('sel'):P, on);
       this.reg(mx-m.length-2,by+bh-1,m.length+2,1,()=> sem ? this.toast('semantic search is coming in v1.1','warn') : this.setState({mode:m}));
       if(i<3) mx += this.text(mx,by+bh-1,'·',C('faint'),P);
     });
-    this.put(mx,by+bh-1,'├',C('accent'));
+    this.put(mx,by+bh-1,'├',bc);
     const sem = 'semantic: coming in v1.1';
-    this.put(bx+bw-6-sem.length,by+bh-1,'┤',C('accent')); this.text(bx+bw-5-sem.length,by+bh-1,' '+sem+' ',C('faint'),P); this.put(bx+bw-3,by+bh-1,'├',C('accent'));
+    this.put(bx+bw-6-sem.length,by+bh-1,'┤',bc); this.text(bx+bw-5-sem.length,by+bh-1,' '+sem+' ',C('faint'),P); this.put(bx+bw-3,by+bh-1,'├',bc);
     // facet cheat line
     const fy = by+bh+1;
     const facts = ['harness:cla,cdx','role:user','after:30d','project:billing','-harness:cur'];
@@ -898,7 +901,7 @@ class Component extends DCLogic {
   }
   search(q,mode){ const st = this.state; this.setState({query:q, mode:mode||st.mode, view: typeof st.prevView==='number'?st.prevView:1, qFocus:false, sel:-1, splitSel:0, treeSel:0, sug:-1}); }
   browse(k){ const st = this.state; const q = st.query || DEFAULT_Q; if(k==='S'){ this.setState({query:q}); this.lastCur = null; return this.setState({view:'sources', prevView:1}); } this.setState({query:q, view:Number(k), prevView:Number(k), sel:-1, sug:-1}); }
-  goHome(){ const st = this.state; this.setState({view:'home', query:'', qFocus:false, sug:-1, modal:null, prevView: typeof st.view==='number'?st.view:(st.prevView||1)}); }
+  goHome(){ const st = this.state; this.setState({view:'home', query:'', qFocus:true, sug:-1, modal:null, prevView: typeof st.view==='number'?st.view:(st.prevView||1)}); }
 
   // ---------- 1 · results ----------
   drawResults(r){
@@ -1710,20 +1713,29 @@ class Component extends DCLogic {
         return; }
       return;
     }
-    if((k===':'||k==='`') && !st.qFocus && !(st.view==='home' && st.query)){ stop(); return this.openPalette(); }
+    if((k===':'||k==='`') && !st.qFocus){ stop(); return this.openPalette(); }
     if(st.view==='home'){
       const S = this.homeSugs();
       if(k==='Enter'){ stop(); if(st.sug>=0) return this.search(S[st.sug].q, S[st.sug].mode); return this.search(st.query.trim()?st.query:DEFAULT_Q, st.mode); }
       if(k==='ArrowDown'){ stop(); return this.setState({sug:(st.sug+1)%S.length}); }
       if(k==='ArrowUp'){ stop(); return this.setState({sug:st.sug<=0?S.length-1:st.sug-1}); }
       if(k==='Tab'){ stop(); return this.cycleMode(); }
-      if(k==='Backspace'){ stop(); return this.setState({query:st.query.slice(0,-1), sug:-1}); }
-      if(k==='C-u'||k==='Escape'){ stop(); return this.setState({query:'', sug:-1}); }
+      if(k==='C-u'){ stop(); return this.setState({query:'', sug:-1}); }
       if(k==='C-r'){ stop(); this.setState({view:'splash', prevView:1}); if(!this.still) this.runScan(); return; }
-      if(!st.query && ((k>='1'&&k<='4'&&k.length===1)||k==='S')){ stop(); return this.browse(k); }
-      if(!st.query && k==='?'){ stop(); return this.setState({modal:{kind:'help'}}); }
-      if(!st.query && k==='s'){ stop(); return this.openSettings(); }
-      if(k.length===1){ stop(); return this.setState({query:st.query+k, sug:-1}); }
+      if(st.qFocus){
+        // typing: every printable key goes to the query; esc leaves and keeps it
+        if(k==='Escape'){ stop(); return this.setState({qFocus:false}); }
+        if(k==='Backspace'){ stop(); return this.setState({query:st.query.slice(0,-1), sug:-1}); }
+        if(k.length===1){ stop(); return this.setState({query:st.query+k, sug:-1}); }
+        return;
+      }
+      // not typing: single keys are shortcuts; / or a click on the box types again
+      if(k==='Escape'){ stop(); return this.setState({query:'', sug:-1}); }
+      if(k==='/'){ stop(); return this.setState({qFocus:true}); }
+      if((k>='1'&&k<='4'&&k.length===1)||k==='S'){ stop(); return this.browse(k); }
+      if(k==='?'){ stop(); return this.setState({modal:{kind:'help'}}); }
+      if(k==='s'){ stop(); return this.openSettings(); }
+      if(k==='q'){ stop(); return this.setState({modal:{kind:'quit'}}); }
       return;
     }
     if(st.qFocus){

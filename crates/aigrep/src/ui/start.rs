@@ -55,31 +55,39 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
     let (bx, by, bh) = (cx - bw / 2, 13 + top, 7);
     c.fill(bx, by, bw, bh, panel);
     let n = app.stats.harnesses.len();
+    // Typing (accent box, cursor) vs not typing (plain box: single keys are shortcuts).
+    let foc = app.focus;
+    let bc = if foc { p.accent } else { p.border };
     let title = format!(
-        "search {} · {} {}",
+        "search {} · {} {}{}",
         plural(app.stats.sessions, "session"),
         n,
-        if n == 1 { "harness" } else { "harnesses" }
+        if n == 1 { "harness" } else { "harnesses" },
+        if foc { " · typing" } else { "" }
     );
     c.boxed(
         Rect32::new(bx, by, bw, bh),
         Some(&title),
-        p.accent,
-        p.accent,
+        bc,
+        if foc { p.accent } else { p.fg },
         true,
     );
-    app.hits.reg(bx, by, bw, bh, Click::Nothing);
+    app.hits.reg(bx, by, bw, bh, Click::FocusQuery);
     let qy = by + 3;
     c.text(bx + 4, qy, "⌕", p.accent, Some(panel), true);
     let qx = bx + 7;
     let q = app.query().to_string();
     if q.is_empty() {
-        let hint = format!("try  {DEFAULT_QUERY}   or pick a suggestion below");
+        let hint = if foc {
+            format!("try  {DEFAULT_QUERY}   or pick a suggestion below")
+        } else {
+            "press / to type   or pick a suggestion below".to_string()
+        };
         c.text(qx + 1, qy, &hint, p.faint, Some(panel), false);
     }
     let err = matches!(app.outcome(), Outcome::Error(_));
     let end = text::query(c, qx, qy, &q, app.mode(), err, bw - 30, panel);
-    if app.tick % 8 < 5 {
+    if foc && app.tick % 8 < 5 {
         c.put(end, qy, ' ', panel, Some(p.accent), false);
     }
     super::chrome::default_range(c, app, end + 2, qy, qx + bw - 30, panel);
@@ -99,7 +107,7 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
     // modes on the bottom border
     let yb = by + bh - 1;
     let mut mx = bx + 3;
-    c.put(mx, yb, '┤', p.accent, None, false);
+    c.put(mx, yb, '┤', bc, None, false);
     mx += 1;
     for (i, (name, mode)) in MODES.iter().enumerate() {
         let on = *mode == Some(app.mode());
@@ -117,13 +125,13 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
             mx += c.text(mx, yb, "·", p.faint, Some(panel), false);
         }
     }
-    c.put(mx, yb, '├', p.accent, None, false);
+    c.put(mx, yb, '├', bc, None, false);
     let sem = "semantic: coming in v1.1";
     if bw >= 100 {
         let sx = bx + bw - 6 - width(sem);
-        c.put(sx, yb, '┤', p.accent, None, false);
+        c.put(sx, yb, '┤', bc, None, false);
         c.text(sx + 1, yb, &format!(" {sem} "), p.faint, Some(panel), false);
-        c.put(bx + bw - 3, yb, '├', p.accent, None, false);
+        c.put(bx + bw - 3, yb, '├', bc, None, false);
     }
 
     // facet cheat line
