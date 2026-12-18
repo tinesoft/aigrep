@@ -6,13 +6,13 @@ See the [MCP server spec](../spec.md) and [ADR 0003](../../../docs/adr/0003-mcp-
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Input `path` (required), `limit` (default 20, max 100), `offset`
-- [ ] Output `{ indexedAt, indexing, path, total, offset, truncated, sessions: CompactSession[] }`, newest first; `path` comes back resolved
-- [ ] Compact Session has every field in spec §3, including `kind`/`parent`, and `resume` or `null` with `resumeOff`; a Subagent session's `resume` resumes its parent
-- [ ] Session references print as `<code>:<id>`, synthetic ids included
-- [ ] Relative paths resolve against the server's current directory, `~` expands, absolute paths are taken as given
-- [ ] Text: one line per Session, ending with "N more: call again with offset=…" when `truncated`
-- [ ] Tests: schema validation, text snapshot, paging and `truncated`, read-only guard
-- [ ] Size limit: at max `limit` on the perf corpus, text stays under 40,000 characters and the whole result under 150,000
+- [x] Input `path` (required), `limit` (default 20, max 100), `offset`
+- [x] Output `{ indexedAt, indexing, path, total, offset, truncated, sessions: CompactSession[] }`, newest first; `path` comes back resolved
+- [x] Compact Session has every field in spec §3, including `kind`/`parent`, and `resume` or `null` with `resumeOff`; a Subagent session's `resume` resumes its parent
+- [x] Session references print as `<code>:<id>`, synthetic ids included
+- [x] Relative paths resolve against the server's current directory, `~` expands, absolute paths are taken as given
+- [x] Text: one line per Session, ending with "N more: call again with offset=…" when `truncated`
+- [x] Tests: schema validation, text snapshot, paging and `truncated`, read-only guard
+- [x] Size limit: at max `limit` on the perf corpus, text stays under 40,000 characters and the whole result under 150,000

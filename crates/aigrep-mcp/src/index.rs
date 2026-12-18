@@ -143,6 +143,11 @@ impl Index {
         Ok((self.envelope(), answer))
     }
 
+    /// The environment the Index was opened with (home, current directory, variables).
+    pub fn env(&self) -> &Env {
+        &self.env
+    }
+
     pub fn envelope(&self) -> Envelope {
         let indexed_at = self.status.lock().unwrap().indexed_at;
         Envelope {

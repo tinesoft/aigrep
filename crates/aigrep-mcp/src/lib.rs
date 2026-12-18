@@ -1,10 +1,14 @@
 //! The aigrep MCP server: a read-only front end to the Index for MCP hosts.
 //!
 //! [`Server`] holds the Index; each tool lives in its own module under `tools/` and adds its
-//! router in `tools::router`.
+//! router in `tools::router`. What the list tools share: `session` (the Session reference and
+//! the Compact Session), `paths` (resolving a path an agent passes) and `paging`.
 
 mod clock;
 mod index;
+mod paging;
+mod paths;
+mod session;
 mod tools;
 
 use std::sync::Arc;

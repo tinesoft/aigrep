@@ -89,10 +89,11 @@ jobs:
           key: ${{ runner.os }}-perf-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-perf-cargo-
 
-      - name: Search, startup and redaction on a generated 5k-session corpus
+      - name: Search, startup, redaction and MCP result sizes on a generated 5k-session corpus
         run: |
           cargo test --release -p aigrep-core --test perf -- --nocapture
           cargo test --release -p aigrep --test perf -- --nocapture
+          cargo test --release -p aigrep-mcp --test size_limits -- --nocapture
 
   read-only-guard:
     name: Read-only guard (${{ matrix.os }})
