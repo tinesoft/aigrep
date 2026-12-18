@@ -25,6 +25,30 @@ fn a_second_rescan_reads_no_unchanged_store_file() {
     assert_eq!(second.files_unchanged, 3);
 }
 
+#[test]
+fn a_failed_rescan_leaves_no_transaction_open_for_the_next_one() {
+    // An Index opened read-only: a rescan that must write fails.
+    let fx = Fixture::new("cla");
+    Aigrep::open(fx.env()).unwrap().rescan(&mut |_| {}).unwrap();
+    fs::remove_file(
+        fx.home
+            .path()
+            .join(".claude/projects/-tmp-gone/22222222-2222-4222-8222-222222222222.jsonl"),
+    )
+    .unwrap();
+    let db = fx.env().index_dir().join("index.db");
+    let mut readonly = fs::metadata(&db).unwrap().permissions();
+    readonly.set_readonly(true);
+    fs::set_permissions(&db, readonly).unwrap();
+    let mut core = Aigrep::open(fx.env()).unwrap();
+
+    let first = core.rescan(&mut |_| {}).unwrap_err().to_string();
+    let second = core.rescan(&mut |_| {}).unwrap_err().to_string();
+
+    assert!(first.contains("readonly"), "{first}");
+    assert_eq!(second, first, "the second rescan fails as the first did");
+}
+
 /// A two-store harness over plain text files: `<home>/fake/{new,old}/*.txt`, one `id<TAB>text`
 /// message per line. The `new` store wins over `old` for a session kept in both.
 struct Lines;

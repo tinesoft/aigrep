@@ -280,8 +280,23 @@ impl Index {
     /// Brings the index in step with the stores of `adapters`.
     ///
     /// One scoped thread per adapter reads the changed store files; this thread is the writer and
-    /// commits in batches, emitting `IndexProgress` after each commit.
+    /// commits in batches, emitting `IndexProgress` after each commit. A failed rescan rolls back
+    /// its open batch, so the next one can start.
     pub(crate) fn rescan(
+        &mut self,
+        adapters: &[&dyn Adapter],
+        env: &Env,
+        reread: Reread,
+        on_progress: &mut dyn FnMut(IndexProgress),
+    ) -> Result<RescanSummary> {
+        let outcome = self.rescan_batches(adapters, env, reread, on_progress);
+        if outcome.is_err() && !self.conn.is_autocommit() {
+            let _ = self.conn.execute_batch("ROLLBACK");
+        }
+        outcome
+    }
+
+    fn rescan_batches(
         &mut self,
         adapters: &[&dyn Adapter],
         env: &Env,
