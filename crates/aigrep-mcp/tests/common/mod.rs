@@ -142,9 +142,20 @@ impl Harness {
         client_name: &str,
         env: impl FnOnce(Env) -> Env,
     ) -> Self {
+        Self::connect_to(fixture, clock, client_name, |e, c| Server::new(env(e), c)).await
+    }
+
+    /// [`Harness::connect`] to the server `server` builds from the fixture's `Env` and the
+    /// clock (e.g. one with [`Server::with_adapters`]).
+    pub async fn connect_to(
+        fixture: Fixture,
+        clock: TestClock,
+        client_name: &str,
+        server: impl FnOnce(Env, TestClock) -> Server,
+    ) -> Self {
         utc();
         let stores_before = fixture.stores();
-        let server = Server::new(env(fixture.env()), clock.clone());
+        let server = server(fixture.env(), clock.clone());
         let (server_io, client_io) = tokio::io::duplex(1 << 22);
         let serving = server.clone();
         tokio::spawn(async move {

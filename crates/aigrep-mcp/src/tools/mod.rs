@@ -8,6 +8,7 @@ use rmcp::model::{CallToolResult, ContentBlock};
 use rmcp::ErrorData;
 use serde::Serialize;
 
+use crate::index::INDEXING_WARNING;
 use crate::Server;
 
 /// Every tool the server serves.
@@ -15,10 +16,16 @@ pub(crate) fn router() -> ToolRouter<Server> {
     Server::list_sources_router()
 }
 
-/// A successful result: readable `text` plus `out` as `structuredContent`.
+/// A successful result: readable `text` plus `out` as `structuredContent`. The text starts
+/// with [`INDEXING_WARNING`] when `out`'s envelope says a rescan is still running.
 pub(crate) fn success(text: String, out: &impl Serialize) -> Result<CallToolResult, ErrorData> {
     let structured =
         serde_json::to_value(out).map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+    let text = if structured["indexing"] == true {
+        format!("{INDEXING_WARNING}\n\n{text}")
+    } else {
+        text
+    };
     let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
     result.structured_content = Some(structured);
     Ok(result)

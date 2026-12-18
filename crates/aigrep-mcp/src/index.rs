@@ -1,8 +1,14 @@
 //! The server's hold on the Index: one writer that rescans, one reader that tool calls go
 //! through, and the envelope every result carries. tokio stays out of the core: every core call
 //! runs on `spawn_blocking`.
+//!
+//! Refresh rules: a call rescans only if the last rescan finished [`FRESH`] ago or more (or
+//! joins the one running), waits for it at most [`WAIT`], then answers from the Index as it
+//! stands. No file watcher runs.
 
-use std::sync::{Arc, Mutex};
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use aigrep_core::adapters::Adapter;
 use aigrep_core::{Aigrep, Env};
@@ -10,9 +16,19 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use rmcp::ErrorData;
 use schemars::JsonSchema;
 use serde::Serialize;
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::Clock;
+
+/// A rescan that finished less than this ago is fresh enough: calls don't start another.
+const FRESH: chrono::TimeDelta = chrono::TimeDelta::seconds(30);
+
+/// How long a call waits for a running rescan before it answers anyway.
+const WAIT: Duration = Duration::from_secs(2);
+
+/// The line a result's text starts with while a rescan is still running.
+pub(crate) const INDEXING_WARNING: &str = "⚠ aigrep is still indexing; results may be incomplete.";
 
 /// `{ indexedAt, indexing }`, on every result (`#[serde(flatten)]` it into the output).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -31,6 +47,8 @@ pub(crate) struct Index {
     clock: Arc<dyn Clock>,
     opened: Mutex<Option<Arc<Opened>>>,
     status: Mutex<Status>,
+    /// Whether a rescan is running; calls wait on it turning false.
+    running: watch::Sender<bool>,
 }
 
 /// The two facades on the Index, opened on first use.
@@ -41,8 +59,10 @@ struct Opened {
 
 #[derive(Default)]
 struct Status {
+    /// When the last successful rescan finished.
     indexed_at: Option<DateTime<Utc>>,
-    running: bool,
+    /// When the last rescan finished, failed or not.
+    finished_at: Option<DateTime<Utc>>,
 }
 
 impl Index {
@@ -53,39 +73,64 @@ impl Index {
             clock,
             opened: Mutex::new(None),
             status: Mutex::new(Status::default()),
+            running: watch::Sender::new(false),
         }
     }
 
     /// Starts one incremental rescan in the background, unless one is running. A failure goes
     /// to stderr only.
     pub fn start_rescan(self: &Arc<Self>) -> JoinHandle<()> {
-        {
-            let mut status = self.status.lock().unwrap();
-            if status.running {
-                return tokio::spawn(async {});
-            }
-            status.running = true;
+        let started = self
+            .running
+            .send_if_modified(|running| !std::mem::replace(running, true));
+        if !started {
+            return tokio::spawn(async {});
         }
         let index = Arc::clone(self);
         tokio::task::spawn_blocking(move || {
-            let outcome = index
-                .opened()
-                .and_then(|o| o.writer.lock().unwrap().rescan(&mut |_| {}));
-            let mut status = index.status.lock().unwrap();
-            status.running = false;
-            match outcome {
-                Ok(_) => status.indexed_at = Some(index.clock.now()),
-                Err(e) => eprintln!("aigrep-mcp: rescan failed: {e}"),
+            let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+                index.opened().and_then(|o| {
+                    let mut writer = o.writer.lock().unwrap_or_else(PoisonError::into_inner);
+                    writer.rescan(&mut |_| {})
+                })
+            }));
+            {
+                let mut status = index.status.lock().unwrap();
+                let now = index.clock.now();
+                status.finished_at = Some(now);
+                let failure = match outcome {
+                    Ok(Ok(_)) => None,
+                    Ok(Err(e)) => Some(e.to_string()),
+                    Err(_) => Some("it panicked".to_string()),
+                };
+                match failure {
+                    None => status.indexed_at = Some(now),
+                    Some(why) => eprintln!("aigrep-mcp: rescan failed: {why}"),
+                }
             }
+            index.running.send_replace(false);
         })
     }
 
-    /// Runs `read` on the reader with the clock's "now", off the async runtime, and returns
-    /// its answer with the envelope as it stands afterwards.
+    /// The refresh rules: start a rescan unless the last one is fresh (or join the one
+    /// running), then wait for it at most [`WAIT`].
+    async fn refresh(self: &Arc<Self>) {
+        let finished_at = self.status.lock().unwrap().finished_at;
+        if finished_at.is_none_or(|t| self.clock.now() - t >= FRESH) {
+            drop(self.start_rescan());
+        }
+        let mut running = self.running.subscribe();
+        let _ = tokio::time::timeout(WAIT, running.wait_for(|running| !*running)).await;
+    }
+
+    /// Refreshes the Index by the refresh rules, then runs `read` on the reader with the
+    /// clock's "now", off the async runtime, and returns its answer with the envelope as it
+    /// stands afterwards.
     pub async fn read<T: Send + 'static>(
         self: &Arc<Self>,
         read: impl FnOnce(&Aigrep, DateTime<Utc>) -> aigrep_core::Result<T> + Send + 'static,
     ) -> Result<(Envelope, T), ErrorData> {
+        self.refresh().await;
         let index = Arc::clone(self);
         let answer = tokio::task::spawn_blocking(move || {
             let opened = index.opened()?;
@@ -99,10 +144,10 @@ impl Index {
     }
 
     pub fn envelope(&self) -> Envelope {
-        let status = self.status.lock().unwrap();
+        let indexed_at = self.status.lock().unwrap().indexed_at;
         Envelope {
-            indexed_at: status.indexed_at.map(rfc3339),
-            indexing: status.running,
+            indexed_at: indexed_at.map(rfc3339),
+            indexing: *self.running.borrow(),
         }
     }
 
