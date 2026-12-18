@@ -3,6 +3,7 @@
 
 mod list_sources;
 mod read_session;
+mod search_sessions;
 mod sessions_for_file;
 
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -18,6 +19,7 @@ pub(crate) fn router() -> ToolRouter<Server> {
     Server::list_sources_router()
         + Server::sessions_for_file_router()
         + Server::read_session_router()
+        + Server::search_sessions_router()
 }
 
 /// A successful result: readable `text` plus `out` as `structuredContent`. The text starts

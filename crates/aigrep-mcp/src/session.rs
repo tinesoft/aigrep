@@ -113,12 +113,26 @@ impl CompactSession {
     /// One line: reference, Harness, Project, branch, last update (UTC), title, then the
     /// subagent's parent and the resume command or why there is none.
     pub fn line(&self, env: &Env) -> String {
+        let mut parts = self.head(env);
+        parts.extend(self.title_and_parent());
+        parts.push(self.resume_shown());
+        parts.join(" · ")
+    }
+
+    /// Reference, Harness, Project, branch and last update (UTC): how a line starts.
+    pub fn head(&self, env: &Env) -> Vec<String> {
         let mut parts = vec![self.session.clone(), self.harness_name.clone()];
         parts.push(self.project_shown(env));
         if let Some(branch) = &self.branch {
             parts.push(format!("⎇ {branch}"));
         }
         parts.push(minutes(&self.updated));
+        parts
+    }
+
+    /// The quoted title and the subagent's parent, when there are.
+    pub fn title_and_parent(&self) -> Vec<String> {
+        let mut parts = vec![];
         if let Some(title) = &self.title {
             let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
             parts.push(format!("\"{}\"", cut(&title, TITLE)));
@@ -126,8 +140,7 @@ impl CompactSession {
         if let Some(parent) = &self.parent {
             parts.push(format!("↳ subagent of {parent}"));
         }
-        parts.push(self.resume_shown());
-        parts.join(" · ")
+        parts
     }
 
     /// `read_session`'s header: reference, Harness, Project, branch and dates, then the title
@@ -170,7 +183,8 @@ impl CompactSession {
         }
     }
 
-    fn resume_shown(&self) -> String {
+    /// `resume: <command>`, or why there is none.
+    pub fn resume_shown(&self) -> String {
         match (&self.resume, &self.resume_off) {
             (Some(command), _) => format!("resume: {command}"),
             (None, Some(why)) => format!("no resume: {why}"),
@@ -211,7 +225,7 @@ pub(crate) fn minutes(rfc3339: &str) -> String {
 }
 
 /// `text` cut to `max` characters, `…` marking a cut.
-fn cut(text: &str, max: usize) -> String {
+pub(crate) fn cut(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
         Some((at, _)) => format!("{}…", &text[..at]),
         None => text.to_string(),
