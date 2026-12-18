@@ -93,10 +93,32 @@ The model for this spec is `tinesoft/watchdog`'s `@watchdog-sec/mcp`
   - `resume`: the command aigrep would run, as text, or `null` with `resumeOff` giving the reason. For a
     Subagent session, `resume` resumes its parent.
 - **The calling Session is excluded**: some MCP hosts tell the server which Session is calling it.
-  - Where a Harness passes its Session id to the server's environment, that Session is left out of
-    `search_sessions` and `sessions_for_file`.
-  - The implementing agent checks each Harness's MCP launch environment and records the result here, as a
-    table (Harness → variable, or "none"). Exclusion is best effort and is never an error.
+  That Session is left out of `search_sessions` and `sessions_for_file` (totals included). The
+  research behind this, with every source, is
+  [research/harness-session-env.md](research/harness-session-env.md).
+  - **Per call, from `_meta`, first.** Some Harnesses send the Session id in the `_meta` of every
+    `tools/call`. It is exact and never goes stale, so it wins whenever it is there.
+  - **Else from the environment.** Some Harnesses put the Session id in the server's environment when
+    they spawn it. The value is fixed at spawn, so it goes stale when the Session changes id while the
+    server keeps running (`/clear`, `/resume`, every subagent Session). When several of these variables
+    are set (nested Harnesses), use the one belonging to the Harness that `initialize`'s `clientInfo`
+    names; if none matches, exclude every Session they name.
+  - A missing, empty, malformed or unknown id changes nothing. Exclusion is best effort and is never an
+    error.
+
+  | Harness (code) | Source of the Session id |
+  |---|---|
+  | Codex (`cdx`) | `_meta.threadId` |
+  | opencode (`opc`) | `_meta["ai.opencode/sessionID"]` |
+  | Copilot VS Code (`cpv`) | `_meta["vscode.conversationId"]` (local chats) |
+  | Claude Code (`cla`) | env `CLAUDE_CODE_SESSION_ID` |
+  | goose (`gse`) | env `AGENT_SESSION_ID` |
+  | Qwen Code (`qwn`) | env `QWEN_CODE_SESSION_ID` (undocumented: inherited from Qwen Code's own environment) |
+  | Copilot CLI (`cpc`) | env `COPILOT_AGENT_SESSION_ID` (changelog 1.0.29 only; unverified in current versions) |
+  | Kilo Code, Cline, Continue, Vibe, Zed | none |
+  | Cursor, Grok Build, Antigravity, Devin, Kiro, Factory Droid | none documented (closed source) |
+  | Aider (`aid`) | n/a: no MCP client |
+
   - `read_session` can still read the calling Session when asked for it by reference.
 - **Paths**:
   - `project: "."` and relative `path`s resolve against the server's current directory (MCP hosts launch
@@ -217,7 +239,7 @@ The model for this spec is `tinesoft/watchdog`'s `@watchdog-sec/mcp`
   - every error case in §3, checking that no transcript text leaks into the error;
   - the 4,000-character Message cap and the 600-character Hit cut;
   - Redaction: a fixture secret never shows up in any tool's output;
-  - exclusion of the calling Session, through its env var;
+  - exclusion of the calling Session, through `_meta`, through its env var, and `_meta` winning over the env var;
   - the refresh rules: no rescan under 30 s, a call waiting for a running rescan, `indexing: true` on a
     cold Index (using an injected clock and a slow adapter);
   - the read-only guard: the fixture Stores are unchanged after every tool runs (reuse
