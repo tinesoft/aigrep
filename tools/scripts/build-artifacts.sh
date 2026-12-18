@@ -7,7 +7,7 @@
 #
 # Options:
 #   --target <triple>    Target triple (e.g. x86_64-unknown-linux-gnu).
-#                        When provided, cargo build is skipped — binary must already exist.
+#                        When provided, cargo build is skipped — both binaries must already exist.
 #   --target-dir <dir>   Cargo target directory (default: dist/target, per .cargo/config.toml).
 #                        In CI this is typically 'target'.
 
@@ -57,8 +57,8 @@ if [ -z "$TARGET" ]; then
         *) printf 'error: unsupported OS: %s\n' "$OS" >&2; exit 1 ;;
     esac
 
-    printf '» Building release binary for %s...\n' "$TARGET"
-    cargo build --release -p aigrep
+    printf '» Building release binaries for %s...\n' "$TARGET"
+    cargo build --release -p aigrep -p aigrep-mcp
     BIN_DIR="${TARGET_DIR}/release"
 else
     # CI mode: binary already built, locate it under the target triple subdir
@@ -66,13 +66,13 @@ else
 fi
 
 # ── locate binaries ───────────────────────────────────────────────────────────
-# One binary: `aigrep`.
+# Two binaries: the `aigrep` CLI and the `aigrep-mcp` MCP server.
 
 case "$TARGET" in
     *windows*) EXE=".exe" ;;
     *)         EXE="" ;;
 esac
-BIN_NAMES="aigrep${EXE}"
+BIN_NAMES="aigrep${EXE} aigrep-mcp${EXE}"
 
 for BIN_NAME in $BIN_NAMES; do
     [ -f "${BIN_DIR}/${BIN_NAME}" ] || {

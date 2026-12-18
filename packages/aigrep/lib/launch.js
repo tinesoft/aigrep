@@ -1,7 +1,12 @@
 'use strict';
 
-// Launcher for the `aigrep` npm bin (the only one, so `npx @aigrep/cli` knows what to run):
-// resolves the prebuilt binary of that name from this platform's @aigrep/* package and runs it.
+// Launcher for an npm bin of aigrep (`aigrep` in @aigrep/cli, `aigrep-mcp` in @aigrep/mcp, each
+// its package's only bin, so `npx` knows what to run): resolves the prebuilt binary of that name
+// from this platform's @aigrep/* package and runs it. The binary's crate has the same name, so
+// `cargo install <name>` builds it from source.
+//
+// packages/aigrep/lib/launch.js and packages/mcp/lib/launch.js are the same file: change both
+// (packages/mcp/test/launch.test.ts checks it).
 
 const { spawnSync } = require('node:child_process');
 
@@ -19,7 +24,7 @@ function launch(name) {
 
     if (!pkgName) {
         console.error(`${name}: no prebuilt binary for ${key}.`);
-        console.error('Install from source instead: cargo install aigrep');
+        console.error(`Install from source instead: cargo install ${name}`);
         process.exit(1);
     }
 
@@ -33,7 +38,7 @@ function launch(name) {
         console.error(
             `${name}: platform package "${pkgName}" is not installed.`,
         );
-        console.error('Install from source instead: cargo install aigrep');
+        console.error(`Install from source instead: cargo install ${name}`);
         process.exit(1);
     }
 

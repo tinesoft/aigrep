@@ -63,8 +63,8 @@ jobs:
       - name: Test
         run: pnpm nx run-many -t test
 
-      # Packs the npm packages, installs them and runs aigrep through npx and the shell
-      # wrapper, before anything is tagged or published.
+      # Packs the npm packages, installs them and runs aigrep and aigrep-mcp through npx (and
+      # aigrep through the shell wrapper), before anything is tagged or published.
       - name: npm package smoke test
         run: pnpm smoke:npm
 
@@ -200,13 +200,13 @@ jobs:
         with:
           tool: cross@0.2.5
 
-      - name: Build release binary
+      - name: Build release binaries
         shell: bash
         run: |
           if [ "${{ matrix.use_cross }}" = "true" ]; then
-            cross build --release --locked --target ${{ matrix.target }} -p aigrep
+            cross build --release --locked --target ${{ matrix.target }} -p aigrep -p aigrep-mcp
           else
-            cargo build --release --locked --target ${{ matrix.target }} -p aigrep
+            cargo build --release --locked --target ${{ matrix.target }} -p aigrep -p aigrep-mcp
           fi
 
       - name: Package artifact
@@ -227,6 +227,9 @@ jobs:
           tag="${{ needs.version.outputs.tag }}"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
+      # The MSI installs the CLI only. An MCP host launches the MCP server itself, through
+      # `npx @aigrep/mcp`, `cargo install aigrep-mcp` or the binary in the release zip, so
+      # aigrep-mcp has no use on PATH. (crates/aigrep/wix/main.wxs installs aigrep.exe only.)
       # --output must be the full file path: with --name + a directory output,
       # cargo-wix appends "-{version}-{arch}" and double-versions the filename.
       - name: Build MSI installer
@@ -319,16 +322,17 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Publishes the crates in dependency order via @monodon/rust
-      # (nx-release-publish targets depend on ^nx-release-publish). Runs the
+      # (nx-release-publish targets depend on ^nx-release-publish): aigrep-core first, then
+      # aigrep and aigrep-mcp, which both depend on it. Runs the
       # target on the crates only: `nx release publish` would also publish
-      # packages/aigrep, which npm-publish owns and this job has no npm auth for,
+      # packages/aigrep and packages/mcp, which npm-publish owns and this job has no npm auth for,
       # and its --projects cannot split the fixed release group.
       - name: Publish to crates.io
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: pnpm nx run-many -t nx-release-publish --projects='crates/*'
 
-  # ── 6. Publish npm packages (main shim + 5 per-platform packages) ─────────────
+  # ── 6. Publish npm packages (2 launchers + 5 per-platform packages) ───────────
   # Runs parallel to crates.io publish (neither depends on the other,
   # both only need the uploaded/attested build artifacts).
   npm-publish:
@@ -358,9 +362,9 @@ jobs:
           merge-multiple: true
 
       # Templates each of the 5 platform packages' package.json, copies its
-      # binary (aigrep) in from the downloaded archives, npm publishes each, then
-      # syncs the main `@aigrep/cli` shim package to the same version and
-      # publishes it. See tools/scripts/npm-publish.mjs.
+      # binaries (aigrep, aigrep-mcp) in from the downloaded archives, npm publishes
+      # each, then syncs the `@aigrep/cli` and `@aigrep/mcp` launcher packages to the
+      # same version and publishes them. See tools/scripts/npm-publish.mjs.
       # npm uses trusted publishing (OIDC) when it is set up for the package. NPM_TOKEN is only for the
       # first publish, before the packages exist: delete the secret once trusted publishing is on.
       - name: Publish npm packages

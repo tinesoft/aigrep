@@ -3,12 +3,14 @@
 //
 //   node tools/scripts/npm-smoke.mjs
 //
-// 1. Stages this machine's `aigrep` binary (AIGREP_BIN, else a debug build) as a release archive.
+// 1. Stages this machine's `aigrep` and `aigrep-mcp` binaries (AIGREP_BIN and AIGREP_MCP_BIN, else
+//    debug builds) as a release archive.
 // 2. Packs the packages with tools/scripts/npm-publish.mjs (PACK_DIR mode), at a throwaway
 //    version that is never on npm, so nothing is fetched from or sent to the registry.
 // 3. Installs the tarballs in a temp project and globally into a temp prefix, then checks that
-//    `npx @aigrep/cli` runs, that `aigrep` is the only command installed, and that the
-//    `aigrep init bash` wrapper runs the real binary.
+//    `npx @aigrep/cli` and `npx @aigrep/mcp` run, that each launcher package has one bin (so npx
+//    knows what to run), that `aigrep` and `aigrep-mcp` are the only commands installed, and that
+//    the `aigrep init bash` wrapper runs the real binary.
 // Unix only (the CI runners): the Windows package is not packed.
 
 import { execFileSync } from 'node:child_process';
@@ -52,14 +54,19 @@ const check = (ok, what) => {
     console.log(`✓ ${what}`);
 };
 
-let bin = process.env.AIGREP_BIN;
-if (!bin) {
-    const targetDir = 'dist/target/aigrep';
-    run('cargo', ['build', '-q', '-p', 'aigrep', '--target-dir', targetDir], {
+/** The `name` binary: `envVar` names a built one, else a debug build of the `name` crate. */
+function binary(name, envVar) {
+    if (process.env[envVar]) return process.env[envVar];
+    const targetDir = `dist/target/${name}`;
+    run('cargo', ['build', '-q', '-p', name, '--target-dir', targetDir], {
         stdio: 'inherit',
     });
-    bin = path.join(targetDir, 'debug', 'aigrep');
+    return path.join(targetDir, 'debug', name);
 }
+const bins = {
+    aigrep: binary('aigrep', 'AIGREP_BIN'),
+    'aigrep-mcp': binary('aigrep-mcp', 'AIGREP_MCP_BIN'),
+};
 
 const work = mkdtempSync(path.join(tmpdir(), 'aigrep-npm-smoke-'));
 try {
@@ -67,7 +74,9 @@ try {
     const name = `aigrep-${TAG}-${target}`;
     const staged = path.join(work, 'stage', name);
     mkdirSync(staged, { recursive: true });
-    cpSync(bin, path.join(staged, 'aigrep'));
+    for (const [name, bin] of Object.entries(bins)) {
+        cpSync(bin, path.join(staged, name));
+    }
     for (const doc of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) {
         cpSync(doc, path.join(staged, doc));
     }
@@ -95,8 +104,8 @@ try {
     });
     const tarballs = readdirSync(packed).map((f) => path.join(packed, f));
     check(
-        tarballs.length === 2,
-        `packed the CLI and this platform's package (${readdirSync(packed).join(', ')})`,
+        tarballs.length === 3,
+        `packed the CLI, the MCP server and this platform's package (${readdirSync(packed).join(', ')})`,
     );
 
     // 3. Install and run.
@@ -115,19 +124,52 @@ try {
         version === `aigrep ${crateVersion}`,
         `npx @aigrep/cli --version prints "${version}"`,
     );
-    const localBins = readdirSync(path.join(project, 'node_modules', '.bin'));
+    const mcpVersion = run(
+        'npx',
+        ['--no-install', '@aigrep/mcp', '--version'],
+        { cwd: project },
+    );
     check(
-        localBins.join() === 'aigrep',
-        `aigrep is the only bin, so npx @aigrep/cli knows what to run (${localBins.join(', ')})`,
+        mcpVersion === `aigrep-mcp ${crateVersion}`,
+        `npx @aigrep/mcp --version prints "${mcpVersion}"`,
+    );
+    for (const [pkg, bin] of [
+        ['cli', 'aigrep'],
+        ['mcp', 'aigrep-mcp'],
+    ]) {
+        const pkgJson = JSON.parse(
+            readFileSync(
+                path.join(
+                    project,
+                    'node_modules',
+                    '@aigrep',
+                    pkg,
+                    'package.json',
+                ),
+                'utf8',
+            ),
+        );
+        const pkgBins = Object.keys(pkgJson.bin);
+        check(
+            pkgBins.join() === bin,
+            `${bin} is @aigrep/${pkg}'s only bin, so npx @aigrep/${pkg} knows what to run (${pkgBins.join(', ')})`,
+        );
+    }
+    const localBins = readdirSync(
+        path.join(project, 'node_modules', '.bin'),
+    ).sort();
+    check(
+        localBins.join() === 'aigrep,aigrep-mcp',
+        `aigrep and aigrep-mcp are the only bins installed (${localBins.join(', ')})`,
     );
 
     const prefix = path.join(work, 'global');
     npm(['install', '-g', '--prefix', prefix, ...tarballs], project);
     const globalBin = path.join(prefix, 'bin');
-    const globalBins = readdirSync(globalBin);
+    const globalBins = readdirSync(globalBin).sort();
     check(
-        globalBins.join() === 'aigrep',
-        `npm i -g installs only aigrep (${globalBins.join(', ')})`,
+        globalBins.join() === 'aigrep,aigrep-mcp',
+        `npm i -g installs only aigrep and aigrep-mcp (${globalBins.join(', ')})`,
     );
 
     const wrapper = run(

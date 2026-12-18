@@ -58,8 +58,8 @@ jobs:
       - name: Test
         run: pnpm nx run-many -t test
 
-      # Packs the npm packages, installs them and runs aigrep through npx and the shell
-      # wrapper, before anything is tagged or published.
+      # Packs the npm packages, installs them and runs aigrep and aigrep-mcp through npx (and
+      # aigrep through the shell wrapper), before anything is tagged or published.
       - name: npm package smoke test
         run: pnpm smoke:npm
 
@@ -203,9 +203,9 @@ jobs:
         shell: bash
         run: |
           if [ "${{ matrix.use_cross }}" = "true" ]; then
-            cross build --release --locked --target ${{ matrix.target }} -p aigrep
+            cross build --release --locked --target ${{ matrix.target }} -p aigrep -p aigrep-mcp
           else
-            cargo build --release --locked --target ${{ matrix.target }} -p aigrep
+            cargo build --release --locked --target ${{ matrix.target }} -p aigrep -p aigrep-mcp
           fi
 
   commitlint:

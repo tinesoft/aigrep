@@ -1,0 +1,47 @@
+{
+  "name": "mcp-npm",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "sourceRoot": "packages/mcp",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        {
+          "projects": ["aigrep-mcp"],
+          "target": "build"
+        }
+      ],
+      "inputs": [
+        "default",
+        "{workspaceRoot}/packages/aigrep/lib/launch.js",
+        "{workspaceRoot}/crates/aigrep-mcp/Cargo.toml",
+        "^default"
+      ],
+      "options": {
+        "command": "vitest run",
+        "cwd": "packages/mcp"
+      }
+    },
+    "build-server": {
+      "executor": "@monodon/rust:build",
+      "cache": false,
+      "options": {
+        "package": "aigrep-mcp",
+        "release": true,
+        "target-dir": "dist/target/aigrep-mcp"
+      }
+    },
+    "inspect": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build-server"],
+      "cache": false,
+      "options": {
+        "command": "mcp-inspector ../../dist/target/aigrep-mcp/release/aigrep-mcp",
+        "cwd": "packages/mcp"
+      }
+    }
+  },
+  "implicitDependencies": ["aigrep-mcp"],
+  "tags": []
+}

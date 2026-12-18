@@ -1,0 +1,37 @@
+{
+  "name": "@aigrep/mcp",
+  "version": "1.0.2",
+  "description": "MCP server for aigrep: lets AI agents search and read past AI coding sessions",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tinesoft/aigrep.git"
+  },
+  "homepage": "https://github.com/tinesoft/aigrep",
+  "bin": {
+    "aigrep-mcp": "bin/aigrep-mcp.js"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "@aigrep/darwin-arm64": "0.0.0",
+    "@aigrep/darwin-x64": "0.0.0",
+    "@aigrep/linux-arm64-gnu": "0.0.0",
+    "@aigrep/linux-x64-gnu": "0.0.0",
+    "@aigrep/win32-x64-msvc": "0.0.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/inspector": "^2.20.0",
+    "vitest": "^5.1.2"
+  }
+}

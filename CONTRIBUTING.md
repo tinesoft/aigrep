@@ -43,7 +43,9 @@ no tests, no merge-commit guard) and says nothing. Give each worktree its own in
 | ------------------------- | ------------------------------------------------------------------------------ |
 | `crates/aigrep-core`      | The library: adapters (one per harness), redaction, the SQLite index, queries  |
 | `crates/aigrep`           | The `aigrep` binary: CLI, headless output, the ratatui TUI                     |
+| `crates/aigrep-mcp`       | The `aigrep-mcp` binary: the MCP server                                        |
 | `packages/aigrep`         | The npm shim `@aigrep/cli` (per-platform packages are built at release)        |
+| `packages/mcp`            | The npm shim `@aigrep/mcp`, with the same launcher as `@aigrep/cli`            |
 | `docs/design`             | The design: `Main.dc.html` (TUI prototype), `Logos.dc.html`, `plan.md`         |
 | `docs/adr`, `GLOSSARY.md` | Decisions and the domain vocabulary (harness, store, session, hit, …)          |
 | `assets`                  | Icons and README images (generated, see below)                                 |
@@ -136,7 +138,12 @@ cargo build --release -p aigrep    # dist/target/release/aigrep
 pnpm nx run-many -t test                                  # all crates
 pnpm nx test aigrep --no-fail-fast                        # one crate, every failing test binary
 pnpm nx test aigrep --test=tui --args=start_screen        # one test file, filtered by name
+pnpm nx test mcp-npm                                      # the npm launchers (vitest)
+pnpm nx inspect mcp-npm                                   # the MCP Inspector UI on a release aigrep-mcp
 ```
+
+`pnpm nx inspect mcp-npm` serves your real `~/.aigrep`. `pnpm smoke:npm` packs the npm packages,
+installs them in a temp project and runs `npx @aigrep/cli` and `npx @aigrep/mcp`.
 
 Run tests and lint through Nx rather than plain `cargo`. Nx builds each crate in its own
 `dist/target/<crate>` and caches the result; plain `cargo` builds in `dist/target/debug`, so the
@@ -243,17 +250,18 @@ conventional commits:
 pnpm release:dry    # preview the next version and changelog locally
 ```
 
-The crates and the npm package (`packages/aigrep`) share one version. A `fix` or `feat` commit
+The crates and the npm packages (`packages/aigrep`, `packages/mcp`) share one version. A `fix` or `feat` commit
 releases only when it touches one of them: a change to `tools/scripts` or the workflows alone ships
 with the next release, not on its own.
 
 Fast-forwarding `main` to `develop` with `pnpm release:promote` runs
 `.github/workflows/release.yml`. The script pushes only when CI passed on that exact `develop` commit
 (`--dry-run` checks without pushing). The workflow tests the tree, bumps the
-version, writes `CHANGELOG.md`, tags `v<version>`, cross-compiles the binary for every platform,
+version, writes `CHANGELOG.md`, tags `v<version>`, cross-compiles both binaries for every platform,
 attests them, uploads them (archives and the Windows MSI) to the GitHub Release, and publishes the
-crates to crates.io and the packages to npm (one per platform as `optionalDependencies` of
-`@aigrep/cli`, so `npx @aigrep/cli` needs no separate install).
+crates to crates.io (`aigrep-core` first) and the packages to npm (one per platform, carrying both
+binaries, as `optionalDependencies` of `@aigrep/cli` and `@aigrep/mcp`, so `npx @aigrep/cli` and
+`npx @aigrep/mcp` need no separate install). The Windows MSI installs the CLI only.
 
 Then it brings the release commit and tag back to `develop` without a merge commit: `develop` is
 fast-forwarded to `main`, or, when `develop` has moved on since, a `chore/back-merge-main` PR is

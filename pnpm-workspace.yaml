@@ -1,4 +1,19 @@
+# packages/* are workspace members so that @aigrep/mcp's devDependencies (the MCP Inspector,
+# vitest) get installed.
+packages:
+  - packages/*
 allowBuilds:
   nx: true
+# The Inspector's postinstall only sets up clients for a global install: a no-op as a devDependency.
+ignoredBuiltDependencies:
+  - '@modelcontextprotocol/inspector'
+# The launchers' optionalDependencies are 0.0.0 placeholders that tools/scripts/npm-publish.mjs
+# pins to the release version, so pnpm must never try to fetch them.
+ignoredOptionalDependencies:
+  - '@aigrep/darwin-arm64'
+  - '@aigrep/darwin-x64'
+  - '@aigrep/linux-x64-gnu'
+  - '@aigrep/linux-arm64-gnu'
+  - '@aigrep/win32-x64-msvc'
 patchedDependencies:
   '@monodon/rust@3.0.0': patches/@monodon__rust@3.0.0.patch

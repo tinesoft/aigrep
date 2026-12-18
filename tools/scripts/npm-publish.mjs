@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Publishes aigrep's npm packages: one per-platform package per release
 // build-matrix target, built from the binary archives already uploaded as
-// CI artifacts, plus the main `@aigrep/cli` shim package (packages/aigrep), all at the
-// release version. A package already on npm at that version is skipped, so a
+// CI artifacts, plus the two launcher packages, `@aigrep/cli` (packages/aigrep) and
+// `@aigrep/mcp` (packages/mcp), all at the release version. A package already on npm at that version is skipped, so a
 // failed publish can be rerun. Run from the workspace root with RELEASE_TAG and
 // (optionally) ARTIFACTS_DIR set — see the npm-publish job in
 // .github/workflows/release.yml.
@@ -29,6 +29,10 @@ const PACK_DIR = process.env.PACK_DIR;
 
 // Shipped in every package: aigrep's licence and the notices of the code it copies.
 const LEGAL = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
+
+// Every platform package carries both executables; each launcher package runs one of them.
+const BINARIES = ['aigrep', 'aigrep-mcp'];
+const LAUNCHERS = ['packages/aigrep', 'packages/mcp'];
 
 if (!VERSION) {
     console.error(
@@ -118,12 +122,14 @@ function publishPlatformPackage(platform) {
     const binDir = path.join(pkgDir, 'bin');
     mkdirSync(binDir, { recursive: true });
 
-    // The one executable, launched by the main package's bin/aigrep.js.
+    // The executables, launched by @aigrep/cli's bin/aigrep.js and @aigrep/mcp's bin/aigrep-mcp.js.
     const exe = platform.os === 'win32' ? '.exe' : '';
-    cpSync(
-        path.join(staged, `aigrep${exe}`),
-        path.join(binDir, `aigrep${exe}`),
-    );
+    for (const binary of BINARIES) {
+        cpSync(
+            path.join(staged, `${binary}${exe}`),
+            path.join(binDir, `${binary}${exe}`),
+        );
+    }
     // The binaries carry the redaction regexes, so the notices travel with them.
     for (const doc of LEGAL) {
         cpSync(path.join(staged, doc), path.join(pkgDir, doc));
@@ -147,7 +153,7 @@ function publishPlatformPackage(platform) {
                 cpu: [platform.cpu],
                 files: ['bin', ...LEGAL],
                 // Scoped packages default to private on npm; this must be
-                // public so `npm install @aigrep/cli` can resolve it.
+                // public so `npm install @aigrep/cli` (or `@aigrep/mcp`) can resolve it.
                 publishConfig: { access: 'public' },
             },
             null,
@@ -158,21 +164,39 @@ function publishPlatformPackage(platform) {
     publish(platform.name, pkgDir);
 }
 
-function publishMainPackage() {
-    const work = mkdtempSync(path.join(tmpdir(), 'aigrep-main-'));
-    cpSync('packages/aigrep', work, { recursive: true });
+/**
+ * Publishes the launcher package in `dir`. Only what it ships (its `files`) is copied: the
+ * source dir also holds a pnpm node_modules and tests.
+ */
+function publishLauncherPackage(dir) {
+    const pkgJson = JSON.parse(
+        readFileSync(path.join(dir, 'package.json'), 'utf8'),
+    );
+    const work = mkdtempSync(
+        path.join(tmpdir(), `${pkgJson.name.replace(/[@/]/g, '_')}-`),
+    );
+    for (const entry of pkgJson.files) {
+        if (!LEGAL.includes(entry)) {
+            cpSync(path.join(dir, entry), path.join(work, entry), {
+                recursive: true,
+            });
+        }
+    }
     for (const doc of LEGAL) {
         cpSync(doc, path.join(work, doc));
     }
     writeFileSync(path.join(work, 'README.md'), npmReadme());
 
-    const pkgJsonPath = path.join(work, 'package.json');
-    const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
     pkgJson.version = VERSION;
     for (const platform of PLATFORMS) {
         pkgJson.optionalDependencies[platform.name] = VERSION;
     }
-    writeFileSync(pkgJsonPath, JSON.stringify(pkgJson, null, 2) + '\n');
+    // The tools that develop and test the launcher, never needed by those who install it.
+    delete pkgJson.devDependencies;
+    writeFileSync(
+        path.join(work, 'package.json'),
+        JSON.stringify(pkgJson, null, 2) + '\n',
+    );
 
     publish(pkgJson.name, work);
 }
@@ -236,4 +260,6 @@ function publish(name, dir) {
 for (const platform of PLATFORMS) {
     publishPlatformPackage(platform);
 }
-publishMainPackage();
+for (const dir of LAUNCHERS) {
+    publishLauncherPackage(dir);
+}
