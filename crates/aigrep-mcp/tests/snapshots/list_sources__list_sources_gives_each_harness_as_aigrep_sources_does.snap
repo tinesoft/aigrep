@@ -1,0 +1,68 @@
+---
+source: crates/aigrep-mcp/tests/list_sources.rs
+expression: out.text
+---
+cla  Claude Code       full          3 sessions  ·  10 KB  ·  indexed just now  ·  ⚠ adapter
+     store   ~/.claude/projects
+     resume  claude --resume <session-id> · from the project folder only
+     ⚠ 1 unreadable record · first: line 21: key must be a string at line 1 column 2
+cdx  Codex CLI         full          not found
+     store   ~/.codex/sessions · ~/.codex/archived_sessions
+     resume  codex resume <session-id> · from the project folder only
+agy  Antigravity       partial       not found
+     store   ~/.gemini/antigravity-cli · ~/.gemini/antigravity · ~/.gemini/antigravity-ide (IDE ≤ 2.5)
+     resume  agy --conversation <session-id> · from the project folder only · desktop sessions reopen in the app only · or /resume → Other in agy
+     note    legacy encrypted .pb conversations are counted, never decrypted
+cpc  Copilot CLI       full          not found
+     store   ~/.copilot/session-state · $XDG_STATE_HOME/.copilot/session-state (not migrated)
+     resume  copilot --resume <session-id>
+cpv  Copilot VS Code   partial       not found
+     store   <VS Code user dir>/workspaceStorage/*/chatSessions · <VS Code user dir>/globalStorage/{emptyWindow,transferred}ChatSessions
+     resume  not available — no resume by id · open the project in VS Code, then its chat history
+grk  Grok Build        full          not found
+     store   ~/.grok/sessions · layout provisional (2.x unverified)
+     resume  grok --resume <session-id>
+vib  Vibe              partial       not found
+     store   ~/.vibe/logs/session/unified · ~/.vibe/logs/session (2.x)
+     resume  vibe --resume <session-id>
+cur  Cursor            partial       not found
+     store   ~/.cursor/chats · ~/.cursor/projects/*/agent-transcripts + state.vscdb
+     resume  agent --resume <session-id> --workspace <project> · editor sessions reopen in the editor only
+     note    now the Grok Build desktop app · its stores did not move
+dvn  Devin             experimental  not found
+     store   ~/.local/share/devin/cli/sessions.db
+     resume  devin -r <session-id> · from the project folder only
+     note    Devin Desktop (formerly Windsurf) and Devin CLI · retired Cascade chats are not read
+kir  Kiro              partial       not found
+     store   ~/.kiro/sessions · ~/.kiro/sessions/cli (CLI 2.x) · kiro-cli/data.sqlite3 (CLI 2.x) · kiro-cli/data.sqlite3 (CLI 1.x) · Kiro/User/globalStorage/kiro.kiroagent (IDE 0.x)
+     resume  kiro-cli chat --resume-id <session-id> · from the project folder only · IDE sessions reopen in the IDE only
+zed  Zed               partial       not found
+     store   <Zed data dir>/threads/threads.db
+     resume  not available — no resume by id · Zed reopens the project only
+opc  opencode          full          not found
+     store   ~/.local/share/opencode/opencode.db · ~/.local/share/opencode/storage
+     resume  opencode --session <session-id> · from the project folder only
+aid  Aider             partial       not found
+     store   <project>/.aider.chat.history.md under the project roots
+     resume  aider --restore-chat-history --chat-history-file <history file> · from the project folder only
+     note    resume restores the whole history file, not one session
+cln  Cline             partial       not found
+     store   ~/.cline/data/sessions · ~/.cline/data/tasks · editor globalStorage/saoudrizwan.claude-dev
+     resume  cline --id <session-id> · from the project folder only · legacy Cline task · reopen it from Cline's task history panel
+fdr  Factory Droid     experimental  not found
+     store   ~/.factory/sessions
+     resume  droid --resume <session-id> · from the project folder only
+qwn  Qwen Code         full          not found
+     store   ~/.qwen/projects/*/chats · ~/.qwen/projects/*/chats/archive
+     resume  qwen --resume <session-id> · from the project folder only
+kil  Kilo Code         full          not found
+     store   ~/.local/share/kilo/kilo.db · editor globalStorage/kilocode.kilo-code
+     resume  kilo -s <session-id> · from the project folder only · legacy Kilo Code task · no current client can open it
+gse  goose             partial       not found
+     store   ~/.local/share/goose/sessions/sessions.db · ~/.local/share/goose/sessions/*.jsonl
+     resume  goose session --resume --session-id <session-id> · from the project folder only
+cnt  Continue          partial       not found
+     store   ~/.continue/sessions
+     resume  not available — no resume by id · `cn --fork {id}` copies it into a new session
+
+19 harnesses · 1 found · 3 sessions
