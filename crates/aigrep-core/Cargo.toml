@@ -10,7 +10,7 @@ repository = 'https://github.com/tinesoft/aigrep'
 keywords = ['ai', 'agent', 'search', 'sessions', 'transcripts']
 categories = ['development-tools']
 authors = ['Tine Kondo <kondotine@gmail.com>']
-rust-version = '1.75'
+rust-version.workspace = true
 
 [dependencies]
 aho-corasick = '1.1.5'

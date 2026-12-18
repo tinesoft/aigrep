@@ -5,6 +5,9 @@ members = [
     'crates/aigrep',
 ]
 
+[workspace.package]
+rust-version = '1.88'
+
 [profile.release]
 lto = true
 strip = true

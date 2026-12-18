@@ -10,7 +10,7 @@ repository = 'https://github.com/tinesoft/aigrep'
 keywords = ['ai', 'agent', 'search', 'tui', 'ratatui']
 categories = ['command-line-utilities', 'development-tools']
 authors = ['Tine Kondo <kondotine@gmail.com>']
-rust-version = '1.75'
+rust-version.workspace = true
 default-run = 'aigrep'
 
 [package.metadata.bundle]

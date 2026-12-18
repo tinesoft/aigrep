@@ -21,7 +21,8 @@ between the MCP host and that core.
 
 ## Consequences
 
-`aigrep-mcp` needs Rust 1.88 and tokio (from `rmcp`) while the rest of the workspace stays on 1.75
-and synchronous; keep tokio out of `aigrep-core`. MCP Apps views, when they come, need a JS build
+`aigrep-mcp` needs tokio (from `rmcp`) while the rest of the workspace stays synchronous; keep tokio
+out of `aigrep-core`. Every crate declares the workspace's Rust 1.88, which `rmcp` needs and the
+existing dependencies already did. MCP Apps views, when they come, need a JS build
 (esbuild) inside `packages/mcp` whose output the Rust binary embeds. The MCP Inspector, an npm tool,
 drives the binary's e2e tests from `packages/mcp`.

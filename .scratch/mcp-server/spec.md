@@ -21,8 +21,9 @@ The model for this spec is `tinesoft/watchdog`'s `@watchdog-sec/mcp`
   - Depends on `aigrep-core` (path + version, like `crates/aigrep`), `rmcp` 3.x (`server`, `macros`,
     `transport-io`, `schemars`; dev: `client`), `tokio` (`rt`, `macros`, `io-std`, `sync`, `time`), `serde`,
     `serde_json` and `schemars`.
-  - `rust-version = "1.88"` (needed by `rmcp`). The other crates stay on 1.75, and **tokio never enters
-    `aigrep-core`**: core calls run on `spawn_blocking`.
+  - `rust-version.workspace = true`, like every crate: the workspace declares 1.88, which `rmcp` and the
+    existing dependencies already need. **tokio never enters `aigrep-core`**: core calls run on
+    `spawn_blocking`.
   - Same metadata as `crates/aigrep` (license, repository, authors, keywords with `mcp`).
 - **`packages/mcp`, `@aigrep/mcp`**: a thin launcher, just like `packages/aigrep`.
   - `bin/aigrep-mcp.js` calls `launch('aigrep-mcp')`. Share `lib/launch.js` with `packages/aigrep`:
