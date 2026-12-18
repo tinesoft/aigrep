@@ -376,8 +376,11 @@ fn around(text: &str, ranges: &[Range<usize>], width: usize) -> (String, Vec<[us
         (0, len)
     } else {
         let keep = width - 2; // room for both marks
-        let from = first.saturating_sub(keep / 4).min(len - keep);
-        (from, from + keep)
+        match first.saturating_sub(keep / 4).min(len - keep) {
+            0 => (0, width - 1),                                    // only the end is cut
+            from if from == len - keep => (len - (width - 1), len), // only the start
+            from => (from, from + keep),
+        }
     };
     let lead = usize::from(from > 0);
     let mut out = String::with_capacity(byte_at(to) - byte_at(from) + 6);
