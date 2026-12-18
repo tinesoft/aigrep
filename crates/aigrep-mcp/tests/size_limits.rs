@@ -106,4 +106,13 @@ async fn every_tool_at_its_maximum_limit_stays_within_the_size_limits() {
         100,
         "a full page"
     );
+
+    // read_session at its maximum limit, on each of those Sessions.
+    let mut longest = 0;
+    for s in out["sessions"].as_array().unwrap() {
+        let args = json!({ "session": s["session"], "limit": 200 });
+        let read = assert_within_limits("read_session", &corpus.call("read_session", args).await);
+        longest = longest.max(read["messages"].as_array().unwrap().len());
+    }
+    eprintln!("read_session: at most {longest} messages a page");
 }

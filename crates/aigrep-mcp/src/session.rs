@@ -16,7 +16,6 @@ pub(crate) fn reference(key: &SessionKey) -> String {
 
 /// The key a reference names. The id is everything after the first `:`, so it keeps any later
 /// colons. The error is a hint for fixing the call; it quotes only the reference.
-#[expect(dead_code, reason = "read_session takes a reference")]
 pub(crate) fn parse_reference(reference: &str) -> Result<SessionKey, String> {
     let shape = "a Session reference is \"<harness code>:<session id>\", e.g. \"cla:3f2a9c1e-…\", \
                  as search_sessions and sessions_for_file print it";
@@ -115,17 +114,7 @@ impl CompactSession {
     /// subagent's parent and the resume command or why there is none.
     pub fn line(&self, env: &Env) -> String {
         let mut parts = vec![self.session.clone(), self.harness_name.clone()];
-        parts.push(match &self.project {
-            Some(p) => {
-                let shown = paths::display(env, std::path::Path::new(p));
-                if self.orphan {
-                    format!("{shown} (gone)")
-                } else {
-                    shown
-                }
-            }
-            None => "(no project)".into(),
-        });
+        parts.push(self.project_shown(env));
         if let Some(branch) = &self.branch {
             parts.push(format!("⎇ {branch}"));
         }
@@ -137,12 +126,56 @@ impl CompactSession {
         if let Some(parent) = &self.parent {
             parts.push(format!("↳ subagent of {parent}"));
         }
-        parts.push(match (&self.resume, &self.resume_off) {
+        parts.push(self.resume_shown());
+        parts.join(" · ")
+    }
+
+    /// `read_session`'s header: reference, Harness, Project, branch and dates, then the title
+    /// and the resume command (or why there is none), one per line.
+    pub fn header(&self, env: &Env) -> String {
+        let mut first = vec![self.session.clone(), self.harness_name.clone()];
+        first.push(self.project_shown(env));
+        if let Some(branch) = &self.branch {
+            first.push(format!("⎇ {branch}"));
+        }
+        first.push(format!(
+            "{} → {}",
+            minutes(&self.started),
+            minutes(&self.updated)
+        ));
+        let mut lines = vec![first.join(" · ")];
+        if let Some(title) = &self.title {
+            let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+            lines.push(format!("\"{}\"", cut(&title, TITLE)));
+        }
+        if let Some(parent) = &self.parent {
+            lines.push(format!("↳ subagent of {parent}"));
+        }
+        lines.push(self.resume_shown());
+        lines.join("\n")
+    }
+
+    /// The Project with `~` for the home, `(gone)` when orphaned.
+    fn project_shown(&self, env: &Env) -> String {
+        match &self.project {
+            Some(p) => {
+                let shown = paths::display(env, std::path::Path::new(p));
+                if self.orphan {
+                    format!("{shown} (gone)")
+                } else {
+                    shown
+                }
+            }
+            None => "(no project)".into(),
+        }
+    }
+
+    fn resume_shown(&self) -> String {
+        match (&self.resume, &self.resume_off) {
             (Some(command), _) => format!("resume: {command}"),
             (None, Some(why)) => format!("no resume: {why}"),
             (None, None) => "no resume".into(),
-        });
-        parts.join(" · ")
+        }
     }
 }
 
@@ -173,7 +206,7 @@ fn resume(core: &Aigrep, s: &SessionSummary) -> aigrep_core::Result<Result<Strin
 }
 
 /// `2026-11-02T14:09:00Z` as `2026-11-02 14:09`.
-fn minutes(rfc3339: &str) -> String {
+pub(crate) fn minutes(rfc3339: &str) -> String {
     rfc3339.get(..16).unwrap_or(rfc3339).replacen('T', " ", 1)
 }
 

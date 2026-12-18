@@ -2,6 +2,7 @@
 //! block on [`Server`]; [`router`] sums them.
 
 mod list_sources;
+mod read_session;
 mod sessions_for_file;
 
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -14,7 +15,9 @@ use crate::Server;
 
 /// Every tool the server serves.
 pub(crate) fn router() -> ToolRouter<Server> {
-    Server::list_sources_router() + Server::sessions_for_file_router()
+    Server::list_sources_router()
+        + Server::sessions_for_file_router()
+        + Server::read_session_router()
 }
 
 /// A successful result: readable `text` plus `out` as `structuredContent`. The text starts

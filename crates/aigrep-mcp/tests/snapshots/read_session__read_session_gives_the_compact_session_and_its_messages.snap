@@ -1,0 +1,44 @@
+---
+source: crates/aigrep-mcp/tests/read_session.rs
+expression: out.text
+---
+cla:11111111-1111-4111-8111-111111111111 · Claude Code · /tmp/demo (gone) · ⎇ main · 2026-11-02 14:03 → 2026-11-02 14:09
+"Fix rate limit retries"
+resume: claude --resume 11111111-1111-4111-8111-111111111111
+
+#0 ▸ user · 2026-11-02 14:03
+Why does the API client keep failing with a Rate Limit error?
+
+#1 ◇ agent · 2026-11-02 14:04 · claude-opus-5-5
+Let me look at the client.
+
+#2 ⚙ tool · 2026-11-02 14:04 · claude-opus-5-5
+Grep /tmp/demo/src retry
+src/client.rs:12: retry()
+
+#3 ◇ agent · 2026-11-02 14:05 · claude-opus-5-5
+The client retries without backoff, so the rate limit trips.
+
+#4 ‹› code · 2026-11-02 14:05 · claude-opus-5-5
+let delay = backoff(attempt);
+
+#5 ◇ agent · 2026-11-02 14:05 · claude-opus-5-5
+That spaces out the requests.
+
+#6 ± diff · 2026-11-02 14:06 · claude-opus-5-5
+/tmp/demo/src/client.rs
+ fn send() {
+-    retry();
++    sleep(backoff(attempt));
+ }
+
+#7 $ shell · 2026-11-02 14:07
+cargo test
+test result: ok. 4 passed
+
+#8 $ shell · 2026-11-02 14:08 · claude-sonnet-5
+cargo clippy
+Finished dev profile
+
+#9 ▸ user · 2026-11-02 14:09
+/compact keep rate limit notes
