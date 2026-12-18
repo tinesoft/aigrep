@@ -300,8 +300,8 @@ aigrep sources                                        # every harness, its store
 aigrep index --rebuild                                # rebuild the index from scratch
 ```
 
-Run `aigrep --help` for every option. `aigrep mcp` and `aigrep index --semantic` (semantic search) are
-planned for v1.1.
+Run `aigrep --help` for every option. The MCP server (`npx @aigrep/mcp`) and `aigrep index --semantic`
+(semantic search) are planned for v1.1.
 
 ### Configuration and data
 

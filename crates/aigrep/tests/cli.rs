@@ -226,9 +226,12 @@ fn file_lists_the_sessions_that_touched_it() {
 }
 
 #[test]
-fn mcp_says_it_comes_in_v1_1() {
+fn mcp_is_a_search_query_not_a_subcommand() {
+    // The MCP server ships as its own package, `npx @aigrep/mcp`.
     let (out, _home) = aigrep_on_fixture(&["mcp"]);
-    assert!(stdout_of(&out).contains("v1.1"));
+    let (json, _home) = aigrep_on_fixture(&["mcp", "--json"]);
+    assert!(!stdout_of(&out).contains("v1.1"));
+    assert!(json.status.success());
 }
 
 /// Runs `aigrep <args>` over the Claude Code fixture home with an existing `AIGREP_HOME`.

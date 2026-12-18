@@ -72,8 +72,6 @@ enum Command {
         #[arg(long)]
         semantic: bool,
     },
-    /// Serve the index over MCP (coming in v1.1).
-    Mcp,
     /// Print the shell hook that lets `enter` cd into a project when aigrep exits.
     /// Add `eval "$(aigrep init zsh)"` (bash alike), `aigrep init fish | source` or
     /// `Invoke-Expression (& aigrep init pwsh | Out-String)` to your shell's rc file.
@@ -114,10 +112,6 @@ pub fn run() -> ExitCode {
     let cli = Cli::parse();
     let outcome = if let Some(command) = &cli.command {
         match command {
-            Command::Mcp => {
-                println!("aigrep mcp is coming in v1.1: the MCP server isn't available yet.");
-                Ok(())
-            }
             Command::Index { semantic: true, .. } => {
                 println!("semantic search is coming in v1.1");
                 Ok(())

@@ -283,8 +283,8 @@ Side margins are 3 columns.
 - **Lower band**, three blocks:
   - `By harness`: top 5 chips with bars in the chip colour, and `+N more harnesses`
   - `Index`: sessions, on disk, updated, watching (spinner, good), semantic (faint)
-  - `Same thing, headless`: `$ aigrep "rate limit" --harness cla --json`, `$ aigrep --file src/auth.rs`,
-    `$ aigrep mcp`, with explanations
+  - `Same thing, headless`: `$ npx @aigrep/cli "retry" --harness cla --json`,
+    `$ npx @aigrep/cli --file src/auth.rs`, `$ npx @aigrep/mcp`, each with what it does on the line below
 - Grouping `g`: harness → project → day → none. Sort `o`: relevance → newest → oldest.
 - `h/l` fold and unfold, `n/N` jump between hit rows.
 
@@ -432,7 +432,7 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 - `aigrep init <zsh|bash|fish|pwsh>` prints the shell hook.
 - `aigrep index [--rebuild] [--semantic]`: `--semantic` prints "coming in v1.1" for now.
 - `aigrep sources [--json]`.
-- `aigrep mcp`: **v1.1**. Stub the subcommand with a clear message.
+- The MCP server: **v1.1**, as its own package (`npx @aigrep/mcp`), not an `aigrep` subcommand.
 
 ## Milestones (deliver and demo each before moving on)
 1. Workspace, model, SQLite index, query parser + tests; adapters for cla, cdx, opc, plus a fixture corpus.
@@ -440,7 +440,7 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 3. Actions: cd hook + `init`, resume, editor, pane, copy, export, redaction + reveal, orphan → aikill.
 4. Split, Tree, Timeline, Sources, Splash, watch mode, incremental indexing.
 5. All remaining adapters (full → partial → experimental), each with fixtures and a Sources status.
-6. Headless CLI, `npx aigrep` packaging (prebuilt per-platform `@aigrep/*` binaries via the Nx release
+6. Headless CLI, `npx @aigrep/cli` packaging (prebuilt per-platform `@aigrep/*` binaries via the Nx release
    flow ported from aikill, falling back to `cargo install`), README with screenshots.
 
 ## Quality bar
