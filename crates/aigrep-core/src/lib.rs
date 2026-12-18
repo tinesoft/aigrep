@@ -160,6 +160,11 @@ impl Aigrep {
         query::sessions_touching(&self.index.conn, path)
     }
 
+    /// The visible session with this key, or `None` when the index doesn't hold it.
+    pub fn session(&self, key: &SessionKey) -> Result<Option<SessionSummary>> {
+        query::session(&self.index.conn, key)
+    }
+
     /// Every distinct project folder of the visible sessions, with its session count, harnesses
     /// and when it was last seen (the TUI checks each once at startup for orphans).
     pub fn projects(&self) -> Result<Vec<ProjectInfo>> {

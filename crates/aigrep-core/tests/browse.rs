@@ -114,3 +114,32 @@ fn projects_list_each_folder_once_with_its_sessions() {
         ]
     );
 }
+
+#[test]
+fn a_session_is_looked_up_by_its_key() {
+    let fx = Fixture::new("cla");
+    let core = opened(&fx);
+    let key = |id: &str| SessionKey {
+        harness: HarnessId::Cla,
+        id: id.into(),
+    };
+
+    let sub = core
+        .session(&key("agent-a1b2c3"))
+        .unwrap()
+        .expect("subagent");
+    assert_eq!(sub.kind, aigrep_core::SessionKind::Subagent);
+    let parent = sub.parent.expect("parent");
+    let main = core.session(&parent).unwrap().expect("parent session");
+    assert_eq!(main.key.id, "11111111-1111-4111-8111-111111111111");
+    assert_eq!(
+        main.project.as_deref(),
+        Some(std::path::Path::new("/tmp/demo"))
+    );
+    assert_eq!(core.session(&key("nope")).unwrap(), None);
+    let other_harness = SessionKey {
+        harness: HarnessId::Cdx,
+        id: main.key.id.clone(),
+    };
+    assert_eq!(core.session(&other_harness).unwrap(), None);
+}

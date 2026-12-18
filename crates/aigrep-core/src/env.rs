@@ -1,7 +1,7 @@
 //! The injected environment. Adapters and the index never read the real process environment.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::config::IndexLocation;
 
@@ -11,6 +11,7 @@ pub struct Env {
     home: PathBuf,
     data_dir: PathBuf,
     cache_dir: PathBuf,
+    cwd: PathBuf,
     location: IndexLocation,
     vars: BTreeMap<String, String>,
 }
@@ -26,6 +27,7 @@ impl Env {
     ) -> Self {
         Env {
             cache_dir: home.join(".cache"),
+            cwd: home.clone(),
             home,
             data_dir,
             location: IndexLocation::default(),
@@ -36,6 +38,13 @@ impl Env {
     /// The platform cache dir, for `[index] location = "cache"`.
     pub fn with_cache_dir(mut self, cache_dir: PathBuf) -> Self {
         self.cache_dir = cache_dir;
+        self
+    }
+
+    /// The current directory, which a front end resolves relative paths against. The home
+    /// until set.
+    pub fn with_cwd(mut self, cwd: PathBuf) -> Self {
+        self.cwd = cwd;
         self
     }
 
@@ -62,11 +71,20 @@ impl Env {
         let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("."));
         let data_dir = dirs::data_dir().unwrap_or_else(|| home.join(".local/share"));
         let cache_dir = dirs::cache_dir().unwrap_or_else(|| home.join(".cache"));
-        Env::new(home, data_dir, std::env::vars()).with_cache_dir(cache_dir)
+        let env = Env::new(home, data_dir, std::env::vars()).with_cache_dir(cache_dir);
+        match std::env::current_dir() {
+            Ok(cwd) => env.with_cwd(cwd),
+            Err(_) => env,
+        }
     }
 
     pub fn home(&self) -> &PathBuf {
         &self.home
+    }
+
+    /// See [`Env::with_cwd`].
+    pub fn cwd(&self) -> &Path {
+        &self.cwd
     }
 
     /// A variable, ignoring empty values.
