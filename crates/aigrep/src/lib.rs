@@ -175,9 +175,7 @@ impl Cli {
 
 /// This process's environment, with the index where `[index] location` puts it.
 fn env() -> Env {
-    let env = Env::from_process();
-    let location = config::Config::read(&env).index.location;
-    env.with_index_location(location)
+    Env::from_process().configured()
 }
 
 fn open() -> Result<Aigrep, Failure> {

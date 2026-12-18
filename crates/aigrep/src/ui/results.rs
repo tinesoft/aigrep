@@ -22,21 +22,7 @@ pub(crate) fn hhmm(t: Option<DateTime<Utc>>) -> String {
     t.map_or_else(|| "—".into(), |t| local(t).format("%H:%M").to_string())
 }
 
-/// `1.9 GB`, `84 MB`, `12 KB`.
-pub(crate) fn bytes(n: u64) -> String {
-    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
-    let mut v = n as f64;
-    let mut u = 0;
-    while v >= 1000.0 && u < UNITS.len() - 1 {
-        v /= 1000.0;
-        u += 1;
-    }
-    if u >= 3 && v < 10.0 {
-        format!("{v:.1} {}", UNITS[u])
-    } else {
-        format!("{} {}", v.round() as u64, UNITS[u])
-    }
-}
+pub(crate) use aigrep_core::format::bytes;
 
 pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
     let p = c.p;
@@ -581,17 +567,5 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
         c.text(x3 + 3, yy, "$ ", p.good, None, false);
         c.text(x3 + 5, yy, &clip(cmd, w3 - 8), p.fg, None, true);
         c.text(x3 + 5, yy + 1, &clip(why, w3 - 8), p.dim, None, false);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::bytes;
-
-    #[test]
-    fn sizes_read_like_the_prototype() {
-        assert_eq!(bytes(84_000_000), "84 MB");
-        assert_eq!(bytes(1_900_000_000), "1.9 GB");
-        assert_eq!(bytes(12_345), "12 KB");
     }
 }

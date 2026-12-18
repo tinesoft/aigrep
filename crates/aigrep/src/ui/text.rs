@@ -218,16 +218,7 @@ pub fn ago_short(now: DateTime<Utc>, t: DateTime<Utc>) -> String {
     }
 }
 
-/// `just now`, `2m ago`, `3h ago`, `5d ago` (index freshness).
-pub fn ago(now: DateTime<Utc>, t: DateTime<Utc>) -> String {
-    let mins = (now - t).num_minutes().max(0);
-    match mins {
-        0 => "just now".into(),
-        1..=59 => format!("{mins}m ago"),
-        60..=1439 => format!("{}h ago", mins / 60),
-        _ => format!("{}d ago", mins / 1440),
-    }
-}
+pub use aigrep_core::format::ago;
 
 #[cfg(test)]
 mod tests {

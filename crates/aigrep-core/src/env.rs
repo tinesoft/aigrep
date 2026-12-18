@@ -45,6 +45,13 @@ impl Env {
         self
     }
 
+    /// This env with the index where `config.toml`'s `[index] location` puts it, as every front
+    /// end reads it.
+    pub fn configured(self) -> Self {
+        let location = crate::config::Config::read(&self).index.location;
+        self.with_index_location(location)
+    }
+
     /// Which platform dir holds the index, as given to [`Env::with_index_location`].
     pub fn index_location(&self) -> IndexLocation {
         self.location

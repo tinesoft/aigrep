@@ -2,10 +2,7 @@
 
 use std::io::{self, Write};
 
-use aigrep_core::adapters::AdapterWarning;
-use aigrep_core::{
-    HarnessId, HitMessage, ResumeSpec, Search, SessionKind, SessionSummary, Source, Support,
-};
+use aigrep_core::{HarnessId, HitMessage, Search, SessionKind, SessionSummary, Source};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
 
@@ -178,140 +175,19 @@ fn snippet(hit: &HitMessage) -> String {
     text
 }
 
-/// `ok`, `warning` or `not found`.
-fn source_status(s: &Source) -> &'static str {
-    if !s.found() {
-        "not found"
-    } else if !s.warnings.is_empty() {
-        "warning"
-    } else {
-        "ok"
-    }
-}
-
-fn support_name(s: Support) -> &'static str {
-    match s {
-        Support::Full => "full",
-        Support::Partial => "partial",
-        Support::Experimental => "experimental",
-    }
-}
-
-/// One block per harness: a summary line, then its store, resume, note and warnings.
+/// One block per harness, then a total line.
 pub fn print_sources(
     sources: &[Source],
     now: DateTime<Utc>,
     out: &mut impl Write,
 ) -> io::Result<()> {
-    for s in sources {
-        let head = format!(
-            "{}  {:<17} {:<13}",
-            s.info.id.code(),
-            s.info.name,
-            support_name(s.info.support)
-        );
-        if s.found() {
-            let indexed = s
-                .indexed
-                .map_or_else(|| "—".into(), |t| crate::ui::text::ago(now, t));
-            let status = if s.warnings.is_empty() {
-                "✓ ok"
-            } else {
-                "⚠ adapter"
-            };
-            writeln!(
-                out,
-                "{head} {}  ·  {}  ·  indexed {indexed}  ·  {status}",
-                count(s.sessions, "session"),
-                crate::ui::results::bytes(s.bytes)
-            )?;
-        } else {
-            writeln!(out, "{head} not found")?;
-        }
-        writeln!(out, "     store   {}", s.store_labels().join(" · "))?;
-        match s.resume() {
-            Ok(cmd) => writeln!(out, "     resume  {cmd}")?,
-            Err(why) => writeln!(out, "     resume  not available — {why}")?,
-        }
-        if let Some(note) = s.note() {
-            writeln!(out, "     note    {note}")?;
-        }
-        for w in &s.warnings {
-            writeln!(out, "     ⚠ {w}")?;
-        }
-    }
-    let found = sources.iter().filter(|s| s.found()).count();
-    let sessions: usize = sources.iter().map(|s| s.sessions).sum();
-    writeln!(
-        out,
-        "\n{} harness{} · {found} found · {}",
-        sources.len(),
-        if sources.len() == 1 { "" } else { "es" },
-        count(sessions, "session")
-    )
+    out.write_all(aigrep_core::sources_table(sources, now).as_bytes())
 }
 
 /// One JSON line per harness.
 pub fn print_sources_json(sources: &[Source], out: &mut impl Write) -> io::Result<()> {
     for s in sources {
-        let stores: Vec<Value> = s
-            .info
-            .stores
-            .iter()
-            .map(|st| {
-                let (resume, reason) = match &st.resume {
-                    ResumeSpec::Command { template, .. } => (Some(*template), None),
-                    ResumeSpec::Unavailable { reason } => (None, Some(*reason)),
-                };
-                json!({
-                    "id": st.id,
-                    "label": st.label,
-                    "priority": st.priority,
-                    "resume": resume,
-                    "resume_unavailable": reason,
-                })
-            })
-            .collect();
-        let warnings: Vec<Value> = s.warnings.iter().map(warning_json).collect();
-        let (resume, why) = match s.resume() {
-            Ok(cmd) => (Some(cmd), None),
-            Err(why) => (None, Some(why)),
-        };
-        let line = json!({
-            "harness": s.info.id,
-            "name": s.info.name,
-            "family": s.info.family,
-            "support": s.info.support,
-            "stores": stores,
-            "resume": resume,
-            "resume_unavailable": why,
-            "note": s.note(),
-            "found": s.found(),
-            "sessions": s.sessions,
-            "files": s.files,
-            "bytes": s.bytes,
-            "indexed": s.indexed,
-            "status": source_status(s),
-            "warnings": warnings,
-        });
-        writeln!(out, "{line}")?;
+        writeln!(out, "{}", s.to_json())?;
     }
     Ok(())
-}
-
-fn warning_json(w: &AdapterWarning) -> Value {
-    let mut v = match w {
-        AdapterWarning::UnknownSchema { version } => {
-            json!({"kind": "unknown_schema", "version": version})
-        }
-        AdapterWarning::Encrypted { count } => json!({"kind": "encrypted", "count": count}),
-        AdapterWarning::ParseErrors { count, first } => {
-            json!({"kind": "parse_errors", "count": count, "first": first})
-        }
-        AdapterWarning::StoreUnreadable { path, why } => {
-            json!({"kind": "store_unreadable", "path": path, "why": why})
-        }
-    };
-    v["text"] = json!(w.to_string());
-    v
 }

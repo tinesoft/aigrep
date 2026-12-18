@@ -153,3 +153,50 @@ fn encrypted_files_are_summed_into_one_warning() {
         agy.warnings
     );
 }
+
+#[test]
+fn the_sources_table_has_a_block_per_harness_and_a_total() {
+    let fx = Fixture::new("cla");
+    let sources = opened(&fx).sources().unwrap();
+    let now = source(&sources, HarnessId::Cla).indexed.unwrap();
+    let table = aigrep_core::sources_table(&sources, now);
+    let lines: Vec<&str> = table.lines().collect();
+    assert_eq!(
+        &lines[..3],
+        [
+            "cla  Claude Code       full          3 sessions  ·  10 KB  ·  indexed just now  ·  ⚠ adapter",
+            "     store   ~/.claude/projects",
+            "     resume  claude --resume <session-id> · from the project folder only",
+        ]
+    );
+    assert!(lines.contains(&"cdx  Codex CLI         full          not found"));
+    let harnesses = registry().len();
+    assert!(table.ends_with(&format!(
+        "\n\n{harnesses} harnesses · 1 found · 3 sessions\n"
+    )));
+}
+
+#[test]
+fn a_source_as_json_carries_its_status_stores_and_warnings() {
+    let fx = Fixture::new("cla");
+    let sources = opened(&fx).sources().unwrap();
+    let cla = source(&sources, HarnessId::Cla).to_json();
+    assert_eq!(cla["harness"], "cla");
+    assert_eq!(cla["name"], "Claude Code");
+    assert_eq!(cla["family"], "anthropic");
+    assert_eq!(cla["support"], "full");
+    assert_eq!(cla["found"], true);
+    assert_eq!(cla["sessions"], 3);
+    assert_eq!(cla["status"], "warning");
+    assert_eq!(cla["stores"][0]["label"], "~/.claude/projects");
+    assert_eq!(
+        cla["resume"],
+        "claude --resume <session-id> · from the project folder only"
+    );
+    assert_eq!(cla["warnings"][0]["kind"], "parse_errors");
+    assert_eq!(cla["warnings"][0]["count"], 1);
+
+    let cdx = source(&sources, HarnessId::Cdx).to_json();
+    assert_eq!(cdx["status"], "not found");
+    assert!(cdx["indexed"].is_null());
+}

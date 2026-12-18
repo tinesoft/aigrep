@@ -414,3 +414,28 @@ fn putting_a_table_back_at_its_defaults_drops_it_when_nothing_else_is_in_it() {
 
     assert_eq!(fs::read_to_string(&path).unwrap(), "theme_note = 1\n");
 }
+
+#[test]
+fn a_configured_env_puts_the_index_where_the_config_says() {
+    use aigrep_core::Env;
+    let home = tempfile::TempDir::new().unwrap();
+    let env = || {
+        Env::new(home.path().into(), home.path().join("data"), [])
+            .with_cache_dir(home.path().join("cache"))
+    };
+    assert_eq!(
+        env().configured().index_dir(),
+        home.path().join("data/aigrep")
+    );
+
+    fs::create_dir_all(home.path().join(".aigrep")).unwrap();
+    fs::write(
+        home.path().join(".aigrep/config.toml"),
+        "[index]\nlocation = \"cache\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        env().configured().index_dir(),
+        home.path().join("cache/aigrep")
+    );
+}

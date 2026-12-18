@@ -2,12 +2,14 @@
 //! warnings its last reads left.
 
 use std::collections::HashMap;
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 use chrono::{DateTime, TimeZone, Utc};
 use rusqlite::Connection;
+use serde_json::{json, Value};
 
 use crate::adapters::{Adapter, AdapterWarning};
+use crate::format::{ago, bytes};
 use crate::model::{AdapterInfo, HarnessId, ResumeSpec, Support};
 use crate::Result;
 
@@ -85,6 +87,141 @@ impl Source {
     pub fn note(&self) -> Option<&'static str> {
         note(self.info.id)
     }
+
+    /// `ok`, `warning` or `not found`.
+    pub fn status(&self) -> &'static str {
+        if !self.found() {
+            "not found"
+        } else if !self.warnings.is_empty() {
+            "warning"
+        } else {
+            "ok"
+        }
+    }
+
+    /// The harness as one JSON record (a line of `aigrep sources --json`).
+    pub fn to_json(&self) -> Value {
+        let stores: Vec<Value> = self
+            .info
+            .stores
+            .iter()
+            .map(|st| {
+                let (resume, reason) = match &st.resume {
+                    ResumeSpec::Command { template, .. } => (Some(*template), None),
+                    ResumeSpec::Unavailable { reason } => (None, Some(*reason)),
+                };
+                json!({
+                    "id": st.id,
+                    "label": st.label,
+                    "priority": st.priority,
+                    "resume": resume,
+                    "resume_unavailable": reason,
+                })
+            })
+            .collect();
+        let warnings: Vec<Value> = self.warnings.iter().map(warning_json).collect();
+        let (resume, why) = match self.resume() {
+            Ok(cmd) => (Some(cmd), None),
+            Err(why) => (None, Some(why)),
+        };
+        json!({
+            "harness": self.info.id,
+            "name": self.info.name,
+            "family": self.info.family,
+            "support": self.info.support,
+            "stores": stores,
+            "resume": resume,
+            "resume_unavailable": why,
+            "note": self.note(),
+            "found": self.found(),
+            "sessions": self.sessions,
+            "files": self.files,
+            "bytes": self.bytes,
+            "indexed": self.indexed,
+            "status": self.status(),
+            "warnings": warnings,
+        })
+    }
+}
+
+/// The text `aigrep sources` prints: one block per harness (a summary line, then its store,
+/// resume, note and warnings) and a total line.
+pub fn table(sources: &[Source], now: DateTime<Utc>) -> String {
+    let mut out = String::new();
+    for s in sources {
+        let head = format!(
+            "{}  {:<17} {:<13}",
+            s.info.id.code(),
+            s.info.name,
+            support_name(s.info.support)
+        );
+        if s.found() {
+            let indexed = s.indexed.map_or_else(|| "—".into(), |t| ago(now, t));
+            let status = if s.warnings.is_empty() {
+                "✓ ok"
+            } else {
+                "⚠ adapter"
+            };
+            let _ = writeln!(
+                out,
+                "{head} {}  ·  {}  ·  indexed {indexed}  ·  {status}",
+                count(s.sessions, "session"),
+                bytes(s.bytes)
+            );
+        } else {
+            let _ = writeln!(out, "{head} not found");
+        }
+        let _ = writeln!(out, "     store   {}", s.store_labels().join(" · "));
+        let _ = match s.resume() {
+            Ok(cmd) => writeln!(out, "     resume  {cmd}"),
+            Err(why) => writeln!(out, "     resume  not available — {why}"),
+        };
+        if let Some(note) = s.note() {
+            let _ = writeln!(out, "     note    {note}");
+        }
+        for w in &s.warnings {
+            let _ = writeln!(out, "     ⚠ {w}");
+        }
+    }
+    let found = sources.iter().filter(|s| s.found()).count();
+    let sessions: usize = sources.iter().map(|s| s.sessions).sum();
+    let _ = writeln!(
+        out,
+        "\n{} harness{} · {found} found · {}",
+        sources.len(),
+        if sources.len() == 1 { "" } else { "es" },
+        count(sessions, "session")
+    );
+    out
+}
+
+fn count(n: usize, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
+fn support_name(s: Support) -> &'static str {
+    match s {
+        Support::Full => "full",
+        Support::Partial => "partial",
+        Support::Experimental => "experimental",
+    }
+}
+
+fn warning_json(w: &AdapterWarning) -> Value {
+    let mut v = match w {
+        AdapterWarning::UnknownSchema { version } => {
+            json!({"kind": "unknown_schema", "version": version})
+        }
+        AdapterWarning::Encrypted { count } => json!({"kind": "encrypted", "count": count}),
+        AdapterWarning::ParseErrors { count, first } => {
+            json!({"kind": "parse_errors", "count": count, "first": first})
+        }
+        AdapterWarning::StoreUnreadable { path, why } => {
+            json!({"kind": "store_unreadable", "path": path, "why": why})
+        }
+    };
+    v["text"] = json!(w.to_string());
+    v
 }
 
 /// What a support level extracts.

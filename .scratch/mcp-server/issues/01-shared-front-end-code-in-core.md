@@ -6,10 +6,10 @@ See the [MCP server spec](../spec.md) and [ADR 0003](../../../docs/adr/0003-mcp-
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The headless CLI builds its `Env` through the core's config-aware constructor
-- [ ] The sources table and per-Harness JSON come from the core; the CLI only writes them out
-- [ ] The TUI and the sources output share one implementation of the "ago" and byte-size helpers
-- [ ] `aigrep sources` and `aigrep sources --json` output is byte-for-byte unchanged (existing snapshots pass untouched)
-- [ ] `cargo clippy -D warnings` and `cargo test` pass
+- [x] The headless CLI builds its `Env` through the core's config-aware constructor
+- [x] The sources table and per-Harness JSON come from the core; the CLI only writes them out
+- [x] The TUI and the sources output share one implementation of the "ago" and byte-size helpers
+- [x] `aigrep sources` and `aigrep sources --json` output is byte-for-byte unchanged (existing snapshots pass untouched)
+- [x] `cargo clippy -D warnings` and `cargo test` pass

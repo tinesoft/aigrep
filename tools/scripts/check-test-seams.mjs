@@ -25,7 +25,6 @@ const LEGACY = new Set([
     'crates/aigrep/src/theme.rs',
     'crates/aigrep/src/ui/hit.rs',
     'crates/aigrep/src/ui/reader.rs',
-    'crates/aigrep/src/ui/results.rs',
     'crates/aigrep/src/ui/text.rs',
 ]);
 
