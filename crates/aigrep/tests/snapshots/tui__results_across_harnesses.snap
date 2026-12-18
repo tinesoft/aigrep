@@ -31,12 +31,12 @@ expression: h.screen()
    │    14:06 ±  -    retry();                                                                                                  │   
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
    ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
-   │                            │  │                                  │  │                                                      │   
-   │   cla  ███████████       3 │  │  sessions  13 in 5 stores        │  │  as JSON     $ aigrep "retry" --harness cla --json   │   
-   │   opc  ███████████       3 │  │  on disk   22 KB · index ▒▒ KB   │  │  by file     $ aigrep --file src/auth.rs             │   
-   │                            │  │  updated   now · incremental     │  │  for agents  $ aigrep mcp                            │   
-   │                            │  │  watching  off · rescan on start │  │                                                      │   
-   │                            │  │  semantic  off                   │  │                                                      │   
+   │                            │  │                                  │  │  $ npx @aigrep/cli "retry" --harness cla --json      │   
+   │   cla  ███████████       3 │  │  sessions  13 in 5 stores        │  │    same hits as JSON                                 │   
+   │   opc  ███████████       3 │  │  on disk   22 KB · index ▒▒ KB   │  │  $ npx @aigrep/cli --file src/auth.rs                │   
+   │                            │  │  updated   now · incremental     │  │    every session that touched it                     │   
+   │                            │  │  watching  off · rescan on start │  │  $ npx @aigrep/mcp                                   │   
+   │                            │  │  semantic  off                   │  │    serve the index to agents                         │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
                                                                                                                                     
    / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  o sort  ·  enter cd         1–4 layout   : commands   ⚙ s settings    ? help   

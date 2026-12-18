@@ -1013,16 +1013,12 @@ class Component extends DCLogic {
       this.text(x2+3,y0+2+i,k,C('dim')); this.text(x2+13,y0+2+i,v,k==='semantic'?C('faint'):k==='watching'?C('good'):C('fg')); });
     const x3 = x2+w2+2;
     this.box(x3,y0,w3,bh,'Same thing, headless',C('border'),{titleFg:C('fg')});
-    const cmds = [['aigrep "retry" --harness cla --json','as JSON'],['aigrep --file src/auth.rs','by file'],['aigrep mcp','for agents']];
-    // like the Index block: label column, then the command — when the widest pair fits; otherwise label under command
-    const lw = Math.max.apply(null, cmds.map(c=>c[1].length)), cw = Math.max.apply(null, cmds.map(c=>c[0].length+2));
-    const inline = 3+lw+2+cw <= w3-2;
+    const cmds = [['npx @aigrep/cli "retry" --harness cla --json','same hits as JSON'],['npx @aigrep/cli --file src/auth.rs','every session that touched it'],['npx @aigrep/mcp','serve the index to agents']];
+    // each command on one line, what it does on the next, from the first inner row so the three pairs fill the block's 6 inner rows
     cmds.forEach(([cmd,why],i) => {
-      if(inline){ const yy = y0+2+i, cx = x3+3+lw+2;
-        this.text(x3+3,yy,why,C('dim')); this.text(cx,yy,'$ ',C('good')); this.text(cx+2,yy,cmd,C('fg'),null,true); return; }
-      const yy = y0+2+i*2;
+      const yy = y0+1+i*2;
       this.text(x3+3,yy,'$ ',C('good')); this.text(x3+5,yy,this.clip(cmd,w3-8),C('fg'),null,true);
-      if(i<2) this.text(x3+5,yy+1,why,C('dim')); else this.text(x3+5+cmd.length+3,yy,why,C('dim')); });
+      this.text(x3+5,yy+1,this.clip(why,w3-8),C('dim')); });
   }
 
   // ---------- 2 · split ----------

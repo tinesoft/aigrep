@@ -31,12 +31,12 @@ expression: screen
    │    14:06 ±  /tmp/demo/src/cl│  Quit                                                       q  │                             │   
    ╰─────────────────────────────│                                                                │─────────────────────────────╯   
    ╭─┤ By harness ├─────────────╮│                                                                │─────────────────────────────╮   
-   │                            ││                                                                │                             │   
-   │   cla  ███████████       5 ││                                                                │etry" --harness cla --json   │   
-   │                            ││                                                                │file src/auth.rs             │   
-   │                            ││                                                                │p                            │   
+   │                            ││                                                                │y" --harness cla --json      │   
+   │   cla  ███████████       5 ││                                                                │                             │   
+   │                            ││                                                                │e src/auth.rs                │   
+   │                            ││                                                                │uched it                     │   
    │                            │╰────────────────────────────────────────────────────────────────╯                             │   
-   │                            │  │  semantic  off                   │  │                                                      │   
+   │                            │  │  semantic  off                   │  │    serve the index to agents                         │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
                                                                                                                                     
    type filter  ·  ↑↓ navigate  ·  enter run  ·  esc close                                                                          

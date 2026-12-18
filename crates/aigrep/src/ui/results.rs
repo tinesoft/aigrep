@@ -564,35 +564,23 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
         false,
     );
     let cmds = [
-        ("aigrep \"retry\" --harness cla --json", "as JSON"),
-        ("aigrep --file src/auth.rs", "by file"),
-        ("aigrep mcp", "for agents"),
+        (
+            "npx @aigrep/cli \"retry\" --harness cla --json",
+            "same hits as JSON",
+        ),
+        (
+            "npx @aigrep/cli --file src/auth.rs",
+            "every session that touched it",
+        ),
+        ("npx @aigrep/mcp", "serve the index to agents"),
     ];
-    // Like the Index block: a label column, then the command, when the widest pair fits;
-    // otherwise the label goes under the command.
-    let lw = cmds.iter().map(|(_, why)| width(why)).max().unwrap_or(0);
-    let cw = cmds
-        .iter()
-        .map(|(cmd, _)| width(cmd) + 2)
-        .max()
-        .unwrap_or(0);
-    let inline = 3 + lw + 2 + cw <= w3 - 2;
+    // Each command on one line, what it does on the next, from the first inner row so the three
+    // pairs fill the block's 6 inner rows.
     for (i, (cmd, why)) in cmds.iter().enumerate() {
-        if inline {
-            let (yy, cx) = (y0 + 2 + i as i32, x3 + 3 + lw + 2);
-            c.text(x3 + 3, yy, why, p.dim, None, false);
-            c.text(cx, yy, "$ ", p.good, None, false);
-            c.text(cx + 2, yy, cmd, p.fg, None, true);
-            continue;
-        }
-        let yy = y0 + 2 + i as i32 * 2;
+        let yy = y0 + 1 + i as i32 * 2;
         c.text(x3 + 3, yy, "$ ", p.good, None, false);
         c.text(x3 + 5, yy, &clip(cmd, w3 - 8), p.fg, None, true);
-        if i < 2 {
-            c.text(x3 + 5, yy + 1, why, p.dim, None, false);
-        } else {
-            c.text(x3 + 5 + width(cmd) + 3, yy, why, p.dim, None, false);
-        }
+        c.text(x3 + 5, yy + 1, &clip(why, w3 - 8), p.dim, None, false);
     }
 }
 

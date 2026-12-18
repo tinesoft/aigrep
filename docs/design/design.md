@@ -91,7 +91,7 @@ only the sessions from their CLI store).
    - A lower band of three blocks:
      - `By harness`: bars
      - `Index`: sessions, size, last update, watching
-     - `Same thing, headless`: `aigrep "rate limit" --harness cla --json` · `aigrep --file src/auth.rs` · `aigrep mcp`
+     - `Same thing, headless`: `npx @aigrep/cli "retry" --harness cla --json` · `npx @aigrep/cli --file src/auth.rs` · `npx @aigrep/mcp`
    - `g` cycles the grouping harness → project → day → none, and the block title shows the current one.
 2. **Split.** Left: a facet sidebar with counts (harness, project, role, date buckets). Middle: the results.
    Right: a live transcript pane scrolled to the hit.

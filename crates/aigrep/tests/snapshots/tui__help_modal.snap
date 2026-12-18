@@ -31,12 +31,12 @@ expression: screen
    │    14:06 │    S          sources                                 ?          this help                           │          │   
    ╰──────────│    H          start screen                            q          quit                                │──────────╯   
    ╭─┤ By harn│    esc        back                                                                                   │──────────╮   
-   │          │                                                                                                      │          │   
-   │   cla  ██│                                                                                                      │ --json   │   
+   │          │                                                                                                      │json      │   
+   │   cla  ██│                                                                                                      │          │   
    │          │                                                                                                      │          │   
    │          ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯          │   
-   │                            │  │  watching  off · rescan on start │  │                                                      │   
-   │                            │  │  semantic  off                   │  │                                                      │   
+   │                            │  │  watching  off · rescan on start │  │  $ npx @aigrep/mcp                                   │   
+   │                            │  │  semantic  off                   │  │    serve the index to agents                         │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
                                                                                                                                     
    esc close                                                                                                                        
