@@ -28,8 +28,21 @@ const MAX_HITS_PER_SESSION: usize = 10;
 /// Characters of a Hit's Message `text` keeps, around its first match.
 const HIT_TEXT: usize = 600;
 
-/// Characters of a Hit the readable text shows, on one line.
+/// Characters of Hit `text` a page holds: past it, each Hit keeps less than [`HIT_TEXT`], down
+/// to [`MIN_HIT_TEXT`], so a full page (50 Sessions × 10 Hits) stays within the size limits.
+const HIT_TEXT_BUDGET: usize = 30_000;
+const MIN_HIT_TEXT: usize = 60;
+
+/// Characters of a Hit the readable text shows, on one line; less when the page holds more than
+/// [`HIT_LINES_BUDGET`] characters of them, down to [`MIN_HIT_LINE`].
 const HIT_LINE: usize = 120;
+const HIT_LINES_BUDGET: usize = 16_000;
+const MIN_HIT_LINE: usize = 30;
+
+/// `max`, or less so that `count` items share `budget`, but never under `min`.
+fn width(max: usize, budget: usize, min: usize, count: usize) -> usize {
+    (budget / count.max(1)).clamp(min, max)
+}
 
 fn default_limit() -> usize {
     10
@@ -146,7 +159,8 @@ struct FoundHit {
     /// RFC 3339, when recorded.
     ts: Option<String>,
     model: Option<String>,
-    /// The Message cut to 600 characters around the first match, `…` marking a cut.
+    /// The Message cut to 600 characters around the first match, `…` marking a cut (fewer,
+    /// down to 60, when the page holds over 50 Hits).
     text: String,
     /// The matches in `text`, as `[start, end)` character offsets.
     ranges: Vec<[usize; 2]>,
@@ -217,16 +231,23 @@ impl Server {
                     Err(e) => return Err(e),
                 };
                 let all: Vec<_> = search.groups.into_iter().flat_map(|g| g.sessions).collect();
-                Page::of(all, offset, limit, MAX_LIMIT)
-                    .try_map(|found| {
-                        Ok::<_, Error>(FoundSession {
-                            session: CompactSession::of(core, &found.session)?,
-                            relevance: (f64::from(found.relevance) * 1000.0).round() / 1000.0,
-                            hit_count: found.hit_count,
-                            hits: best(found.hits, per_session.min(MAX_HITS_PER_SESSION)),
-                        })
+                let page = Page::of(all, offset, limit, MAX_LIMIT);
+                let per_session = per_session.min(MAX_HITS_PER_SESSION);
+                let hits = page
+                    .items
+                    .iter()
+                    .map(|f| f.hits.len().min(per_session))
+                    .sum();
+                let cut_at = width(HIT_TEXT, HIT_TEXT_BUDGET, MIN_HIT_TEXT, hits);
+                page.try_map(|found| {
+                    Ok::<_, Error>(FoundSession {
+                        session: CompactSession::of(core, &found.session)?,
+                        relevance: (f64::from(found.relevance) * 1000.0).round() / 1000.0,
+                        hit_count: found.hit_count,
+                        hits: best(found.hits, per_session, cut_at),
                     })
-                    .map(Ok)
+                })
+                .map(Ok)
             })
             .await?;
         let page = match answer {
@@ -239,7 +260,9 @@ impl Server {
             1 => "1 Session matches:".to_string(),
             n => format!("{n} Sessions match, {}:", order_name(input.sort)),
         }];
-        blocks.extend(page.items.iter().map(|found| block(&env, found)));
+        let hits = page.items.iter().map(|f| f.hits.len()).sum();
+        let line = width(HIT_LINE, HIT_LINES_BUDGET, MIN_HIT_LINE, hits);
+        blocks.extend(page.items.iter().map(|found| block(&env, found, line)));
         blocks.extend(page.footer());
         let out = SearchSessions {
             envelope,
@@ -344,14 +367,14 @@ fn order_name(order: Order) -> &'static str {
     }
 }
 
-/// The `n` best-scored of `hits`, in Message order.
-fn best(mut hits: Vec<HitMessage>, n: usize) -> Vec<FoundHit> {
+/// The `n` best-scored of `hits`, in Message order, each cut to `cut_at` characters.
+fn best(mut hits: Vec<HitMessage>, n: usize, cut_at: usize) -> Vec<FoundHit> {
     hits.sort_by(|a, b| b.hit.score.total_cmp(&a.hit.score));
     hits.truncate(n);
     hits.sort_by_key(|h| h.hit.msg_idx);
     hits.into_iter()
         .map(|h| {
-            let (text, ranges) = around(&h.text, &h.hit.ranges, HIT_TEXT);
+            let (text, ranges) = around(&h.text, &h.hit.ranges, cut_at);
             FoundHit {
                 msg_idx: h.hit.msg_idx,
                 role: h.role.name().to_string(),
@@ -402,8 +425,8 @@ fn around(text: &str, ranges: &[Range<usize>], width: usize) -> (String, Vec<[us
 }
 
 /// A Session as the readable text gives it: its line with the Hit count, one line per Hit,
-/// then its resume command.
-fn block(env: &aigrep_core::Env, found: &FoundSession) -> String {
+/// then its resume command. A Hit line shows `line` characters of the Hit.
+fn block(env: &aigrep_core::Env, found: &FoundSession, line: usize) -> String {
     let s = &found.session;
     let mut head = s.head(env);
     match found.hit_count {
@@ -416,7 +439,7 @@ fn block(env: &aigrep_core::Env, found: &FoundSession) -> String {
     for hit in &found.hits {
         let one_line = hit.text.split_whitespace().collect::<Vec<_>>().join(" ");
         let at = hit.ranges.first().map_or(0, |r| r[0]);
-        let shown = window(&one_line, at, HIT_LINE);
+        let shown = window(&one_line, at, line);
         let glyph = Role::from_name(&hit.role).map_or("·", Role::glyph);
         lines.push(format!("  {glyph} \"{shown}\""));
     }

@@ -115,4 +115,12 @@ async fn every_tool_at_its_maximum_limit_stays_within_the_size_limits() {
         longest = longest.max(read["messages"].as_array().unwrap().len());
     }
     eprintln!("read_session: at most {longest} messages a page");
+
+    // "the" hits nearly every Message, long tool results included: the largest page.
+    let args = json!({ "text": "the", "limit": 50, "hitsPerSession": 10 });
+    let out = assert_within_limits(
+        "search_sessions",
+        &corpus.call("search_sessions", args).await,
+    );
+    assert_eq!(out["sessions"].as_array().unwrap().len(), 50, "a full page");
 }

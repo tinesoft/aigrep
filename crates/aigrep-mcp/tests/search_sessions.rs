@@ -134,19 +134,19 @@ async fn every_filter_narrows_the_search_and_they_combine_with_and() {
     );
     assert_eq!(
         search(json!({ "text": "rate limit", "harness": ["cla"], "before": "2026-11-01" })).await,
-        [s2.clone()]
+        [s2.as_str()]
     );
     assert_eq!(
         search(json!({ "text": "rate limit", "harness": ["cla"], "project": "/tmp/gone" })).await,
-        [s2.clone()]
+        [s2.as_str()]
     );
     assert_eq!(
         search(json!({ "text": "rate limit", "harness": ["cla"], "branch": "feature/" })).await,
-        [s2.clone()]
+        [s2.as_str()]
     );
     assert_eq!(
         search(json!({ "text": "rate limit", "harness": ["cla"], "model": "opus" })).await,
-        [s1.clone()]
+        [s1.as_str()]
     );
     assert_eq!(
         search(json!({ "text": "rate limit", "harness": ["cla"], "sort": "oldest" })).await,
