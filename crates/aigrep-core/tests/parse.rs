@@ -162,3 +162,27 @@ fn invalid_tokens_say_why() {
     };
     assert!(reason.contains("harnes"), "{reason}");
 }
+
+#[test]
+fn a_date_facet_value_resolves_to_a_time_as_the_search_reads_it() {
+    use aigrep_core::time_of;
+    use chrono::{TimeZone, Utc};
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 12, 0, 0).unwrap();
+    assert_eq!(
+        time_of("7d", now),
+        Some(Utc.with_ymd_and_hms(2026, 12, 3, 12, 0, 0).unwrap())
+    );
+    assert_eq!(
+        time_of("12H", now),
+        Some(Utc.with_ymd_and_hms(2026, 12, 10, 0, 0, 0).unwrap())
+    );
+    assert_eq!(
+        time_of("2026-11-01", now),
+        Some(Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap())
+    );
+    assert_eq!(
+        time_of("2026-11-01T10:00:00+02:00", now),
+        Some(Utc.with_ymd_and_hms(2026, 11, 1, 8, 0, 0).unwrap())
+    );
+    assert_eq!(time_of("soon", now), None);
+}

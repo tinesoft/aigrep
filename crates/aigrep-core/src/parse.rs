@@ -289,6 +289,12 @@ fn parse_value(key: FacetKey, value: &str) -> Result<FacetValue, String> {
     }
 }
 
+/// The time an `after:`/`before:` value names, read as the search reads it at `now`; `None`
+/// when it is not one. Case is ignored.
+pub fn time_of(value: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    parse_when(&value.to_lowercase()).map(|w| w.resolve(now))
+}
+
 /// `12h`, `7d`, `2w`, an ISO date (UTC midnight) or an RFC 3339 time.
 fn parse_when(value: &str) -> Option<When> {
     let (unit_at, _) = value.char_indices().last()?;

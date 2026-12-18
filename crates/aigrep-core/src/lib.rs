@@ -29,7 +29,7 @@ pub use error::{Error, Result};
 pub use index::{IndexProgress, IndexState, RescanSummary, StoreProgress};
 pub use live::{IndexEvent, Indexer, LiveOptions, Trigger, Watching};
 pub use model::*;
-pub use parse::{tokenize, MatchMode, Token, TokenKind};
+pub use parse::{time_of, tokenize, MatchMode, Token, TokenKind};
 pub use query::{
     Grouping, HitMessage, ProjectInfo, Query, Search, SessionGroup, SessionHits, SessionSummary,
     Sort, HITS_PER_SESSION,
