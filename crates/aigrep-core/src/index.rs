@@ -773,7 +773,7 @@ fn insert(
         fts.execute(params![row, text])?;
         // One writer inserts a session's messages back to back, so their rows are contiguous.
         first.get_or_insert(row);
-        debug_assert!(last.map_or(true, |l| l + 1 == row));
+        debug_assert!(last.is_none_or(|l| l + 1 == row));
         last = Some(row);
     }
     if let (Some(first), Some(last)) = (first, last) {

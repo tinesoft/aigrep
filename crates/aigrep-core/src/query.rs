@@ -1354,7 +1354,7 @@ impl Folded {
             for lower in ch.to_lowercase() {
                 let before = folded.len();
                 folded.push(lower);
-                origin.extend(std::iter::repeat(at).take(folded.len() - before));
+                origin.extend(std::iter::repeat_n(at, folded.len() - before));
             }
         }
         origin.push(text.len());

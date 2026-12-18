@@ -434,7 +434,7 @@ fn tool_output(rng: &mut Rng, path: &str, i: usize) -> String {
         sentence(rng, &mut out);
         out.push('\n');
     }
-    if i % SECRET_EVERY == 0 {
+    if i.is_multiple_of(SECRET_EVERY) {
         // Fake, random-looking credential: exercises the redaction rules.
         out.push_str(&format!(
             "GITHUB_TOKEN=ghp_{:036x}\n",
