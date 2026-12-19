@@ -1,14 +1,14 @@
 //! Sources (`S`, the prototype's `drawSources`): a row per registered harness, then a detail
 //! block for the selected one.
 
+use aigrep_core::format::{ago, bytes};
 use aigrep_core::{reads, Support};
 use ratatui::style::Color;
 
 use super::canvas::{clip, Canvas, Rect32};
-use super::results::bytes;
 use crate::app::{App, Click, Watch};
 use crate::theme::{family_name, SPINNER};
-use crate::ui::text::{ago, thousands};
+use crate::ui::text::thousands;
 
 /// One `key  value` line of the detail block.
 struct Detail {

@@ -218,8 +218,6 @@ pub fn ago_short(now: DateTime<Utc>, t: DateTime<Utc>) -> String {
     }
 }
 
-pub use aigrep_core::format::ago;
-
 #[cfg(test)]
 mod tests {
     use super::*;

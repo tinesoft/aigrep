@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Fixture, TestServer, TestClock};
+use common::{Fixture, TestClock, TestServer};
 use serde_json::{json, Value};
 
 const S1: &str = "11111111-1111-4111-8111-111111111111";

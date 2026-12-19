@@ -626,7 +626,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
     let fresh = format!(
         "{}% · {}",
         (fraction * 100.0).floor() as u32,
-        crate::ui::text::ago(app.now(), app.indexed_at)
+        aigrep_core::format::ago(app.now(), app.indexed_at)
     );
     if x + 19 + width(&fresh) >= rx - 1 {
         return;

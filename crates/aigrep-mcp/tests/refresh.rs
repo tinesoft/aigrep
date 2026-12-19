@@ -12,7 +12,7 @@ use aigrep_core::model::AdapterInfo;
 use aigrep_core::Env;
 use aigrep_mcp::Server;
 use chrono::Duration;
-use common::{Fixture, TestServer, TestClock};
+use common::{Fixture, TestClock, TestServer};
 use serde_json::json;
 
 const WARNING: &str = "⚠ aigrep is still indexing; results may be incomplete.";

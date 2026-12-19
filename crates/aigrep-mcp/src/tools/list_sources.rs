@@ -2,11 +2,11 @@
 //! the table of `aigrep sources`.
 
 use aigrep_core::{Source, Support};
-use schemars::{json_schema, Schema, SchemaGenerator};
 use rmcp::handler::server::tool::schema_for_output;
 use rmcp::model::CallToolResult;
 use rmcp::{tool, tool_router, ErrorData};
 use schemars::JsonSchema;
+use schemars::{json_schema, Schema, SchemaGenerator};
 use serde::Serialize;
 
 use super::success;

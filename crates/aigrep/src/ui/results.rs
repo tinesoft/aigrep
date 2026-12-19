@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use aigrep_core::format::{ago, bytes};
 use aigrep_core::{adapters, Grouping, HarnessId, Role, Sort};
 use chrono::{DateTime, Local, NaiveDate, Utc};
 
@@ -21,8 +22,6 @@ fn local(t: DateTime<Utc>) -> DateTime<Local> {
 pub(crate) fn hhmm(t: Option<DateTime<Utc>>) -> String {
     t.map_or_else(|| "—".into(), |t| local(t).format("%H:%M").to_string())
 }
-
-pub(crate) use aigrep_core::format::bytes;
 
 pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
     let p = c.p;
@@ -523,7 +522,7 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
         (
             "updated",
             // `now`, not `just now`: the value gets 21 columns.
-            match crate::ui::text::ago(app.now(), app.indexed_at).as_str() {
+            match ago(app.now(), app.indexed_at).as_str() {
                 "just now" => "now · incremental".to_string(),
                 ago => format!("{ago} · incremental"),
             },

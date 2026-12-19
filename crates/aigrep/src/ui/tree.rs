@@ -2,6 +2,7 @@
 //! right the `Project` panel (folder status, branch, last session, actions) over the
 //! `Saved & recent searches` box. Narrow terminals drop the right column.
 
+use aigrep_core::format::ago;
 use aigrep_core::{adapters, MatchMode, SessionSummary};
 use chrono::{DateTime, Local, Utc};
 
@@ -11,7 +12,7 @@ use super::reader::{glyph, short};
 use super::results::{hhmm, shell_prefix};
 use super::text;
 use crate::app::{App, Click, Outcome, TreeRow};
-use crate::ui::text::{ago, ago_short, plural};
+use crate::ui::text::{ago_short, plural};
 use ratatui::crossterm::event::KeyCode;
 
 /// The tree's width (the prototype's `tw`).
