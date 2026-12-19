@@ -2,12 +2,12 @@
 
 mod common;
 
-use common::{Fixture, Harness};
+use common::{Fixture, TestServer};
 use serde_json::json;
 
 #[tokio::test]
 async fn list_sources_is_a_read_only_tool_with_an_input_and_output_schema() {
-    let h = Harness::start().await;
+    let h = TestServer::start().await;
     let tool = h.tool("list_sources").await;
 
     let a = tool.annotations.expect("annotations");
@@ -22,7 +22,7 @@ async fn list_sources_is_a_read_only_tool_with_an_input_and_output_schema() {
 
 #[tokio::test]
 async fn list_sources_gives_each_harness_as_aigrep_sources_does() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let out = h.call_ok("list_sources", json!({})).await;
 
     let s = &out.structured;
@@ -54,7 +54,7 @@ async fn list_sources_gives_each_harness_as_aigrep_sources_does() {
 
 #[tokio::test]
 async fn list_sources_on_every_fixture_validates_and_leaves_the_stores_untouched() {
-    let h = Harness::start().await;
+    let h = TestServer::start().await;
     let out = h.call_ok("list_sources", json!({})).await;
 
     let found = out.structured["sources"]

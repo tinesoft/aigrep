@@ -2,14 +2,14 @@
 
 mod common;
 
-use common::{Fixture, Harness};
+use common::{Fixture, TestServer};
 use serde_json::json;
 
 const S1: &str = "11111111-1111-4111-8111-111111111111";
 
 #[tokio::test]
 async fn read_session_is_a_read_only_tool_with_an_input_and_output_schema() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let tool = h.tool("read_session").await;
 
     let a = tool.annotations.expect("annotations");
@@ -29,7 +29,7 @@ async fn read_session_is_a_read_only_tool_with_an_input_and_output_schema() {
 
 #[tokio::test]
 async fn read_session_gives_the_compact_session_and_its_messages() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let out = h
         .call_ok("read_session", json!({ "session": format!("cla:{S1}") }))
         .await;
@@ -62,7 +62,7 @@ async fn read_session_gives_the_compact_session_and_its_messages() {
 
 #[tokio::test]
 async fn messages_come_a_page_at_a_time_from_a_message_index() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let session = format!("cla:{S1}");
 
     let first = h
@@ -103,7 +103,7 @@ async fn messages_come_a_page_at_a_time_from_a_message_index() {
 
 #[tokio::test]
 async fn a_role_filter_keeps_only_those_roles_and_pages_over_them() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let out = h
         .call_ok(
             "read_session",
@@ -129,7 +129,7 @@ async fn a_role_filter_keeps_only_those_roles_and_pages_over_them() {
 
 #[tokio::test]
 async fn msg_idx_is_the_index_a_search_hit_gives() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let core = aigrep_core::Aigrep::open(h.fixture.env().configured()).unwrap();
     let query = aigrep_core::Query::new("backoff", aigrep_core::MatchMode::Literal)
         .with_grouping(aigrep_core::Grouping::None)
@@ -170,7 +170,7 @@ async fn a_message_over_4000_characters_is_cut_and_marked() {
         &long,
     );
     std::fs::write(&file, lines).unwrap();
-    let h = Harness::on(fixture).await;
+    let h = TestServer::on(fixture).await;
 
     let out = h
         .call_ok(
@@ -203,7 +203,7 @@ async fn a_limit_over_the_maximum_is_capped_at_200() {
         lines.push('\n');
     }
     std::fs::write(&file, lines).unwrap();
-    let h = Harness::on(fixture).await;
+    let h = TestServer::on(fixture).await;
 
     let out = h
         .call_ok(
@@ -217,7 +217,7 @@ async fn a_limit_over_the_maximum_is_capped_at_200() {
 
 #[tokio::test]
 async fn a_malformed_or_unknown_reference_is_an_error_with_a_hint() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
 
     let text = h.call_err("read_session", json!({ "session": S1 })).await;
     assert!(text.contains("\"<harness code>:<session id>\""), "{text}");
@@ -254,7 +254,7 @@ async fn a_malformed_or_unknown_reference_is_an_error_with_a_hint() {
 
 #[tokio::test]
 async fn read_session_never_reveals_redacted_text() {
-    let h = Harness::on(Fixture::of(&["secrets"])).await;
+    let h = TestServer::on(Fixture::of(&["secrets"])).await;
     let out = h
         .call_ok(
             "read_session",
@@ -274,7 +274,7 @@ async fn read_session_never_reveals_redacted_text() {
 
 #[tokio::test]
 async fn read_session_leaves_the_stores_untouched() {
-    let h = Harness::start().await;
+    let h = TestServer::start().await;
     h.call_ok("read_session", json!({ "session": format!("cla:{S1}") }))
         .await;
     h.call_err("read_session", json!({ "session": "nope" }))
@@ -312,7 +312,7 @@ async fn a_page_stops_at_25000_characters_of_text_so_results_stay_small() {
         lines.push('\n');
     }
     std::fs::write(&file, lines).unwrap();
-    let h = Harness::on(fixture).await;
+    let h = TestServer::on(fixture).await;
 
     let out = h
         .call_ok("read_session", json!({ "session": format!("cla:{S1}") }))

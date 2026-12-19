@@ -3,14 +3,14 @@
 
 mod common;
 
-use common::{Fixture, Harness, TestClock};
+use common::{Fixture, TestServer, TestClock};
 use serde_json::json;
 
 const S1: &str = "11111111-1111-4111-8111-111111111111";
 
 #[tokio::test]
 async fn sessions_for_file_is_a_read_only_tool_with_an_input_and_output_schema() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let tool = h.tool("sessions_for_file").await;
 
     let a = tool.annotations.expect("annotations");
@@ -29,7 +29,7 @@ async fn sessions_for_file_is_a_read_only_tool_with_an_input_and_output_schema()
 
 #[tokio::test]
 async fn sessions_for_file_gives_compact_sessions_as_aigrep_file_does() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let out = h
         .call_ok(
             "sessions_for_file",
@@ -69,7 +69,7 @@ async fn sessions_for_file_gives_compact_sessions_as_aigrep_file_does() {
 #[tokio::test]
 async fn a_relative_path_resolves_against_the_servers_current_directory() {
     let fixture = Fixture::of(&["cla"]);
-    let mut h = Harness::connect_with(fixture, TestClock::new(), "test-client", |env| {
+    let mut h = TestServer::connect_with(fixture, TestClock::new(), "test-client", |env| {
         env.with_cwd("/tmp/demo".into())
     })
     .await;
@@ -95,7 +95,7 @@ async fn a_relative_path_resolves_against_the_servers_current_directory() {
 
 #[tokio::test]
 async fn a_tilde_path_is_under_the_home_and_synthetic_ids_print_as_references() {
-    let h = Harness::on(Fixture::of(&["aid"])).await;
+    let h = TestServer::on(Fixture::of(&["aid"])).await;
     let out = h
         .call_ok(
             "sessions_for_file",
@@ -142,7 +142,7 @@ async fn a_subagent_session_resumes_its_parent() {
     let mut lines = std::fs::read_to_string(&subagent).unwrap();
     lines.push_str(&format!("{edit}\n"));
     std::fs::write(&subagent, lines).unwrap();
-    let h = Harness::on(fixture).await;
+    let h = TestServer::on(fixture).await;
 
     let out = h
         .call_ok(
@@ -194,7 +194,7 @@ fn ids(out: &common::Output) -> Vec<String> {
 
 #[tokio::test]
 async fn sessions_come_newest_first_in_pages_with_a_footer_while_more_follow() {
-    let h = Harness::on(with_copies(4)).await;
+    let h = TestServer::on(with_copies(4)).await;
     let copy = |k: usize| format!("cla:c0c0c0c0-c0c0-4c0c-8c0c-{k:012}");
     let path = "/tmp/demo/src/client.rs";
 
@@ -242,7 +242,7 @@ async fn sessions_come_newest_first_in_pages_with_a_footer_while_more_follow() {
 
 #[tokio::test]
 async fn a_limit_over_the_maximum_is_capped_at_100() {
-    let h = Harness::on(with_copies(101)).await;
+    let h = TestServer::on(with_copies(101)).await;
     let out = h
         .call_ok(
             "sessions_for_file",
@@ -256,7 +256,7 @@ async fn a_limit_over_the_maximum_is_capped_at_100() {
 
 #[tokio::test]
 async fn sessions_for_file_leaves_the_stores_untouched() {
-    let h = Harness::start().await;
+    let h = TestServer::start().await;
     h.call_ok("sessions_for_file", json!({ "path": "src/client.rs" }))
         .await;
     h.call_ok(

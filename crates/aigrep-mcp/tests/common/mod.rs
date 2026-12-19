@@ -1,8 +1,8 @@
-//! The in-process harness every tool test uses: a [`Server`] on a private copy of the
+//! The in-process test server every tool test uses: a [`Server`] on a private copy of the
 //! aigrep-core fixture corpus, driven by an `rmcp` client over an in-memory duplex.
 //!
 //! ```ignore
-//! let h = Harness::start().await;           // every fixture, startup rescan finished
+//! let h = TestServer::start().await;           // every fixture, startup rescan finished
 //! let out = h.call_ok("list_sources", json!({})).await; // not an error, matches outputSchema
 //! insta::assert_snapshot!(out.text);
 //! h.assert_stores_unchanged();
@@ -124,7 +124,7 @@ impl Fixture {
 }
 
 /// A connected client and server on a [`Fixture`].
-pub struct Harness {
+pub struct TestServer {
     pub client: RunningService<RoleClient, ClientConfig>,
     pub fixture: Fixture,
     pub clock: TestClock,
@@ -132,13 +132,13 @@ pub struct Harness {
     startup_rescan: Option<JoinHandle<()>>,
 }
 
-impl Harness {
+impl TestServer {
     /// Every fixture, with the startup rescan finished.
     pub async fn start() -> Self {
         Self::on(Fixture::all()).await
     }
 
-    /// [`Harness::start`] on `fixture`.
+    /// [`TestServer::start`] on `fixture`.
     pub async fn on(fixture: Fixture) -> Self {
         let mut h = Self::connect(fixture, TestClock::new(), "test-client").await;
         h.wait_for_startup_rescan().await;
@@ -150,7 +150,7 @@ impl Harness {
         Self::connect_with(fixture, clock, client_name, |env| env).await
     }
 
-    /// [`Harness::connect`], with the server's `Env` adjusted first (extra variables, …).
+    /// [`TestServer::connect`], with the server's `Env` adjusted first (extra variables, …).
     pub async fn connect_with(
         fixture: Fixture,
         clock: TestClock,
@@ -160,7 +160,7 @@ impl Harness {
         Self::connect_to(fixture, clock, client_name, |e, c| Server::new(env(e), c)).await
     }
 
-    /// [`Harness::connect`] to the server `server` builds from the fixture's `Env` and the
+    /// [`TestServer::connect`] to the server `server` builds from the fixture's `Env` and the
     /// clock (e.g. one with [`Server::with_adapters`]).
     pub async fn connect_to(
         fixture: Fixture,
@@ -186,7 +186,7 @@ impl Harness {
         .await
         .unwrap();
         let startup_rescan = Some(server.start_background_rescan());
-        Harness {
+        TestServer {
             client,
             fixture,
             clock,
@@ -219,7 +219,7 @@ impl Harness {
         self.call_with_meta(name, args, Value::Null).await
     }
 
-    /// [`Harness::call`] with `meta` (a JSON object) as the request's `_meta`.
+    /// [`TestServer::call`] with `meta` (a JSON object) as the request's `_meta`.
     pub async fn call_with_meta(&self, name: &str, args: Value, meta: Value) -> CallToolResult {
         let mut params = CallToolRequestParams::new(name.to_string());
         if let Value::Object(map) = args {
@@ -258,7 +258,7 @@ impl Harness {
     }
 
     /// The read-only guard: no file or directory under the fixture home changed since the
-    /// harness started (startup rescan included).
+    /// test server started (startup rescan included).
     pub fn assert_stores_unchanged(&self) {
         assert_eq!(self.stores_before, self.fixture.stores());
     }

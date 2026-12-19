@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Fixture, Harness, Output, TestClock};
+use common::{Fixture, TestServer, Output, TestClock};
 use serde_json::{json, Value};
 
 const S1: &str = "11111111-1111-4111-8111-111111111111";
@@ -20,10 +20,10 @@ fn ids(out: &Output) -> Vec<String> {
 }
 
 /// A server on `codes`' fixtures, spawned with `vars`, called by a client named `client`.
-async fn harness(codes: &[&str], vars: &[(&str, &str)], client: &str) -> Harness {
+async fn harness(codes: &[&str], vars: &[(&str, &str)], client: &str) -> TestServer {
     let fixture = Fixture::of(codes);
     let env = fixture.env_with(vars);
-    let mut h = Harness::connect_to(fixture, TestClock::new(), client, move |_, clock| {
+    let mut h = TestServer::connect_to(fixture, TestClock::new(), client, move |_, clock| {
         aigrep_mcp::Server::new(env, clock)
     })
     .await;
@@ -32,7 +32,7 @@ async fn harness(codes: &[&str], vars: &[(&str, &str)], client: &str) -> Harness
 }
 
 /// `search_sessions` listing every Session (no text, 50 a page), called with `meta`.
-async fn listed(h: &Harness, meta: Value) -> Output {
+async fn listed(h: &TestServer, meta: Value) -> Output {
     let result = h
         .call_with_meta("search_sessions", json!({ "limit": 50 }), meta)
         .await;

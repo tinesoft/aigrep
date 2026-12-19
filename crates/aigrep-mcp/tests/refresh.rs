@@ -12,7 +12,7 @@ use aigrep_core::model::AdapterInfo;
 use aigrep_core::Env;
 use aigrep_mcp::Server;
 use chrono::Duration;
-use common::{Fixture, Harness, TestClock};
+use common::{Fixture, TestServer, TestClock};
 use serde_json::json;
 
 const WARNING: &str = "⚠ aigrep is still indexing; results may be incomplete.";
@@ -73,8 +73,8 @@ impl Adapter for Slow {
     }
 }
 
-async fn connect(slow: &'static [&'static dyn Adapter], clock: TestClock) -> Harness {
-    Harness::connect_to(Fixture::of(&["cla"]), clock, "test-client", |env, clock| {
+async fn connect(slow: &'static [&'static dyn Adapter], clock: TestClock) -> TestServer {
+    TestServer::connect_to(Fixture::of(&["cla"]), clock, "test-client", |env, clock| {
         Server::with_adapters(env, clock, slow)
     })
     .await
@@ -181,7 +181,7 @@ async fn a_failed_startup_rescan_fails_no_call() {
     std::fs::set_permissions(&db, readonly).unwrap();
 
     let clock = TestClock::new();
-    let mut h = Harness::connect(fixture, clock.clone(), "test-client").await;
+    let mut h = TestServer::connect(fixture, clock.clone(), "test-client").await;
     h.wait_for_startup_rescan().await;
     let out = h.call_ok("list_sources", json!({})).await;
 

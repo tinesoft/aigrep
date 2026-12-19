@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Fixture, Harness, TestClock};
+use common::{Fixture, TestServer, TestClock};
 use serde_json::{json, Value};
 
 const S1: &str = "11111111-1111-4111-8111-111111111111";
@@ -20,7 +20,7 @@ fn ids(out: &common::Output) -> Vec<String> {
 
 #[tokio::test]
 async fn search_sessions_is_a_read_only_tool_with_an_input_and_output_schema() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let tool = h.tool("search_sessions").await;
 
     let a = tool.annotations.expect("annotations");
@@ -57,7 +57,7 @@ async fn search_sessions_is_a_read_only_tool_with_an_input_and_output_schema() {
 
 #[tokio::test]
 async fn a_search_gives_ranked_sessions_with_their_best_hits_and_resume_commands() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let out = h
         .call_ok("search_sessions", json!({ "text": "rate limit" }))
         .await;
@@ -109,7 +109,7 @@ async fn a_search_gives_ranked_sessions_with_their_best_hits_and_resume_commands
 
 #[tokio::test]
 async fn every_filter_narrows_the_search_and_they_combine_with_and() {
-    let h = Harness::on(Fixture::of(&["cla", "cln"])).await;
+    let h = TestServer::on(Fixture::of(&["cla", "cln"])).await;
     let search = |args: Value| async { ids(&h.call_ok("search_sessions", args).await) };
     let s1 = format!("cla:{S1}");
     let s2 = format!("cla:{S2}");
@@ -166,7 +166,7 @@ async fn every_filter_narrows_the_search_and_they_combine_with_and() {
 
 #[tokio::test]
 async fn project_dot_is_the_servers_current_directory() {
-    let mut h = Harness::connect_with(
+    let mut h = TestServer::connect_with(
         Fixture::of(&["cla"]),
         TestClock::new(),
         "test-client",
@@ -196,7 +196,7 @@ async fn without_after_or_before_the_configured_default_range_applies() {
     let fixture = Fixture::of(&["cla"]);
     // The fixture's Sessions are from October and November 2026: over 30 days ago.
     fixture.write_config("[search]\nafter = \"30d\"\n");
-    let h = Harness::on(fixture).await;
+    let h = TestServer::on(fixture).await;
 
     let out = h
         .call_ok("search_sessions", json!({ "text": "rate limit" }))
@@ -221,7 +221,7 @@ async fn without_after_or_before_the_configured_default_range_applies() {
 
 #[tokio::test]
 async fn no_text_lists_sessions_without_hits() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let out = h
         .call_ok("search_sessions", json!({ "sort": "newest", "limit": 50 }))
         .await;
@@ -251,7 +251,7 @@ fn with_copies(n: usize) -> Fixture {
 
 #[tokio::test]
 async fn sessions_come_in_pages_with_a_footer_while_more_follow() {
-    let h = Harness::on(with_copies(60)).await;
+    let h = TestServer::on(with_copies(60)).await;
     let copy = |k: usize| format!("cla:c0c0c0c0-c0c0-4c0c-8c0c-{k:012}");
     let args = |extra: Value| {
         let mut args = json!({ "text": "backoff", "role": ["agent"], "sort": "newest" });
@@ -317,7 +317,7 @@ async fn sessions_come_in_pages_with_a_footer_while_more_follow() {
 
 #[tokio::test]
 async fn a_bad_argument_is_an_error_with_a_hint_and_no_transcript_text() {
-    let h = Harness::on(Fixture::of(&["cla"])).await;
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
     let errors = [
         (json!({ "text": "rate (limit", "mode": "regex" }), "regex"),
         (
@@ -383,7 +383,7 @@ async fn a_long_message_is_cut_to_600_characters_around_its_first_match() {
     let start = format!("needle {}", "über ".repeat(200));
     with_message(&fixture, &middle);
     with_message(&fixture, &start);
-    let h = Harness::on(fixture).await;
+    let h = TestServer::on(fixture).await;
 
     let out = h
         .call_ok("search_sessions", json!({ "text": "needle" }))
@@ -413,7 +413,7 @@ async fn a_long_message_is_cut_to_600_characters_around_its_first_match() {
 
 #[tokio::test]
 async fn planted_secrets_never_reach_a_result() {
-    let h = Harness::on(Fixture::of(&["secrets"])).await;
+    let h = TestServer::on(Fixture::of(&["secrets"])).await;
     for args in [
         json!({ "text": "planted token" }),
         json!({ "text": "DB_PASSWORD" }),
@@ -438,7 +438,7 @@ async fn planted_secrets_never_reach_a_result() {
 
 #[tokio::test]
 async fn search_sessions_leaves_the_stores_untouched() {
-    let h = Harness::start().await;
+    let h = TestServer::start().await;
     h.call_ok("search_sessions", json!({ "text": "rate limit" }))
         .await;
     h.call_ok(

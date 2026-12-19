@@ -3,11 +3,11 @@
 
 mod common;
 
-use common::Harness;
+use common::TestServer;
 use rmcp::model::{GetPromptRequestParams, GetPromptResult};
 use serde_json::{json, Value};
 
-async fn get_recall(h: &Harness, args: Value) -> GetPromptResult {
+async fn get_recall(h: &TestServer, args: Value) -> GetPromptResult {
     h.client
         .get_prompt(
             GetPromptRequestParams::new("recall").with_arguments(args.as_object().unwrap().clone()),
@@ -29,7 +29,7 @@ fn render(r: &GetPromptResult) -> String {
 
 #[tokio::test]
 async fn prompts_list_shows_recall_with_a_required_topic_and_an_optional_project() {
-    let h = Harness::start().await;
+    let h = TestServer::start().await;
     let prompts = h.client.list_all_prompts().await.unwrap();
 
     let recall = prompts
@@ -69,7 +69,7 @@ async fn prompts_list_shows_recall_with_a_required_topic_and_an_optional_project
 
 #[tokio::test]
 async fn recall_tells_the_agent_to_search_read_summarise_and_hand_back_resume_commands() {
-    let h = Harness::start().await;
+    let h = TestServer::start().await;
     let r = get_recall(&h, json!({ "topic": "retry backoff" })).await;
 
     let text = render(&r);
@@ -79,7 +79,7 @@ async fn recall_tells_the_agent_to_search_read_summarise_and_hand_back_resume_co
 
 #[tokio::test]
 async fn recall_passes_the_project_to_the_search_only_when_given() {
-    let h = Harness::start().await;
+    let h = TestServer::start().await;
     let r = get_recall(&h, json!({ "topic": "retry backoff", "project": "." })).await;
 
     let text = render(&r);
@@ -89,7 +89,7 @@ async fn recall_passes_the_project_to_the_search_only_when_given() {
 
 #[tokio::test]
 async fn recall_without_a_topic_is_an_invalid_params_error() {
-    let h = Harness::start().await;
+    let h = TestServer::start().await;
     let err = h
         .client
         .get_prompt(GetPromptRequestParams::new("recall"))
