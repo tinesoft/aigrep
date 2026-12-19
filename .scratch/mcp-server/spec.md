@@ -172,6 +172,8 @@ The model for this spec is `tinesoft/watchdog`'s `@watchdog-sec/mcp`
 - **Output**: `{ …envelope, session: CompactSession, messageCount, offset, truncated, messages: [{ msgIdx,
   role, ts, model, text, truncated }] }`.
   - Each Message's `text` is capped at **4,000 characters**, with `truncated: true` when cut.
+  - Besides `limit`, a page ends before **25,000 characters** of Message text (its first Message always
+    fits), so a page at `limit: 200` stays within the size limits in §3.
   - `msgIdx` is the same index `search_sessions` gives in its Hits, so an agent can read around a Hit with
     `offset: msgIdx - k`.
 - **Text**: a header with the Session's Harness, Project, branch, dates and `resume`. Then one block per
