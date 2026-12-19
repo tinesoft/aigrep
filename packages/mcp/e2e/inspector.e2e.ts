@@ -1,6 +1,7 @@
 // The release `aigrep-mcp` driven end to end by the MCP Inspector CLI, on the cla fixture
 // corpus, so that a protocol-level regression (a bad schema, a broken tool, a missing prompt)
-// fails the build.
+// fails the build. Inspector CLI flags, exit codes and env rules, as verified:
+// .scratch/mcp-server/research/inspector-cli.md.
 
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

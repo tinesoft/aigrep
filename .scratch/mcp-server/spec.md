@@ -12,7 +12,9 @@ launches the server. It is not a domain term, and "agent" stays reserved for the
 
 The architecture decision is [ADR 0003](../../docs/adr/0003-mcp-server-is-a-separate-rust-binary.md).
 The model for this spec is `tinesoft/watchdog`'s `@watchdog-sec/mcp`
-(`.scratch/mcp-server/spec.md` and `apps/mcp/` in that repo), adapted to a Rust core.
+(`.scratch/mcp-server/spec.md` and `apps/mcp/` in that repo), adapted to a Rust core. Verified notes on
+the libraries it builds on: [research/rmcp.md](research/rmcp.md) and
+[research/inspector-cli.md](research/inspector-cli.md).
 
 ## 1. Workspace layout
 
