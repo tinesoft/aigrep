@@ -149,7 +149,7 @@ Run tests and lint through Nx rather than plain `cargo`. Nx builds each crate in
 `dist/target/<crate>` and caches the result; plain `cargo` builds in `dist/target/debug`, so the
 next Nx run (the pre-commit hook included) compiles everything again.
 
-Tests drive aigrep through one of three seams and check what a user or a script would see. They
+Tests drive aigrep through one of four seams and check what a user or a script would see. They
 never assert on private functions or SQL. CI enforces the seams: `tools/scripts/check-test-seams.mjs`
 fails on a `#[cfg(test)]` module under `crates/*/src`.
 
@@ -162,6 +162,10 @@ fails on a `#[cfg(test)]` module under `crates/*/src`.
    fixtures. Screens are compared as text snapshots in `tests/snapshots`.
 3. **The real binaries as subprocesses** (`crates/aigrep/tests/cli.rs`), with `HOME` and
    `AIGREP_HOME` pointing at temporary copies of the fixtures.
+4. **The MCP server in process** (`crates/aigrep-mcp/tests`, test rig in `tests/common/mod.rs`).
+   A `Server` on a temporary copy of the core fixtures, driven by an `rmcp` client over an
+   in-memory duplex, with a clock the test moves by hand. Each result's `structuredContent` is
+   checked against the tool's `outputSchema`.
 
 Snapshots use [insta](https://insta.rs). A changed screen writes a `.snap.new` next to the
 snapshot: read it, then accept it with `cargo insta review` (the devcontainer installs
