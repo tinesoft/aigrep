@@ -73,6 +73,18 @@ pub enum AdapterWarning {
     StoreUnreadable { path: PathBuf, why: String },
 }
 
+impl AdapterWarning {
+    /// `unknown_schema`, `encrypted`, `parse_errors` or `store_unreadable`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            AdapterWarning::UnknownSchema { .. } => "unknown_schema",
+            AdapterWarning::Encrypted { .. } => "encrypted",
+            AdapterWarning::ParseErrors { .. } => "parse_errors",
+            AdapterWarning::StoreUnreadable { .. } => "store_unreadable",
+        }
+    }
+}
+
 /// Receives what an adapter reads from one store file.
 pub trait Sink {
     fn session(&mut self, session: Session);

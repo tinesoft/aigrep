@@ -2,6 +2,7 @@
 //! the table of `aigrep sources`.
 
 use aigrep_core::{Source, Support};
+use schemars::{json_schema, Schema, SchemaGenerator};
 use rmcp::handler::server::tool::schema_for_output;
 use rmcp::model::CallToolResult;
 use rmcp::{tool, tool_router, ErrorData};
@@ -28,8 +29,10 @@ struct SourceOut {
     harness: String,
     harness_name: String,
     /// Model family (`anthropic`, `openai`, …).
-    family: String,
-    support: SupportLevel,
+    family: &'static str,
+    /// `full`, `partial` or `experimental`.
+    #[schemars(schema_with = "support_schema")]
+    support: &'static str,
     /// Whether any Store of this Harness exists on this machine.
     found: bool,
     /// Where its Stores live, highest priority first.
@@ -44,47 +47,37 @@ struct SourceOut {
     warnings: Vec<WarningOut>,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-enum SupportLevel {
-    Full,
-    Partial,
-    Experimental,
+/// One of [`Support`]'s names.
+fn support_schema(_: &mut SchemaGenerator) -> Schema {
+    let names: Vec<&str> = Support::ALL.iter().map(|s| s.name()).collect();
+    json_schema!({ "type": "string", "enum": names })
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
 struct WarningOut {
     /// `unknown_schema`, `encrypted`, `parse_errors` or `store_unreadable`.
-    kind: String,
+    kind: &'static str,
     text: String,
 }
 
 impl From<&Source> for SourceOut {
     fn from(s: &Source) -> Self {
-        // The CLI's JSON record is the one source of the warning kinds and the family name.
-        let json = s.to_json();
-        let str_of = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
         SourceOut {
             harness: s.info.id.code().to_string(),
             harness_name: s.info.name.to_string(),
-            family: str_of(&json["family"]),
-            support: match s.info.support {
-                Support::Full => SupportLevel::Full,
-                Support::Partial => SupportLevel::Partial,
-                Support::Experimental => SupportLevel::Experimental,
-            },
+            family: s.info.family.name(),
+            support: s.info.support.name(),
             found: s.found(),
             stores: s.store_labels().into_iter().map(String::from).collect(),
             sessions: s.sessions,
             size: s.bytes,
             last_indexed: s.indexed.map(rfc3339),
-            warnings: json["warnings"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            warnings: s
+                .warnings
+                .iter()
                 .map(|w| WarningOut {
-                    kind: str_of(&w["kind"]),
-                    text: str_of(&w["text"]),
+                    kind: w.kind(),
+                    text: w.to_string(),
                 })
                 .collect(),
         }

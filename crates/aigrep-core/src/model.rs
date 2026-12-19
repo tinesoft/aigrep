@@ -102,6 +102,19 @@ pub enum Support {
     Experimental,
 }
 
+impl Support {
+    pub const ALL: [Support; 3] = [Support::Full, Support::Partial, Support::Experimental];
+
+    /// `full`, `partial` or `experimental`, as `aigrep sources` prints it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Support::Full => "full",
+            Support::Partial => "partial",
+            Support::Experimental => "experimental",
+        }
+    }
+}
+
 /// The vendor grouping that decides a harness's chip colours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -114,6 +127,22 @@ pub enum Family {
     Mistral,
     Editors,
     Oss,
+}
+
+impl Family {
+    /// The family as `aigrep sources --json` gives it: `anthropic`, `openai`, …
+    pub fn name(self) -> &'static str {
+        match self {
+            Family::Anthropic => "anthropic",
+            Family::OpenAi => "openai",
+            Family::Google => "google",
+            Family::GitHub => "github",
+            Family::XAi => "xai",
+            Family::Mistral => "mistral",
+            Family::Editors => "editors",
+            Family::Oss => "oss",
+        }
+    }
 }
 
 /// What a message is. Every message has exactly one.

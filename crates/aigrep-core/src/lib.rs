@@ -35,7 +35,7 @@ pub use query::{
     Sort, HITS_PER_SESSION,
 };
 pub use redact::{redact, secrets, MARK as REDACTION_MARK};
-pub use sources::{note, reads, table as sources_table, Source};
+pub use sources::{note, reads, table as sources_table, Source, Status as SourceStatus};
 
 /// The core facade: an index opened on an `Env`.
 pub struct Aigrep {

@@ -97,7 +97,7 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
         c.text(
             sup_x + 2,
             y,
-            support_word(s.info.support),
+            s.info.support.name(),
             if nf { p.faint } else { p.dim },
             bg,
             false,
@@ -172,14 +172,6 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
         c.text(r.x + 15, yy, &clip(&d.value, r.w - 18), d.fg, None, d.bold);
     }
     app.mark_reindex_drawn();
-}
-
-fn support_word(s: Support) -> &'static str {
-    match s {
-        Support::Full => "full",
-        Support::Partial => "partial",
-        Support::Experimental => "experimental",
-    }
 }
 
 /// The selected harness's detail lines: store, reads, resume, note, warnings, status.

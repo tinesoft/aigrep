@@ -88,14 +88,14 @@ impl Source {
         note(self.info.id)
     }
 
-    /// `ok`, `warning` or `not found`.
-    pub fn status(&self) -> &'static str {
+    /// Whether its stores were found, and read without warnings.
+    pub fn status(&self) -> Status {
         if !self.found() {
-            "not found"
+            Status::NotFound
         } else if !self.warnings.is_empty() {
-            "warning"
+            Status::Warning
         } else {
-            "ok"
+            Status::Ok
         }
     }
 
@@ -127,8 +127,8 @@ impl Source {
         json!({
             "harness": self.info.id,
             "name": self.info.name,
-            "family": self.info.family,
-            "support": self.info.support,
+            "family": self.info.family.name(),
+            "support": self.info.support.name(),
             "stores": stores,
             "resume": resume,
             "resume_unavailable": why,
@@ -138,9 +138,31 @@ impl Source {
             "files": self.files,
             "bytes": self.bytes,
             "indexed": self.indexed,
-            "status": self.status(),
+            "status": self.status().name(),
             "warnings": warnings,
         })
+    }
+}
+
+/// A harness's state in Sources.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// Its stores were found and read without warnings.
+    Ok,
+    /// Its stores were found, but their last read left warnings.
+    Warning,
+    /// None of its stores exists on this machine.
+    NotFound,
+}
+
+impl Status {
+    /// `ok`, `warning` or `not found`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Status::Ok => "ok",
+            Status::Warning => "warning",
+            Status::NotFound => "not found",
+        }
     }
 }
 
@@ -153,23 +175,26 @@ pub fn table(sources: &[Source], now: DateTime<Utc>) -> String {
             "{}  {:<17} {:<13}",
             s.info.id.code(),
             s.info.name,
-            support_name(s.info.support)
+            s.info.support.name()
         );
-        if s.found() {
-            let indexed = s.indexed.map_or_else(|| "—".into(), |t| ago(now, t));
-            let status = if s.warnings.is_empty() {
-                "✓ ok"
-            } else {
-                "⚠ adapter"
-            };
-            let _ = writeln!(
-                out,
-                "{head} {}  ·  {}  ·  indexed {indexed}  ·  {status}",
-                count(s.sessions, "session"),
-                bytes(s.bytes)
-            );
-        } else {
-            let _ = writeln!(out, "{head} not found");
+        let status = match s.status() {
+            Status::NotFound => None,
+            Status::Ok => Some("✓ ok"),
+            Status::Warning => Some("⚠ adapter"),
+        };
+        match status {
+            Some(status) => {
+                let indexed = s.indexed.map_or_else(|| "—".into(), |t| ago(now, t));
+                let _ = writeln!(
+                    out,
+                    "{head} {}  ·  {}  ·  indexed {indexed}  ·  {status}",
+                    count(s.sessions, "session"),
+                    bytes(s.bytes)
+                );
+            }
+            None => {
+                let _ = writeln!(out, "{head} {}", Status::NotFound.name());
+            }
         }
         let _ = writeln!(out, "     store   {}", s.store_labels().join(" · "));
         let _ = match s.resume() {
@@ -199,27 +224,14 @@ fn count(n: usize, noun: &str) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
 
-fn support_name(s: Support) -> &'static str {
-    match s {
-        Support::Full => "full",
-        Support::Partial => "partial",
-        Support::Experimental => "experimental",
-    }
-}
-
 fn warning_json(w: &AdapterWarning) -> Value {
     let mut v = match w {
-        AdapterWarning::UnknownSchema { version } => {
-            json!({"kind": "unknown_schema", "version": version})
-        }
-        AdapterWarning::Encrypted { count } => json!({"kind": "encrypted", "count": count}),
-        AdapterWarning::ParseErrors { count, first } => {
-            json!({"kind": "parse_errors", "count": count, "first": first})
-        }
-        AdapterWarning::StoreUnreadable { path, why } => {
-            json!({"kind": "store_unreadable", "path": path, "why": why})
-        }
+        AdapterWarning::UnknownSchema { version } => json!({ "version": version }),
+        AdapterWarning::Encrypted { count } => json!({ "count": count }),
+        AdapterWarning::ParseErrors { count, first } => json!({ "count": count, "first": first }),
+        AdapterWarning::StoreUnreadable { path, why } => json!({ "path": path, "why": why }),
     };
+    v["kind"] = json!(w.kind());
     v["text"] = json!(w.to_string());
     v
 }
