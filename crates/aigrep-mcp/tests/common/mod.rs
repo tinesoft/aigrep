@@ -20,7 +20,8 @@ use aigrep_core::Env;
 use aigrep_mcp::{Clock, Server};
 use chrono::{DateTime, Duration, Utc};
 use rmcp::model::{
-    CallToolRequestParams, CallToolResult, ClientCapabilities, ClientConfig, Implementation, Tool,
+    CallToolRequestParams, CallToolResult, ClientCapabilities, ClientConfig, Implementation,
+    MetaObject, RequestMetaObject, Tool,
 };
 use rmcp::service::RunningService;
 use rmcp::{RoleClient, ServiceExt};
@@ -98,6 +99,20 @@ impl Fixture {
                 "AIGREP_HOME".to_string(),
                 self.aigrep_home.path().display().to_string(),
             )],
+        )
+    }
+
+    /// [`Fixture::env`] plus `vars`, e.g. the Session id a Harness exports to its MCP servers.
+    pub fn env_with(&self, vars: &[(&str, &str)]) -> Env {
+        let mut all = vec![(
+            "AIGREP_HOME".to_string(),
+            self.aigrep_home.path().display().to_string(),
+        )];
+        all.extend(vars.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+        Env::new(
+            self.home.path().to_path_buf(),
+            self.home.path().join(".local/share"),
+            all,
         )
     }
 
@@ -201,9 +216,17 @@ impl Harness {
 
     /// Calls `name` with `args` (a JSON object), whatever the result.
     pub async fn call(&self, name: &str, args: Value) -> CallToolResult {
+        self.call_with_meta(name, args, Value::Null).await
+    }
+
+    /// [`Harness::call`] with `meta` (a JSON object) as the request's `_meta`.
+    pub async fn call_with_meta(&self, name: &str, args: Value, meta: Value) -> CallToolResult {
         let mut params = CallToolRequestParams::new(name.to_string());
         if let Value::Object(map) = args {
             params = params.with_arguments(map);
+        }
+        if let Value::Object(map) = meta {
+            params.meta = Some(RequestMetaObject(MetaObject(map)));
         }
         self.client.call_tool(params).await.unwrap()
     }

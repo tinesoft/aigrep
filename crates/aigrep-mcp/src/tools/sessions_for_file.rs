@@ -4,11 +4,13 @@
 use rmcp::handler::server::tool::schema_for_output;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
-use rmcp::{tool, tool_router, ErrorData};
+use rmcp::service::RequestContext;
+use rmcp::{tool, tool_router, ErrorData, RoleServer};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::success;
+use crate::calling::Calling;
 use crate::index::Envelope;
 use crate::paging::Page;
 use crate::session::CompactSession;
@@ -67,14 +69,17 @@ impl Server {
     async fn sessions_for_file(
         &self,
         Parameters(input): Parameters<SessionsForFileIn>,
+        ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
         let env = self.index.env().clone();
+        let calling = Calling::of(&env, &ctx.meta.0 .0, ctx.client_info().as_ref());
         let path = paths::resolve(&env, &input.path);
         let wanted = path.clone();
         let (envelope, page) = self
             .index
             .read(move |core, _| {
-                let all = core.sessions_touching(&wanted)?;
+                let mut all = core.sessions_touching(&wanted)?;
+                all.retain(|s| !calling.is(&s.key));
                 Page::of(all, input.offset, input.limit, MAX_LIMIT)
                     .try_map(|s| CompactSession::of(core, &s))
             })

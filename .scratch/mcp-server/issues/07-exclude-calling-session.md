@@ -6,12 +6,12 @@ See the [MCP server spec](../spec.md) and [ADR 0003](../../../docs/adr/0003-mcp-
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The per-call `_meta` keys and the environment variables in spec §3's table are each recognised and mapped to their Harness code
-- [ ] A `_meta` id wins over any environment variable
-- [ ] With several environment variables set, the one for the Harness named by `initialize`'s `clientInfo` is used; if none matches, every Session they name is excluded
-- [ ] The calling Session is left out of `search_sessions` and `sessions_for_file`, totals included
-- [ ] A missing, empty, malformed or unknown id changes nothing and raises no error
-- [ ] `read_session` still reads the calling Session when asked by reference
-- [ ] Tests: exclusion through `_meta`, through an environment variable, `_meta` winning over the environment, and the calling Session still readable
+- [x] The per-call `_meta` keys and the environment variables in spec §3's table are each recognised and mapped to their Harness code
+- [x] A `_meta` id wins over any environment variable
+- [x] With several environment variables set, the one for the Harness named by `initialize`'s `clientInfo` is used; if none matches, every Session they name is excluded
+- [x] The calling Session is left out of `search_sessions` and `sessions_for_file`, totals included
+- [x] A missing, empty, malformed or unknown id changes nothing and raises no error
+- [x] `read_session` still reads the calling Session when asked by reference
+- [x] Tests: exclusion through `_meta`, through an environment variable, `_meta` winning over the environment, and the calling Session still readable

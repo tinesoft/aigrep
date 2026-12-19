@@ -12,11 +12,13 @@ use aigrep_core::{
 use rmcp::handler::server::tool::schema_for_output;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock};
-use rmcp::{tool, tool_router, ErrorData};
+use rmcp::service::RequestContext;
+use rmcp::{tool, tool_router, ErrorData, RoleServer};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::success;
+use crate::calling::Calling;
 use crate::index::{rfc3339, Envelope};
 use crate::paging::Page;
 use crate::session::{cut, CompactSession};
@@ -184,8 +186,10 @@ impl Server {
     async fn search_sessions(
         &self,
         Parameters(input): Parameters<SearchSessionsIn>,
+        ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, ErrorData> {
         let env = self.index.env().clone();
+        let calling = Calling::of(&env, &ctx.meta.0 .0, ctx.client_info().as_ref());
         let text = match query_text(&env, &input) {
             Ok(text) => text,
             Err(hint) => return refuse(hint),
@@ -230,7 +234,12 @@ impl Server {
                     }
                     Err(e) => return Err(e),
                 };
-                let all: Vec<_> = search.groups.into_iter().flat_map(|g| g.sessions).collect();
+                let all: Vec<_> = search
+                    .groups
+                    .into_iter()
+                    .flat_map(|g| g.sessions)
+                    .filter(|found| !calling.is(&found.session.key))
+                    .collect();
                 let page = Page::of(all, offset, limit, MAX_LIMIT);
                 let per_session = per_session.min(MAX_HITS_PER_SESSION);
                 let hits = page
