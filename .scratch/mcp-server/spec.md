@@ -216,7 +216,8 @@ the libraries it builds on: [research/rmcp.md](research/rmcp.md) and
 - **MCP Apps views** (a Reader card, a Results list in the TUI's colour tokens): deferred to a later
   minor version, because the main MCP hosts are terminal Harnesses that render no views. ADR 0003 notes
   what they will need.
-- **Semantic search**: the server gains a `mode: semantic` when `aigrep index --semantic` lands.
+- **Semantic search**: the server gains a `mode: semantic` when `aigrep index --semantic` lands
+  ([semantic search spec](../semantic-search/spec.md), issue 09).
 - **`list_projects`**: Facets on `search_sessions` already cover the need.
 - **Revealing redacted text, running Resume or any exit action, writing to Stores.**
 - **A remote (HTTP) transport or a hosted endpoint.**

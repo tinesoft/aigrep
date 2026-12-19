@@ -26,8 +26,9 @@
 - `r`: resume the session in its own harness
 - open the folder in `$EDITOR` or a new tmux/zellij pane
 
-It is **read-only** (never writes to harness stores), **local-only** (no network), and **redacts secrets** in
-all output by default.
+It is **read-only** (never writes to harness stores), **local-only** (no network, except the model download
+that enables semantic search, on explicit request: ADR 0004), and **redacts secrets** in all output by
+default.
 
 ## Architecture (Rust workspace in its own Nx repo, two crates)
 - **`aigrep-core`** (library, no UI):
@@ -200,8 +201,10 @@ folder, so an orphan can't resume it in `~`. Placeholders are `{id}`, `{project}
   - `harness` takes codes (`cla,cdx`).
   - `role` takes `user|agent|tool|shell|diff|code`.
   - `after`/`before` take durations (`7d`, `30d`, `90d`) or ISO dates.
-- Match modes (`tab` cycles): `literal → regex → fuzzy`. `semantic` is shown but disabled; clicking it shows
-  the toast "semantic search is off · enable with aigrep index --semantic" (a v1.1 feature).
+- Match modes (`tab` cycles): `literal → regex → fuzzy → semantic`. Semantic (v1.1,
+  [spec](../../.scratch/semantic-search/spec.md)) joins the cycle once `aigrep index --semantic` has run;
+  until then it is drawn faint and skipped by `tab`, and clicking it shows the toast
+  "semantic search is off · enable with aigrep index --semantic".
 - Highlighting in the query bar:
   - facet keys: accent bold
   - valid values: fg
@@ -214,12 +217,17 @@ folder, so an orphan can't resume it in `~`. Placeholders are `{id}`, `{project}
   - **regex:** the rest of the free text is one pattern, spaces included; no quoting, no `-term`; a
     `word:` token with an unknown key is regex text.
   - **fuzzy:** the rest is one nucleo pattern (whitespace-separated atoms must all match).
+  - **semantic:** the rest is matched by meaning against user and agent messages only; Facets and
+    `-term`s work as in literal mode. A message is a hit above the Semantic model's similarity threshold
+    or on a literal match, at most 200 by similarity (the count then reads `≤200`); literal matches
+    are highlighted. In the TUI it runs on enter or a 300 ms pause, not on every key (ADR 0005).
   - Case-insensitive everywhere; `(?-i)` opts in to case sensitivity in regex mode.
 - Invalid tokens: the TUI shows them in `bad` and ignores them (only an invalid regex stops the
   search); the headless CLI prints an error to stderr and exits 2.
 - Ranking: a session's relevance is its best hit's score × the recency factor
   `0.5 + 0.5·2^(−age_days/30)`. The hit score is `bm25()` in literal mode and the nucleo score in fuzzy
-  mode; regex mode and queries under 3 characters use the session's hit count. Groups are ordered by
+  mode; regex mode and queries under 3 characters use the session's hit count. Semantic mode fuses the
+  similarity and bm25 ranks (ADR 0006, spec "Ranking"). Groups are ordered by
   hit count. The `relevance` bar is relevance ÷ the best relevance in the results.
 
 ## Screens (see the matching `draw*` in the prototype)
@@ -236,11 +244,17 @@ Side margins are 3 columns.
   - **Omit** the prototype's "` screens" jump picker: it is a review tool, not a feature.
 - **Query box** (`drawQuery`): 5 rows, titled `search` or `search · typing`.
   - `⌕` prompt and the highlighted query.
-  - Mode switch `literal · regex · fuzzy · semantic` (the active mode on `sel`), then `│`, then `<n> hits`.
+  - Mode switch `literal · regex · fuzzy · semantic` (the active mode on `sel`; semantic faint while off),
+    then `│`, then `<n> hits`, followed by ` · partial` in warn in semantic mode while Semantic coverage
+    is below 100%.
   - Bottom-border insets:
-    - left, focused: `enter run · tab mode · ctrl-u clear · esc leave`
+    - left, focused: `enter run · tab mode · ctrl-u clear · esc leave`; in semantic mode
+      `enter search (or pause) · tab mode · ctrl-u clear · esc leave`
     - left, unfocused: `/ to type · facets: …`
-    - right: `semantic off · enable with aigrep index --semantic`
+    - right: `semantic off · enable with aigrep index --semantic` (faint), `semantic · english · 82%
+      covered` (warn) while catching up, `semantic · english` (faint) when on
+  - The start screen's big box carries the same states on its bottom border: `semantic off · aigrep
+    index --semantic`, `semantic · 82% covered`, `semantic · english`.
   - The block cursor blinks.
 - **Key hint row** (`drawHints`): context-sensitive.
   - Disabled actions are drawn faint with the reason, e.g. `r resume (reopens in the editor only)`.
@@ -248,7 +262,8 @@ Side margins are 3 columns.
   - `? help` is right-aligned.
 - **Status bar** (`drawStatus`): `⌕ hits · ≣ sessions · ◫ projects · ◉ n/19 harnesses`, then
   `index ████ 97% · 2m ago`, and right-aligned `read-only · redaction on` (redaction state in warn when
-  revealed).
+  revealed). While semantic search catches up, the index bar shrinks to 6 cells and the text reads
+  `97% · semantic 82%` (the semantic part in warn).
   - Each stat is clickable: hits → Results, sessions → Timeline, projects → Tree, harnesses → Sources.
 - **Toast** (`drawToast`): 3-row box at the bottom right (row 32), icon `✓` good / `⚠` warn / `›` info,
   auto-dismiss after ~2.6 s.
@@ -282,7 +297,8 @@ Side margins are 3 columns.
   calls are faint and end in `▸`.
 - **Lower band**, three blocks:
   - `By harness`: top 5 chips with bars in the chip colour, and `+N more harnesses`
-  - `Index`: sessions, on disk, updated, watching (spinner, good), semantic (faint)
+  - `Index`: sessions, on disk, updated, watching (spinner, good), semantic: `off` (faint),
+    `⠋ english · 82%` (spinner, warn) while catching up, `english · 77 MB` (model and disk space) when on
   - `Same thing, headless`: `$ npx @aigrep/cli "retry" --harness cla --json`,
     `$ npx @aigrep/cli --file src/auth.rs`, `$ npx @aigrep/mcp`, each with what it does on the line below
 - Grouping `g`: harness → project → day → none. Sort `o`: relevance → newest → oldest.
@@ -430,7 +446,11 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
   prints grouped plain text, or JSON lines when `--json` is given.
 - `aigrep --file <path>` lists sessions that touched a file.
 - `aigrep init <zsh|bash|fish|pwsh>` prints the shell hook.
-- `aigrep index [--rebuild] [--semantic]`: `--semantic` prints "coming in v1.1" for now.
+- `aigrep index [--rebuild] [--semantic [--semantic-model english|multilingual|<path>] [--yes]]
+  [--no-semantic]`: `--semantic` confirms, downloads the Semantic model once and embeds every user and
+  agent message, with progress on stderr; `--no-semantic` deletes the model and vectors (v1.1).
+- `aigrep "<query>" --mode semantic` embeds any message still missing a vector, then answers; `--json`
+  adds `similarity` per hit. Without the model it exits 2 with the enable hint.
 - `aigrep sources [--json]`.
 - The MCP server: its own package (`npx @aigrep/mcp`, crate `aigrep-mcp`), not an `aigrep` subcommand.
 

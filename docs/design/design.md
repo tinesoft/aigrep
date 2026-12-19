@@ -71,13 +71,15 @@ only the sessions from their CLI store).
 - **Header.** `(mark) aigrep › npx @aigrep/cli   indexed 19 harnesses · 4,812 sessions · 0.04s`, right-aligned
   `1/4  Results   ◖ dark  ◆ teal`.
 - **Query bar** (on every main view, under the header):
-  - mode switch `literal · regex · fuzzy · semantic`, with semantic greyed out and the hint
-    "enable with aigrep index --semantic"
+  - mode switch `literal · regex · fuzzy · semantic`; semantic is greyed out with the hint
+    "enable with aigrep index --semantic" until enabled, then shows the Semantic model and, while
+    catching up, Semantic coverage (`82% covered`) and `· partial` after the hit count
   - live hit count
   - syntax highlighting: facets in accent, values in fg, invalid tokens in bad
   - example query: `rate limit harness:cla,cdx role:user after:30d`
-- **Status bar.** `⌕ 1,284 hits  ≣ 212 sessions  ◫ 37 projects  ◉ 14/19 harnesses`, an index freshness bar,
-  and right-aligned `read-only · redaction on`.
+- **Status bar.** `⌕ 1,284 hits  ≣ 212 sessions  ◫ 37 projects  ◉ 14/19 harnesses`, an index freshness bar
+  (with `semantic 82%` in warn while semantic search catches up), and right-aligned
+  `read-only · redaction on`.
 - **Role glyphs** (single-width): user `▸`, agent `◇`, tool `⚙`, shell command `$`, diff `±`, code `‹›`.
 
 ## Main layouts: 4 alternatives, switched with keys `1`–`4`
