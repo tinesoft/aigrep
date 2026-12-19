@@ -1,4 +1,4 @@
-//! The calling Session is left out of `search_sessions` and `sessions_for_file`: its id comes
+//! The calling session is left out of `search_sessions` and `sessions_for_file`: its id comes
 //! from the call's `_meta` first, else from the environment the server was spawned with.
 
 mod common;

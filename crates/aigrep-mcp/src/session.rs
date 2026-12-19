@@ -1,5 +1,5 @@
 //! A Session as every list tool gives it: the `"<harness code>:<session id>"` reference, the
-//! Compact Session and its one-line text.
+//! compact session and its one-line text.
 
 use aigrep_core::actions::{self, Resume};
 use aigrep_core::{Aigrep, Env, HarnessId, SessionKey, SessionKind, SessionSummary};
@@ -17,10 +17,10 @@ pub(crate) fn reference(key: &SessionKey) -> String {
 /// The key a reference names. The id is everything after the first `:`, so it keeps any later
 /// colons. The error is a hint for fixing the call; it quotes only the reference.
 pub(crate) fn parse_reference(reference: &str) -> Result<SessionKey, String> {
-    let shape = "a Session reference is \"<harness code>:<session id>\", e.g. \"cla:3f2a9c1e-…\", \
+    let shape = "a session reference is \"<harness code>:<session id>\", e.g. \"cla:3f2a9c1e-…\", \
                  as search_sessions and sessions_for_file print it";
     let Some((code, id)) = reference.split_once(':') else {
-        return Err(format!("`{reference}` is not a Session reference: {shape}"));
+        return Err(format!("`{reference}` is not a session reference: {shape}"));
     };
     if id.is_empty() {
         return Err(format!("`{reference}` has no session id: {shape}"));
@@ -42,7 +42,7 @@ pub(crate) fn parse_reference(reference: &str) -> Result<SessionKey, String> {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CompactSession {
-    /// Session reference, `"<harness code>:<session id>"`, as `read_session` takes it.
+    /// The session reference, `"<harness code>:<session id>"`, as `read_session` takes it.
     pub session: String,
     /// Harness code (`cla`, `cdx`, …).
     pub harness: String,

@@ -55,7 +55,7 @@ struct SessionsForFile {
 #[tool_router(router = sessions_for_file_router, vis = "pub(crate)")]
 impl Server {
     /// Lists the Sessions that read, edited or mentioned a file, newest first (as
-    /// `aigrep --file`), each with its Session reference for `read_session` and its resume
+    /// `aigrep --file`), each with its session reference for `read_session` and its resume
     /// command.
     #[tool(
         output_schema = schema_for_output::<SessionsForFile>(),

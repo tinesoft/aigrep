@@ -1,6 +1,6 @@
 # aigrep-mcp
 
-The MCP server for [aigrep](https://github.com/tinesoft/aigrep): it lets your AI agents search and
+The MCP server for [aigrep](https://github.com/tinesoft/aigrep): it lets your AI coding tools search and
 read your past AI coding sessions, across every harness on your machine, from the same local,
 redacted index as the `aigrep` TUI and headless CLI.
 
@@ -21,7 +21,7 @@ the main README, under
 Four tools, all marked `readOnlyHint`, `idempotentHint`, not destructive and not open-world. Each
 result has readable text plus `structuredContent` that matches the tool's `outputSchema`.
 
-Every Session is named by a **Session reference**, `"<harness code>:<session id>"` (for example
+Every Session is named by a **session reference**, `"<harness code>:<session id>"` (for example
 `cla:3f2a9c1e-…`). Every list gives it, with the Session's project, branch, models, dates, and its
 `resume` command (or `null` and `resumeOff`, the reason it has none).
 
@@ -51,7 +51,7 @@ Every Session is named by a **Session reference**, `"<harness code>:<session id>
 
 ### `read_session`
 
-- `session` (a Session reference, required), `offset` (a Message index, default 0: pass a Hit's
+- `session` (a session reference, required), `offset` (a Message index, default 0: pass a Hit's
   `msgIdx` minus a few to read around it), `limit` (default 50, max 200), `role` (only these Roles).
 - Each Message's text is capped at 4,000 characters (`truncated: true` when cut). A page also ends
   before 25,000 characters of text; follow `truncated` and the footer's `offset` for the next one.
@@ -74,16 +74,16 @@ No input. The same data as `aigrep sources --json`.
   waiting at most 2 s: if it is still running, the call answers anyway with `indexing: true` and
   the text starts "⚠ aigrep is still indexing; results may be incomplete."
 - A bad argument (an invalid regex, `before` earlier than `after`, an unknown harness code or Role,
-  a malformed or unknown Session reference) gives an `isError` result with a hint for fixing the
+  a malformed or unknown session reference) gives an `isError` result with a hint for fixing the
   call. No error ever quotes transcript text.
 - `search_sessions` and `sessions_for_file` leave out the Session that is calling the server, when
   the host says which one it is (Codex, opencode, Copilot in VS Code through the call's `_meta`;
-  Claude Code, goose, Qwen Code and Copilot CLI through the environment), so your agent doesn't
-  find the conversation it is in. `read_session` still reads it by reference.
+  Claude Code, goose, Qwen Code and Copilot CLI through the environment), so your AI coding tool
+  doesn't find the conversation it is in. `read_session` still reads it by reference.
 
 ## The `recall` prompt
 
-`recall` takes a `topic` and an optional `project` (`"."` for the current one). It tells the agent
+`recall` takes a `topic` and an optional `project` (`"."` for the current one). It tells the AI coding tool
 to:
 
 1. search with `search_sessions` (again with `mode: fuzzy` if nothing is found);

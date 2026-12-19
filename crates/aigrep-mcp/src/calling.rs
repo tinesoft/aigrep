@@ -1,5 +1,5 @@
-//! The calling Session: the one the MCP host says is calling the server, which the list tools
-//! leave out so an agent never "recalls" the conversation it is in (spec §3).
+//! The calling session: the one the MCP host says is calling the server, which the list tools
+//! leave out so the AI coding tool never "recalls" the conversation it is in (spec §3).
 //!
 //! The id comes from the call's `_meta` first (exact, never stale), else from the environment
 //! the server was spawned with. Best effort: a missing, empty, malformed or unknown id simply
@@ -8,7 +8,7 @@
 use aigrep_core::{Env, HarnessId, SessionKey};
 use rmcp::model::{Implementation, JsonObject};
 
-/// `tools/call` `_meta` keys that carry the calling Session's id.
+/// `tools/call` `_meta` keys that carry the calling session's id.
 const META_KEYS: [(&str, HarnessId); 3] = [
     ("threadId", HarnessId::Cdx),
     ("ai.opencode/sessionID", HarnessId::Opc),
@@ -29,7 +29,7 @@ const ENV_VARS: [(&str, HarnessId, &str); 4] = [
 pub(crate) struct Calling(Vec<SessionKey>);
 
 impl Calling {
-    /// The calling Session of a call with `meta`, made by `client`, to a server spawned in
+    /// The calling session of a call with `meta`, made by `client`, to a server spawned in
     /// `env`. A `_meta` id wins over the environment. Of several environment variables, the
     /// one of the Harness `client` names is used; if none is, every one of them counts.
     pub(crate) fn of(env: &Env, meta: &JsonObject, client: Option<&Implementation>) -> Calling {
@@ -51,7 +51,7 @@ impl Calling {
         }
     }
 
-    /// Whether `key` is a calling Session.
+    /// Whether `key` is a calling session.
     pub(crate) fn is(&self, key: &SessionKey) -> bool {
         self.0.contains(key)
     }

@@ -8,7 +8,7 @@ use aigrep_mcp::{Server, SystemClock};
 use rmcp::{transport::stdio, ServiceExt};
 
 const HELP: &str = "\
-aigrep-mcp: an MCP server that lets AI agents search and read past AI coding sessions.
+aigrep-mcp: an MCP server that lets AI coding tools search and read past AI coding sessions.
 
 An MCP host launches it and speaks MCP over stdin and stdout. It is read-only: it never
 writes to a store and never resumes a session.

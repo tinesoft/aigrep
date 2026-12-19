@@ -29,7 +29,7 @@ fn default_limit() -> usize {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ReadSessionIn {
-    /// Session reference, `"<harness code>:<session id>"`, as search_sessions and
+    /// The session reference, `"<harness code>:<session id>"`, as search_sessions and
     /// sessions_for_file print it.
     session: String,
     /// Index of the first Message to read (a Hit's `msgIdx` minus a few reads around it).
@@ -159,7 +159,7 @@ impl Server {
             .await?;
         let Some(read) = read else {
             return Ok(error(format!(
-                "No Session `{}` in the Index. Pass a Session reference as search_sessions or \
+                "No Session `{}` in the Index. Pass a session reference as search_sessions or \
                  sessions_for_file print it.",
                 input.session
             )));

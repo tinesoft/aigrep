@@ -172,7 +172,7 @@ struct FoundHit {
 impl Server {
     /// Searches every past AI coding Session on this machine, as aigrep's search does: free
     /// text (literal, regex or fuzzy) and filters, all combined with AND. Gives ranked
-    /// Sessions, each with its best Hits, its Session reference for `read_session` and its
+    /// Sessions, each with its best Hits, its session reference for `read_session` and its
     /// resume command.
     #[tool(
         output_schema = schema_for_output::<SearchSessions>(),

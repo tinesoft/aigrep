@@ -1,4 +1,4 @@
-//! Paths as an agent passes them: resolved against the server's current directory, and shown
+//! Paths as the MCP host passes them: resolved against the server's current directory, and shown
 //! back with `~` for the home.
 
 use std::path::{Component, Path, PathBuf};

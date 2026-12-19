@@ -2,11 +2,11 @@
 name = 'aigrep-mcp'
 version = '1.0.2'
 edition = '2021'
-description = 'MCP server for aigrep: lets AI agents search and read past AI coding sessions'
+description = 'MCP server for aigrep: lets AI coding tools search and read past AI coding sessions'
 license = 'MIT'
 readme = 'README.md'
 repository = 'https://github.com/tinesoft/aigrep'
-keywords = ['ai', 'agent', 'search', 'mcp']
+keywords = ['ai', 'coding-assistant', 'search', 'mcp', 'sessions']
 categories = ['command-line-utilities', 'development-tools']
 authors = ['Tine Kondo <kondotine@gmail.com>']
 rust-version.workspace = true

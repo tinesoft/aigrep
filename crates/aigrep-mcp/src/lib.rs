@@ -2,8 +2,8 @@
 //!
 //! [`Server`] holds the Index; each tool lives in its own module under `tools/` and adds its
 //! router in `tools::router`, and each prompt likewise under `prompts/`. What the list tools
-//! share: `session` (the Session reference and the Compact Session), `paths` (resolving a path
-//! an agent passes), `paging` and `calling` (the calling Session, which they leave out).
+//! share: `session` (the session reference and the compact session), `paths` (resolving a path
+//! the MCP host passes), `paging` and `calling` (the calling session, which they leave out).
 
 mod calling;
 mod clock;

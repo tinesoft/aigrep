@@ -1,4 +1,4 @@
-//! `recall`: tells the agent to search past Sessions on a topic, read the best ones, summarise
+//! `recall`: tells the AI coding tool to search past Sessions on a topic, read the best ones, summarise
 //! them with citations and hand back their `resume` commands for the user to run.
 
 use rmcp::handler::server::wrapper::Parameters;

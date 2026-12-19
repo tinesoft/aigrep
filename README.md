@@ -52,8 +52,8 @@ the harness it came from.
   (tmux, zellij, Windows Terminal, WezTerm), and `y`/`c`/`p`/`x` copy the path, the nearest code
   block, the prompt, or export the session to Markdown.
 - 🤖 **Headless mode.** The same search as plain text or JSON lines, for scripts.
-- 🧠 **An MCP server.** `npx @aigrep/mcp` lets your AI agents search and read your past sessions
-  too, read-only: see [Use it from your agent](#use-it-from-your-agent).
+- 🧠 **An MCP server.** `npx @aigrep/mcp` lets your AI coding tools search and read your past
+  sessions too, read-only: see [Use it from your agent](#use-it-from-your-agent).
 - 🔒 **Safe by default.** Read-only (it never writes to a harness store), local-only (no network),
   and every API key, token and password is redacted before it reaches the index. `R` reveals one
   on demand.
@@ -303,7 +303,7 @@ aigrep index --rebuild                                # rebuild the index from s
 ```
 
 Run `aigrep --help` for every option. `aigrep index --semantic` (semantic search) is planned for
-v1.1. To search from an AI agent instead, see [Use it from your agent](#use-it-from-your-agent).
+v1.1. To search from an AI coding tool instead, see [Use it from your agent](#use-it-from-your-agent).
 
 ### Configuration and data
 
@@ -323,9 +323,9 @@ v1.1. To search from an AI agent instead, see [Use it from your agent](#use-it-f
 
 ## Use it from your agent
 
-`@aigrep/mcp` is a local MCP server on the same index: your agent can search your past sessions,
-read one, list the sessions that touched a file and see each harness's status, then hand you the
-command to resume a session. It is read-only and every secret stays redacted. See
+`@aigrep/mcp` is a local MCP server on the same index: your AI coding tool can search your past
+sessions, read one, list the sessions that touched a file and see each harness's status, then hand
+you the command to resume a session. It is read-only and every secret stays redacted. See
 [`crates/aigrep-mcp`](crates/aigrep-mcp/README.md) for its tools and the `recall` prompt.
 
 Add it to your MCP host with one of these:
@@ -455,7 +455,7 @@ launch it in your repo, so `"."` means the current project.
 No Node? Install the server from source with `cargo install aigrep-mcp` and use `aigrep-mcp` as the
 command, with no arguments.
 
-Then ask your agent, for example, "what did we decide about the rate limiter last week?", or use the
+Then ask your AI coding tool, for example, "what did we decide about the rate limiter last week?", or use the
 `recall` prompt (`/mcp__aigrep__recall` in Claude Code).
 
 ---
