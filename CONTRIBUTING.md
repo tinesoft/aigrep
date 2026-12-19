@@ -206,6 +206,11 @@ A change that departs from the spec (`.scratch/<feature>/spec.md`) updates the s
 commit. A trade-off a later contributor might undo, such as a cap that keeps a performance
 budget, also gets an ADR in `docs/adr/`.
 
+Names, comments, docs and user-facing text use the terms in `GLOSSARY.md`, in its meaning. Check
+each new name and sentence against the _Avoid_ line of the term it means: "agent" is only the
+Role, never the AI coding tool or the MCP host; a type is named after a domain term only when it
+models that term (a test rig is not a `Harness`).
+
 ---
 
 ## Adding a harness
