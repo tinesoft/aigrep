@@ -4,6 +4,7 @@ version = '1.0.2'
 edition = '2021'
 description = 'MCP server for aigrep: lets AI agents search and read past AI coding sessions'
 license = 'MIT'
+readme = 'README.md'
 repository = 'https://github.com/tinesoft/aigrep'
 keywords = ['ai', 'agent', 'search', 'mcp']
 categories = ['command-line-utilities', 'development-tools']
