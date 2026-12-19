@@ -45,16 +45,16 @@ Every Session is named by a **session reference**, `"<harness code>:<session id>
 - `sort`: `relevance` (default), `newest` or `oldest`. `limit` (default 10, max 50 Sessions),
   `offset`, and `hitsPerSession` (default 3, max 10).
 - Each Hit gives its `msgIdx` (pass it to `read_session`), its Role, time, model, and its Message
-  cut to 600 characters around the first match, with the matches as character ranges. A page
-  holding over 50 Hits cuts them shorter, down to 60 characters each, so a full page stays within
-  size.
+  cut to 600 characters around the first match, with the matches as character ranges. A big page
+  cuts Hits shorter: see [Known limits](#known-limits).
 
 ### `read_session`
 
 - `session` (a session reference, required), `offset` (a Message index, default 0: pass a Hit's
   `msgIdx` minus a few to read around it), `limit` (default 50, max 200), `role` (only these Roles).
-- Each Message's text is capped at 4,000 characters (`truncated: true` when cut). A page also ends
-  before 25,000 characters of text; follow `truncated` and the footer's `offset` for the next one.
+- Each Message's text is capped at 4,000 characters (`truncated: true` when cut). A page can end
+  before `limit` (see [Known limits](#known-limits)); follow `truncated` and the footer's `offset`
+  for the next one.
 
 ### `sessions_for_file`
 
@@ -104,6 +104,23 @@ network calls.
 API keys, tokens and passwords are redacted before they reach the index, so every tool returns
 redacted text. The server has no way to reveal a secret: only the TUI's `R` does that, on your
 screen.
+
+## Known limits
+
+MCP hosts put every result into the model's context, so each result stays under 40,000 characters of
+text and 150,000 characters in all, even at the largest `limit` on an index of 5,000 Sessions. To stay
+under that, the server cuts text in these places:
+
+| Where                   | Limit                                                                                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `search_sessions` Hits  | Each Hit's `text` keeps 600 characters around its first match. A page's Hits share 30,000 characters: past 50 Hits on a page, each gets less, down to 60. |
+| `search_sessions` text  | Each Hit line shows up to 120 characters. A page's Hit lines share 16,000 characters, down to 30 each.                                                    |
+| `read_session` Messages | Each Message's `text` is capped at 4,000 characters, with `truncated: true` when cut.                                                                     |
+| `read_session` pages    | Besides `limit`, a page ends before 25,000 characters of Message text. Its first Message always fits, so paging always moves forward.                     |
+
+Nothing is lost for good: read a cut Hit in full with `read_session` at its `msgIdx`, and follow
+`truncated` and `offset` to page on. Only a Message longer than 4,000 characters can't be read in full
+through the server; open it in the `aigrep` TUI.
 
 ## License
 
