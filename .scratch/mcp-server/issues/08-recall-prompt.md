@@ -6,9 +6,9 @@ See the [MCP server spec](../spec.md) and [ADR 0003](../../../docs/adr/0003-mcp-
 
 **Blocked by:** 05, 06
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `prompts/list` shows `recall` with arguments `topic` (required) and `project` (optional, `"."` for the current Project)
-- [ ] `prompts/get` returns the four steps from the spec: search (fuzzy if the literal search finds nothing), read the top 1–3 Sessions around their Hits, summarise citing each reference and date, give each `resume` command and never run it
-- [ ] `project` is passed through only when given
-- [ ] Test: `prompts/get` snapshot with and without `project`
+- [x] `prompts/list` shows `recall` with arguments `topic` (required) and `project` (optional, `"."` for the current Project)
+- [x] `prompts/get` returns the four steps from the spec: search (fuzzy if the literal search finds nothing), read the top 1–3 Sessions around their Hits, summarise citing each reference and date, give each `resume` command and never run it
+- [x] `project` is passed through only when given
+- [x] Test: `prompts/get` snapshot with and without `project`

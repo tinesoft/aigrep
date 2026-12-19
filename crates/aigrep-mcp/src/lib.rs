@@ -1,15 +1,16 @@
 //! The aigrep MCP server: a read-only front end to the Index for MCP hosts.
 //!
 //! [`Server`] holds the Index; each tool lives in its own module under `tools/` and adds its
-//! router in `tools::router`. What the list tools share: `session` (the Session reference and
-//! the Compact Session), `paths` (resolving a path an agent passes), `paging` and `calling` (the
-//! calling Session, which they leave out).
+//! router in `tools::router`, and each prompt likewise under `prompts/`. What the list tools
+//! share: `session` (the Session reference and the Compact Session), `paths` (resolving a path
+//! an agent passes), `paging` and `calling` (the calling Session, which they leave out).
 
 mod calling;
 mod clock;
 mod index;
 mod paging;
 mod paths;
+mod prompts;
 mod session;
 mod tools;
 
@@ -19,8 +20,9 @@ pub use clock::{Clock, SystemClock};
 
 use aigrep_core::adapters::{self, Adapter};
 use aigrep_core::Env;
+use rmcp::handler::server::router::prompt::PromptRouter;
 use rmcp::handler::server::router::tool::ToolRouter;
-use rmcp::{tool_handler, ServerHandler};
+use rmcp::{prompt_handler, tool_handler, ServerHandler};
 use tokio::task::JoinHandle;
 
 use index::Index;
@@ -30,6 +32,7 @@ use index::Index;
 pub struct Server {
     index: Arc<Index>,
     tool_router: ToolRouter<Server>,
+    prompt_router: PromptRouter<Server>,
 }
 
 impl Server {
@@ -48,6 +51,7 @@ impl Server {
         Server {
             index: Arc::new(Index::new(env.configured(), adapters, Arc::new(clock))),
             tool_router: tools::router(),
+            prompt_router: prompts::router(),
         }
     }
 
@@ -64,4 +68,5 @@ impl Server {
     instructions = "Search and read past AI coding sessions from every harness on this machine. \
                     Read-only: it never resumes a session or writes to a store."
 )]
+#[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for Server {}
