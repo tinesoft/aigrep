@@ -1,5 +1,5 @@
 //! One module per tool. Each declares its own `#[tool_router(router = <tool>_router)]` impl
-//! block on [`Server`]; [`router`] sums them.
+//! block on [`Server`]; [`router`] sums them and marks every tool read-only.
 
 mod list_sources;
 mod read_session;
@@ -7,27 +7,42 @@ mod search_sessions;
 mod sessions_for_file;
 
 use rmcp::handler::server::router::tool::ToolRouter;
-use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::model::{CallToolResult, ContentBlock, ToolAnnotations};
 use rmcp::ErrorData;
 use serde::Serialize;
 
-use crate::index::INDEXING_WARNING;
+use crate::index::{Envelope, INDEXING_WARNING};
 use crate::Server;
 
-/// Every tool the server serves.
+/// Every tool the server serves, each with [`read_only`] annotations.
 pub(crate) fn router() -> ToolRouter<Server> {
-    Server::list_sources_router()
+    let mut router = Server::list_sources_router()
         + Server::sessions_for_file_router()
         + Server::read_session_router()
-        + Server::search_sessions_router()
+        + Server::search_sessions_router();
+    for route in router.map.values_mut() {
+        route.attr.annotations = Some(read_only());
+    }
+    router
+}
+
+/// What every tool is: read-only, not destructive, idempotent, and closed-world (it reads only
+/// the local Index).
+fn read_only() -> ToolAnnotations {
+    ToolAnnotations::from_raw(None, Some(true), Some(false), Some(true), Some(false))
+}
+
+/// A tool's `structuredContent`: it carries the [`Envelope`].
+pub(crate) trait Output: Serialize {
+    fn envelope(&self) -> &Envelope;
 }
 
 /// A successful result: readable `text` plus `out` as `structuredContent`. The text starts
 /// with [`INDEXING_WARNING`] when `out`'s envelope says a rescan is still running.
-pub(crate) fn success(text: String, out: &impl Serialize) -> Result<CallToolResult, ErrorData> {
+pub(crate) fn success(text: String, out: &impl Output) -> Result<CallToolResult, ErrorData> {
     let structured =
         serde_json::to_value(out).map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
-    let text = if structured["indexing"] == true {
+    let text = if out.envelope().indexing {
         format!("{INDEXING_WARNING}\n\n{text}")
     } else {
         text
@@ -35,4 +50,9 @@ pub(crate) fn success(text: String, out: &impl Serialize) -> Result<CallToolResu
     let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
     result.structured_content = Some(structured);
     Ok(result)
+}
+
+/// An `isError` result whose text is `hint`: how to fix the call. It never quotes a transcript.
+pub(crate) fn refuse(hint: String) -> Result<CallToolResult, ErrorData> {
+    Ok(CallToolResult::error(vec![ContentBlock::text(hint)]))
 }

@@ -6,23 +6,23 @@ use std::ops::Range;
 
 use aigrep_core::config::Config;
 use aigrep_core::{
-    time_of, tokenize, Error, Grouping, HarnessId, HitMessage, MatchMode, Query, Role, Sort,
-    TokenKind,
+    time_of, tokenize, Env, Error, Grouping, HitMessage, MatchMode, Query, Role, Sort, TokenKind,
 };
+use chrono::{DateTime, Utc};
 use rmcp::handler::server::tool::schema_for_output;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::model::CallToolResult;
 use rmcp::service::RequestContext;
 use rmcp::{tool, tool_router, ErrorData, RoleServer};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::success;
+use super::{refuse, success, Output};
 use crate::calling::Calling;
 use crate::index::{rfc3339, Envelope};
 use crate::paging::Page;
 use crate::session::{cut, CompactSession};
-use crate::{paths, Server};
+use crate::{args, paths, Server};
 
 const MAX_LIMIT: usize = 50;
 const MAX_HITS_PER_SESSION: usize = 10;
@@ -64,6 +64,16 @@ enum Mode {
     Regex,
     /// The text is one fuzzy pattern.
     Fuzzy,
+}
+
+impl From<Mode> for MatchMode {
+    fn from(mode: Mode) -> Self {
+        match mode {
+            Mode::Literal => MatchMode::Literal,
+            Mode::Regex => MatchMode::Regex,
+            Mode::Fuzzy => MatchMode::Fuzzy,
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, Deserialize, JsonSchema)]
@@ -138,6 +148,12 @@ struct SearchSessions {
     sessions: Vec<FoundSession>,
 }
 
+impl Output for SearchSessions {
+    fn envelope(&self) -> &Envelope {
+        &self.envelope
+    }
+}
+
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct FoundSession {
@@ -174,15 +190,7 @@ impl Server {
     /// text (literal, regex or fuzzy) and filters, all combined with AND. Gives ranked
     /// Sessions, each with its best Hits, its session reference for `read_session` and its
     /// resume command.
-    #[tool(
-        output_schema = schema_for_output::<SearchSessions>(),
-        annotations(
-            read_only_hint = true,
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
+    #[tool(output_schema = schema_for_output::<SearchSessions>())]
     async fn search_sessions(
         &self,
         Parameters(input): Parameters<SearchSessionsIn>,
@@ -190,15 +198,11 @@ impl Server {
     ) -> Result<CallToolResult, ErrorData> {
         let env = self.index.env().clone();
         let calling = Calling::of(&env, &ctx.meta.0 .0, ctx.client_info().as_ref());
-        let text = match query_text(&env, &input) {
+        let text = match query_text(&env, &input, self.index.now()) {
             Ok(text) => text,
             Err(hint) => return refuse(hint),
         };
-        let mode = match input.mode {
-            Mode::Literal => MatchMode::Literal,
-            Mode::Regex => MatchMode::Regex,
-            Mode::Fuzzy => MatchMode::Fuzzy,
-        };
+        let mode = MatchMode::from(input.mode);
         let sort = match input.sort {
             Order::Relevance => Sort::Relevance,
             Order::Newest => Sort::Newest,
@@ -284,14 +288,10 @@ impl Server {
     }
 }
 
-/// An `isError` result whose text is `hint`: how to fix the call. It never quotes a transcript.
-fn refuse(hint: String) -> Result<CallToolResult, ErrorData> {
-    Ok(CallToolResult::error(vec![ContentBlock::text(hint)]))
-}
-
 /// The query text the TUI would hold: the free text, then one Facet per filter given. A filter
-/// that would not parse is refused with a hint, as the headless CLI refuses a bad token.
-fn query_text(env: &aigrep_core::Env, input: &SearchSessionsIn) -> Result<String, String> {
+/// that would not parse is refused with a hint, as the headless CLI refuses a bad token. A
+/// duration in `after` or `before` counts back from `now`.
+fn query_text(env: &Env, input: &SearchSessionsIn, now: DateTime<Utc>) -> Result<String, String> {
     let mut text = input.text.clone().unwrap_or_default();
     let mut facet = |key: &str, values: &[String]| {
         if !values.is_empty() {
@@ -299,28 +299,16 @@ fn query_text(env: &aigrep_core::Env, input: &SearchSessionsIn) -> Result<String
         }
     };
     for code in &input.harness {
-        if HarnessId::from_code(&code.to_lowercase()).is_none() {
-            let valid: Vec<&str> = HarnessId::ALL.iter().map(|h| h.code()).collect();
-            return Err(format!(
-                "`{code}` is not a harness code. Valid codes: {}",
-                valid.join(", ")
-            ));
-        }
+        args::harness(code)?;
     }
     facet("harness", &input.harness);
     for role in &input.role {
-        if Role::from_name(&role.to_lowercase()).is_none() {
-            let valid: Vec<&str> = Role::ALL.iter().map(|r| r.name()).collect();
-            return Err(format!(
-                "`{role}` is not a role. Valid roles: {}",
-                valid.join(", ")
-            ));
-        }
+        args::role(role)?;
     }
     facet("role", &input.role);
     for (key, value) in [("after", &input.after), ("before", &input.before)] {
         if let Some(value) = value {
-            if time_of(value, chrono::Utc::now()).is_none() {
+            if time_of(value, now).is_none() {
                 return Err(format!(
                     "`{key}` ({value}) is neither a duration back from now (12h, 7d, 2w) nor a \
                      date (2026-11-01, or RFC 3339)"
@@ -350,12 +338,7 @@ fn query_text(env: &aigrep_core::Env, input: &SearchSessionsIn) -> Result<String
         }
     }
 
-    let mode = match input.mode {
-        Mode::Literal => MatchMode::Literal,
-        Mode::Regex => MatchMode::Regex,
-        Mode::Fuzzy => MatchMode::Fuzzy,
-    };
-    for token in tokenize(&text, mode) {
+    for token in tokenize(&text, input.mode.into()) {
         if let TokenKind::Invalid { reason } = token.kind {
             return Err(format!(
                 "`text` has `{}`, which reads as a filter: {reason}. Filters have their own \
@@ -435,7 +418,7 @@ fn around(text: &str, ranges: &[Range<usize>], width: usize) -> (String, Vec<[us
 
 /// A Session as the readable text gives it: its line with the Hit count, one line per Hit,
 /// then its resume command. A Hit line shows `line` characters of the Hit.
-fn block(env: &aigrep_core::Env, found: &FoundSession, line: usize) -> String {
+fn block(env: &Env, found: &FoundSession, line: usize) -> String {
     let s = &found.session;
     let mut head = s.head(env);
     match found.hit_count {

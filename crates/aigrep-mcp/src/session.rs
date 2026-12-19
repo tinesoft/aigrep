@@ -2,12 +2,12 @@
 //! compact session and its one-line text.
 
 use aigrep_core::actions::{self, Resume};
-use aigrep_core::{Aigrep, Env, HarnessId, SessionKey, SessionKind, SessionSummary};
+use aigrep_core::{Aigrep, Env, SessionKey, SessionKind, SessionSummary};
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::index::rfc3339;
-use crate::paths;
+use crate::{args, paths};
 
 /// `"<harness code>:<session id>"`, synthetic ids included.
 pub(crate) fn reference(key: &SessionKey) -> String {
@@ -25,13 +25,7 @@ pub(crate) fn parse_reference(reference: &str) -> Result<SessionKey, String> {
     if id.is_empty() {
         return Err(format!("`{reference}` has no session id: {shape}"));
     }
-    let Some(harness) = HarnessId::from_code(code) else {
-        let valid: Vec<&str> = HarnessId::ALL.iter().map(|h| h.code()).collect();
-        return Err(format!(
-            "`{code}` is not a harness code. Valid codes: {}",
-            valid.join(", ")
-        ));
-    };
+    let harness = args::harness(code)?;
     Ok(SessionKey {
         harness,
         id: id.to_string(),
@@ -121,12 +115,18 @@ impl CompactSession {
 
     /// Reference, Harness, Project, branch and last update (UTC): how a line starts.
     pub fn head(&self, env: &Env) -> Vec<String> {
+        let mut parts = self.place(env);
+        parts.push(minutes(&self.updated));
+        parts
+    }
+
+    /// Reference, Harness, Project and branch.
+    fn place(&self, env: &Env) -> Vec<String> {
         let mut parts = vec![self.session.clone(), self.harness_name.clone()];
         parts.push(self.project_shown(env));
         if let Some(branch) = &self.branch {
             parts.push(format!("⎇ {branch}"));
         }
-        parts.push(minutes(&self.updated));
         parts
     }
 
@@ -146,24 +146,14 @@ impl CompactSession {
     /// `read_session`'s header: reference, Harness, Project, branch and dates, then the title
     /// and the resume command (or why there is none), one per line.
     pub fn header(&self, env: &Env) -> String {
-        let mut first = vec![self.session.clone(), self.harness_name.clone()];
-        first.push(self.project_shown(env));
-        if let Some(branch) = &self.branch {
-            first.push(format!("⎇ {branch}"));
-        }
+        let mut first = self.place(env);
         first.push(format!(
             "{} → {}",
             minutes(&self.started),
             minutes(&self.updated)
         ));
         let mut lines = vec![first.join(" · ")];
-        if let Some(title) = &self.title {
-            let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-            lines.push(format!("\"{}\"", cut(&title, TITLE)));
-        }
-        if let Some(parent) = &self.parent {
-            lines.push(format!("↳ subagent of {parent}"));
-        }
+        lines.extend(self.title_and_parent());
         lines.push(self.resume_shown());
         lines.join("\n")
     }

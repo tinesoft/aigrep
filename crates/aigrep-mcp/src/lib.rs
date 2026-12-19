@@ -5,6 +5,7 @@
 //! share: `session` (the session reference and the compact session), `paths` (resolving a path
 //! the MCP host passes), `paging` and `calling` (the calling session, which they leave out).
 
+mod args;
 mod calling;
 mod clock;
 mod index;

@@ -128,6 +128,19 @@ async fn a_role_filter_keeps_only_those_roles_and_pages_over_them() {
 }
 
 #[tokio::test]
+async fn roles_and_harness_codes_are_read_whatever_their_case() {
+    let h = TestServer::on(Fixture::of(&["cla"])).await;
+    let out = h
+        .call_ok(
+            "read_session",
+            json!({ "session": format!("CLA:{S1}"), "role": ["User", "SHELL"], "limit": 2 }),
+        )
+        .await;
+    assert_eq!(idxs(&out), [0, 7]);
+    assert_eq!(out.structured["session"]["session"], format!("cla:{S1}"));
+}
+
+#[tokio::test]
 async fn msg_idx_is_the_index_a_search_hit_gives() {
     let h = TestServer::on(Fixture::of(&["cla"])).await;
     let core = aigrep_core::Aigrep::open(h.fixture.env().configured()).unwrap();
@@ -243,7 +256,10 @@ async fn a_malformed_or_unknown_reference_is_an_error_with_a_hint() {
             json!({ "session": format!("cla:{S1}"), "role": ["robot"] }),
         )
         .await;
-    assert!(text.contains("Valid Roles: user, agent"), "{text}");
+    assert!(
+        text.contains("`robot` is not a role. Valid roles: user, agent"),
+        "{text}"
+    );
 
     // A reference to a Session of another harness, with the same id, is unknown too.
     let text = h

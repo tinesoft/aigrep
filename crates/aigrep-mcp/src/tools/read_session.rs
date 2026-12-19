@@ -1,18 +1,17 @@
 //! `read_session`: a Session's Messages a page at a time, as indexed (so redacted), optionally
 //! filtered by Role.
 
-use aigrep_core::Role;
 use rmcp::handler::server::tool::schema_for_output;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::model::CallToolResult;
 use rmcp::{tool, tool_router, ErrorData};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::success;
+use super::{refuse, success, Output};
 use crate::index::{rfc3339, Envelope};
 use crate::session::{self, CompactSession};
-use crate::Server;
+use crate::{args, Server};
 
 const MAX_LIMIT: usize = 200;
 
@@ -64,6 +63,12 @@ struct ReadSession {
     messages: Vec<MessageOut>,
 }
 
+impl Output for ReadSession {
+    fn envelope(&self) -> &Envelope {
+        &self.envelope
+    }
+}
+
 #[derive(Debug, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct MessageOut {
@@ -93,26 +98,18 @@ impl Server {
     /// Reads a Session's Messages a page at a time, from `offset` (a Message index: pass a
     /// Hit's `msgIdx` minus a few to read around it), optionally only some Roles. Each
     /// Message's text is capped at 4,000 characters, and secrets are redacted.
-    #[tool(
-        output_schema = schema_for_output::<ReadSession>(),
-        annotations(
-            read_only_hint = true,
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
+    #[tool(output_schema = schema_for_output::<ReadSession>())]
     async fn read_session(
         &self,
         Parameters(input): Parameters<ReadSessionIn>,
     ) -> Result<CallToolResult, ErrorData> {
         let key = match session::parse_reference(&input.session) {
             Ok(key) => key,
-            Err(hint) => return Ok(error(hint)),
+            Err(hint) => return refuse(hint),
         };
-        let roles = match roles(&input.role) {
+        let roles: Vec<_> = match input.role.iter().map(|r| args::role(r)).collect() {
             Ok(roles) => roles,
-            Err(hint) => return Ok(error(hint)),
+            Err(hint) => return refuse(hint),
         };
         let (offset, limit) = (input.offset, input.limit.min(MAX_LIMIT));
         let (envelope, read) = self
@@ -158,11 +155,11 @@ impl Server {
             })
             .await?;
         let Some(read) = read else {
-            return Ok(error(format!(
+            return refuse(format!(
                 "No Session `{}` in the Index. Pass a session reference as search_sessions or \
                  sessions_for_file print it.",
                 input.session
-            )));
+            ));
         };
 
         let env = self.index.env();
@@ -194,24 +191,6 @@ impl Server {
     }
 }
 
-/// An `isError` result whose text is `hint`.
-fn error(hint: String) -> CallToolResult {
-    CallToolResult::error(vec![ContentBlock::text(hint)])
-}
-
-/// The Roles named in `names`; empty means every Role.
-fn roles(names: &[String]) -> Result<Vec<Role>, String> {
-    names
-        .iter()
-        .map(|name| {
-            Role::from_name(name).ok_or_else(|| {
-                let valid: Vec<&str> = Role::ALL.iter().map(|r| r.name()).collect();
-                format!("`{name}` is not a Role. Valid Roles: {}", valid.join(", "))
-            })
-        })
-        .collect()
-}
-
 /// `text` capped at [`MAX_TEXT`] characters, and whether it was cut.
 fn cap(text: &str) -> (String, bool) {
     match text.char_indices().nth(MAX_TEXT) {
@@ -222,7 +201,7 @@ fn cap(text: &str) -> (String, bool) {
 
 /// `#<msgIdx> <glyph> <role> · <time> · <model>`, then the text.
 fn block(m: &MessageOut) -> String {
-    let role = Role::from_name(&m.role).map_or("", |r| r.glyph());
+    let role = aigrep_core::Role::from_name(&m.role).map_or("", |r| r.glyph());
     let mut head = vec![format!("#{} {role} {}", m.msg_idx, m.role)];
     head.extend(m.ts.as_deref().map(session::minutes));
     head.extend(m.model.clone());

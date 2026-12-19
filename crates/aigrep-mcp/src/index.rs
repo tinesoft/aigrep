@@ -143,6 +143,11 @@ impl Index {
         Ok((self.envelope(), answer))
     }
 
+    /// The clock's "now".
+    pub fn now(&self) -> DateTime<Utc> {
+        self.clock.now()
+    }
+
     /// The environment the Index was opened with (home, current directory, variables).
     pub fn env(&self) -> &Env {
         &self.env

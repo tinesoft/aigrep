@@ -9,7 +9,7 @@ use rmcp::{tool, tool_router, ErrorData, RoleServer};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::success;
+use super::{success, Output};
 use crate::calling::Calling;
 use crate::index::Envelope;
 use crate::paging::Page;
@@ -52,20 +52,18 @@ struct SessionsForFile {
     sessions: Vec<CompactSession>,
 }
 
+impl Output for SessionsForFile {
+    fn envelope(&self) -> &Envelope {
+        &self.envelope
+    }
+}
+
 #[tool_router(router = sessions_for_file_router, vis = "pub(crate)")]
 impl Server {
     /// Lists the Sessions that read, edited or mentioned a file, newest first (as
     /// `aigrep --file`), each with its session reference for `read_session` and its resume
     /// command.
-    #[tool(
-        output_schema = schema_for_output::<SessionsForFile>(),
-        annotations(
-            read_only_hint = true,
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
+    #[tool(output_schema = schema_for_output::<SessionsForFile>())]
     async fn sessions_for_file(
         &self,
         Parameters(input): Parameters<SessionsForFileIn>,

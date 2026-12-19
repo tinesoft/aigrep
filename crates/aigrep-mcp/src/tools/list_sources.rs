@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use schemars::{json_schema, Schema, SchemaGenerator};
 use serde::Serialize;
 
-use super::success;
+use super::{success, Output};
 use crate::index::{rfc3339, Envelope};
 use crate::Server;
 
@@ -20,6 +20,12 @@ struct ListSources {
     envelope: Envelope,
     /// Every Harness aigrep knows, in table order.
     sources: Vec<SourceOut>,
+}
+
+impl Output for ListSources {
+    fn envelope(&self) -> &Envelope {
+        &self.envelope
+    }
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -88,15 +94,7 @@ impl From<&Source> for SourceOut {
 impl Server {
     /// Lists every Harness aigrep reads: its support level, where its Stores live, how many
     /// Sessions and bytes the Index holds for it, when it was last indexed and any warnings.
-    #[tool(
-        output_schema = schema_for_output::<ListSources>(),
-        annotations(
-            read_only_hint = true,
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
+    #[tool(output_schema = schema_for_output::<ListSources>())]
     async fn list_sources(&self) -> Result<CallToolResult, ErrorData> {
         let (envelope, (sources, now)) = self
             .index
