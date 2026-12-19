@@ -23,6 +23,15 @@
         "cwd": "packages/mcp"
       }
     },
+    "e2e": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build-server"],
+      "cache": false,
+      "options": {
+        "command": "vitest run --config e2e/vitest.config.mts",
+        "cwd": "packages/mcp"
+      }
+    },
     "build-server": {
       "executor": "@monodon/rust:build",
       "cache": false,
