@@ -1,6 +1,6 @@
 # Spec: an MCP server for aigrep
 
-Status: ready-for-agent
+Status: resolved
 
 A local stdio MCP server, `npx @aigrep/mcp`, shipped in v1.1. It lets an MCP host (Claude Code, Codex,
 Copilot CLI, OpenCode, Claude Desktop, VS Code, Cursor, …) search the Index, read a Session, list the
