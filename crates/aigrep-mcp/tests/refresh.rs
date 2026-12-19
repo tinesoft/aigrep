@@ -98,21 +98,30 @@ async fn a_cold_index_answers_after_two_seconds_and_says_it_is_still_indexing() 
     assert!(out.text.starts_with(WARNING), "{}", out.text);
 }
 
-#[tokio::test(flavor = "multi_thread")]
+/// How long a call waits for a running rescan before it answers anyway.
+const WAIT: StdDuration = StdDuration::from_secs(2);
+
+// Paused time, on one thread: tokio's clock moves only while no `spawn_blocking` task (a
+// rescan, a read) runs, so `waited` counts the time the call spent past the rescan, however
+// busy the machine is. A call that sat out the whole wait would take `WAIT`.
+#[tokio::test(start_paused = true)]
 async fn a_call_during_a_running_rescan_waits_for_it() {
     let (slow, list) = Slow::new(false);
     let h = connect(list, TestClock::new()).await;
 
-    let opener = tokio::spawn(async move {
-        tokio::time::sleep(StdDuration::from_millis(300)).await;
+    let opener = std::thread::spawn(move || {
+        std::thread::sleep(StdDuration::from_millis(300));
         slow.open();
     });
-    let started = Instant::now();
+    let started = tokio::time::Instant::now();
     let out = h.call_ok("list_sources", json!({})).await;
     let waited = started.elapsed();
-    opener.await.unwrap();
+    opener.join().unwrap();
 
-    assert!(waited < StdDuration::from_millis(1900), "{waited:?}");
+    assert!(
+        waited < WAIT,
+        "it answered once the rescan finished: {waited:?}"
+    );
     assert_eq!(out.structured["indexing"], false);
     assert!(out.structured["indexedAt"].is_string());
     assert_eq!(out.structured["sources"][0]["sessions"], 3);

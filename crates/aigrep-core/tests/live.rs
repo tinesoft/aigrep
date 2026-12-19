@@ -165,13 +165,19 @@ fn a_harness_whose_store_appears_while_aigrep_runs_is_followed() {
     );
     let mut events = vec![];
     assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
+    let watched = live_roots(&events).expect("watching");
 
     add_session(fx.home.path(), "wombatcake");
     assert!(
         wait_for(&ix, 10, &mut events, |_| hits(&reader, "wombatcake") == 1),
         "the first session never showed up: {events:?}"
     );
-    // Its folder is watched from then on.
+    // Its folder is watched from then on. The indexer starts watching it just after the
+    // rescan that found it: a file written before then would go unnoticed.
+    assert!(
+        wait_for(&ix, 10, &mut events, |e| live_roots(e) > Some(watched)),
+        "the new folder was never watched: {events:?}"
+    );
     let more = fx
         .home
         .path()
@@ -186,12 +192,18 @@ fn a_harness_whose_store_appears_while_aigrep_runs_is_followed() {
         ),
     )
     .unwrap();
-    assert!(wait_for(&ix, 10, &mut events, |_| hits(
-        &reader, "platypie"
-    ) == 1));
-    assert!(events
-        .iter()
-        .any(|e| matches!(e, IndexEvent::Watching(Watching::Live { roots }) if *roots > 1)));
+    assert!(
+        wait_for(&ix, 10, &mut events, |_| hits(&reader, "platypie") == 1),
+        "a session written in the watched folder never showed up: {events:?}"
+    );
+}
+
+/// How many folders the last `Watching::Live` event says are watched.
+fn live_roots(events: &[IndexEvent]) -> Option<usize> {
+    events.iter().rev().find_map(|e| match e {
+        IndexEvent::Watching(Watching::Live { roots }) => Some(*roots),
+        _ => None,
+    })
 }
 
 #[test]
