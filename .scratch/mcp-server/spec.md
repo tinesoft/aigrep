@@ -154,6 +154,9 @@ The model for this spec is `tinesoft/watchdog`'s `@watchdog-sec/mcp`
 - **Output**: `{ …envelope, total, offset, truncated, sessions: [{ …CompactSession, relevance, hitCount,
   hits: [{ msgIdx, role, ts, model, text, ranges }] }] }`.
   - `text` is the Hit's Message cut to 600 characters around the first match, with `…` marking a cut.
+    A page's Hits share a **30,000-character** budget: past 50 Hits on a page, each Hit's `text` gets
+    an equal share, down to 60 characters, so a full page (50 Sessions × 10 Hits) stays within the size
+    limits in §3.
   - `ranges` are character offsets into that cut text.
 - **Text**: one block per Session, for example:
 
@@ -163,7 +166,8 @@ The model for this spec is `tinesoft/watchdog`'s `@watchdog-sec/mcp`
     resume: claude --resume 3f2a…
   ```
 
-  It ends with "N more: call again with offset=…" when `truncated`.
+  Each Hit line shows up to 120 characters; the page's Hit lines share 16,000 characters, down to 30
+  each. It ends with "N more: call again with offset=…" when `truncated`.
 
 ### `read_session`
 
