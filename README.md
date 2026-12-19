@@ -52,6 +52,8 @@ the harness it came from.
   (tmux, zellij, Windows Terminal, WezTerm), and `y`/`c`/`p`/`x` copy the path, the nearest code
   block, the prompt, or export the session to Markdown.
 - 🤖 **Headless mode.** The same search as plain text or JSON lines, for scripts.
+- 🧠 **An MCP server.** `npx @aigrep/mcp` lets your AI agents search and read your past sessions
+  too, read-only: see [Use it from your agent](#use-it-from-your-agent).
 - 🔒 **Safe by default.** Read-only (it never writes to a harness store), local-only (no network),
   and every API key, token and password is redacted before it reaches the index. `R` reveals one
   on demand.
@@ -300,8 +302,8 @@ aigrep sources                                        # every harness, its store
 aigrep index --rebuild                                # rebuild the index from scratch
 ```
 
-Run `aigrep --help` for every option. The MCP server (`npx @aigrep/mcp`) and `aigrep index --semantic`
-(semantic search) are planned for v1.1.
+Run `aigrep --help` for every option. `aigrep index --semantic` (semantic search) is planned for
+v1.1. To search from an AI agent instead, see [Use it from your agent](#use-it-from-your-agent).
 
 ### Configuration and data
 
@@ -316,6 +318,145 @@ Run `aigrep --help` for every option. The MCP server (`npx @aigrep/mcp`) and `ai
 - The index lives in your platform's data directory (`~/.local/share/aigrep` on Linux,
   `~/Library/Application Support/aigrep` on macOS, `%APPDATA%\aigrep` on Windows).
 - `AIGREP_HOME=<dir>` moves both the config and the index into `<dir>`.
+
+---
+
+## Use it from your agent
+
+`@aigrep/mcp` is a local MCP server on the same index: your agent can search your past sessions,
+read one, list the sessions that touched a file and see each harness's status, then hand you the
+command to resume a session. It is read-only and every secret stays redacted. See
+[`crates/aigrep-mcp`](crates/aigrep-mcp/README.md) for its tools and the `recall` prompt.
+
+Add it to your MCP host with one of these:
+
+<details>
+<summary><strong>Claude Code</strong></summary>
+
+```sh
+claude mcp add aigrep -- npx -y @aigrep/mcp                 # add --scope user for every project
+```
+
+</details>
+
+<details>
+<summary><strong>Codex</strong></summary>
+
+`codex mcp add aigrep -- npx -y @aigrep/mcp`, or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.aigrep]
+command = "npx"
+args = ["-y", "@aigrep/mcp"]
+```
+
+</details>
+
+<details>
+<summary><strong>Copilot CLI</strong></summary>
+
+`copilot mcp add aigrep -- npx -y @aigrep/mcp`, or in `~/.copilot/mcp-config.json`:
+
+```json
+{
+    "mcpServers": {
+        "aigrep": {
+            "type": "local",
+            "command": "npx",
+            "args": ["-y", "@aigrep/mcp"],
+            "tools": ["*"]
+        }
+    }
+}
+```
+
+</details>
+
+<details>
+<summary><strong>OpenCode</strong></summary>
+
+`opencode mcp add aigrep -- npx -y @aigrep/mcp`, or in `opencode.jsonc`:
+
+```jsonc
+{
+    "$schema": "https://opencode.ai/config.json",
+    "mcp": {
+        "servers": {
+            "aigrep": {
+                "type": "local",
+                "command": ["npx", "-y", "@aigrep/mcp"],
+            },
+        },
+    },
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Claude Desktop</strong></summary>
+
+In `claude_desktop_config.json` (macOS `~/Library/Application Support/Claude/`, Windows
+`%APPDATA%\Claude\`, Linux `~/.config/Claude/`), then restart Claude Desktop:
+
+```json
+{
+    "mcpServers": {
+        "aigrep": {
+            "command": "npx",
+            "args": ["-y", "@aigrep/mcp"]
+        }
+    }
+}
+```
+
+</details>
+
+<details>
+<summary><strong>VS Code</strong></summary>
+
+In `.mcp.json` at the workspace root, or `~/.copilot/mcp-config.json` for every workspace:
+
+```json
+{
+    "mcpServers": {
+        "aigrep": {
+            "type": "stdio",
+            "command": "npx",
+            "args": ["-y", "@aigrep/mcp"]
+        }
+    }
+}
+```
+
+</details>
+
+<details>
+<summary><strong>Cursor</strong></summary>
+
+In `~/.cursor/mcp.json`, or `.cursor/mcp.json` in the project:
+
+```json
+{
+    "mcpServers": {
+        "aigrep": {
+            "command": "npx",
+            "args": ["-y", "@aigrep/mcp"]
+        }
+    }
+}
+```
+
+</details>
+
+Any other MCP host: a stdio server whose command is `npx` with the arguments `-y @aigrep/mcp`. Hosts
+launch it in your repo, so `"."` means the current project.
+
+No Node? Install the server from source with `cargo install aigrep-mcp` and use `aigrep-mcp` as the
+command, with no arguments.
+
+Then ask your agent, for example, "what did we decide about the rate limiter last week?", or use the
+`recall` prompt (`/mcp__aigrep__recall` in Claude Code).
 
 ---
 

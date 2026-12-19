@@ -432,7 +432,7 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 - `aigrep init <zsh|bash|fish|pwsh>` prints the shell hook.
 - `aigrep index [--rebuild] [--semantic]`: `--semantic` prints "coming in v1.1" for now.
 - `aigrep sources [--json]`.
-- The MCP server: **v1.1**, as its own package (`npx @aigrep/mcp`), not an `aigrep` subcommand.
+- The MCP server: its own package (`npx @aigrep/mcp`, crate `aigrep-mcp`), not an `aigrep` subcommand.
 
 ## Milestones (deliver and demo each before moving on)
 1. Workspace, model, SQLite index, query parser + tests; adapters for cla, cdx, opc, plus a fixture corpus.
