@@ -91,7 +91,9 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/), enf
 [commitlint](https://commitlint.js.org/) in a husky `commit-msg` hook. The `pre-commit` hook
 formats staged files (rustfmt, prettier), runs the tests of the projects the staged files affect
 (and of those that depend on them; CI runs them all) and refuses to
-conclude a conflicted merge. The `pre-merge-commit` hook refuses merge commits.
+conclude a conflicted merge. The `pre-merge-commit` hook refuses merge commits. The `post-merge`,
+`post-checkout` and `post-rewrite` hooks run `pnpm install --prefer-offline` when a merge, branch
+checkout or rebase changes `pnpm-lock.yaml`.
 
 ```
 <type>(<scope>): <short description>
