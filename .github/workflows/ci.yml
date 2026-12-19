@@ -58,6 +58,11 @@ jobs:
       - name: Test
         run: pnpm nx run-many -t test
 
+      # Builds the release aigrep-mcp (`mcp-npm:build-server`) and drives it end to end with the
+      # MCP Inspector CLI on the fixture corpus: schemas, each tool, the recall prompt.
+      - name: MCP Inspector e2e
+        run: pnpm nx run mcp-npm:e2e
+
       # Packs the npm packages, installs them and runs aigrep and aigrep-mcp through npx (and
       # aigrep through the shell wrapper), before anything is tagged or published.
       - name: npm package smoke test

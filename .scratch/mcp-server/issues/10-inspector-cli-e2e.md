@@ -6,11 +6,11 @@ See the [MCP server spec](../spec.md) and [ADR 0003](../../../docs/adr/0003-mcp-
 
 **Blocked by:** 05, 06, 08, 09
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Nx target `mcp-npm:e2e`, `dependsOn` the release build of `aigrep-mcp`
-- [ ] Writes a temp `mcp.json` running the built binary with `HOME`, `AIGREP_HOME` and `TZ` pointing at the fixture corpus, and runs the Inspector with `MCP_INSPECTOR_SECRET_STORE=memory`
-- [ ] `--method tools/list --strict` reports 0 errors
-- [ ] A `tools/call` of each of the four tools with `--format json`, checking `structuredContent`
-- [ ] `--method prompts/get --prompt-name recall` succeeds
-- [ ] Runs in CI on Linux after `cargo build -p aigrep-mcp`
+- [x] Nx target `mcp-npm:e2e`, `dependsOn` the release build of `aigrep-mcp`
+- [x] Writes a temp `mcp.json` running the built binary with `HOME`, `AIGREP_HOME` and `TZ` pointing at the fixture corpus, and runs the Inspector with `MCP_INSPECTOR_SECRET_STORE=memory`
+- [x] `--method tools/list --strict` reports 0 errors
+- [x] A `tools/call` of each of the four tools with `--format json`, checking `structuredContent`
+- [x] `--method prompts/get --prompt-name recall` succeeds
+- [x] Runs in CI on Linux after `cargo build -p aigrep-mcp`
