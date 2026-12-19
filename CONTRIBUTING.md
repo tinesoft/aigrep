@@ -89,7 +89,8 @@ locally and checked in CI (`tools/scripts/check-linear.mjs`).
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/), enforced by
 [commitlint](https://commitlint.js.org/) in a husky `commit-msg` hook. The `pre-commit` hook
-formats staged files (rustfmt, prettier), runs the tests of the affected projects and refuses to
+formats staged files (rustfmt, prettier), runs the tests of the projects the staged files affect
+(and of those that depend on them; CI runs them all) and refuses to
 conclude a conflicted merge. The `pre-merge-commit` hook refuses merge commits.
 
 ```
