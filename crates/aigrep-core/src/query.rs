@@ -1443,8 +1443,6 @@ pub(crate) fn projects(conn: &Connection) -> Result<Vec<ProjectInfo>> {
     Ok(out.into_values().collect())
 }
 
-/// Visible sessions with a message that touched `path`: a recorded file path ending with its
-/// components (`client.rs`, `src/client.rs` or the absolute path). Newest first.
 /// The visible session with this key, if the index holds one.
 pub(crate) fn session(conn: &Connection, key: &SessionKey) -> Result<Option<SessionSummary>> {
     let mut stmt = conn.prepare(&format!(
@@ -1454,6 +1452,8 @@ pub(crate) fn session(conn: &Connection, key: &SessionKey) -> Result<Option<Sess
     Ok(rows.next().transpose()?)
 }
 
+/// Visible sessions with a message that touched `path`: a recorded file path ending with its
+/// components (`client.rs`, `src/client.rs` or the absolute path). Newest first.
 pub(crate) fn sessions_touching(conn: &Connection, path: &Path) -> Result<Vec<SessionSummary>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {SESSION_COLS}, m.files FROM messages m JOIN sessions s ON s.id = m.session
