@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Fixture, TestServer};
+use common::{Fixture, TestServer, PLANTED_SECRETS, VAULT};
 use serde_json::json;
 
 #[tokio::test]
@@ -65,4 +65,24 @@ async fn list_sources_on_every_fixture_validates_and_leaves_the_stores_untouched
         .count();
     assert!(found > 1, "{}", out.text);
     h.assert_stores_unchanged();
+}
+
+#[tokio::test]
+async fn planted_secrets_never_reach_a_result() {
+    let fixture = Fixture::of(&["secrets"]);
+    // A record that won't parse, holding a secret: its warning must not quote it.
+    fixture.append(
+        VAULT,
+        &format!("{{\"type\": \"user\", {} }}", PLANTED_SECRETS[1]),
+    );
+    let h = TestServer::on(fixture).await;
+
+    let out = h.call_ok("list_sources", json!({})).await;
+    let cla = &out.structured["sources"][0];
+    assert_eq!(cla["sessions"], 1, "{}", out.text);
+    assert_eq!(cla["warnings"][0]["kind"], "parse_errors", "{}", out.text);
+    let all = format!("{}\n{}", out.text, out.structured);
+    for secret in PLANTED_SECRETS {
+        assert!(!all.contains(secret), "{secret} leaked:\n{all}");
+    }
 }

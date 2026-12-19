@@ -56,6 +56,16 @@ impl Clock for TestClock {
     }
 }
 
+/// The fake secrets planted in the `secrets` fixture (random; not real credentials).
+pub const PLANTED_SECRETS: [&str; 3] = [
+    "ghp_bY6eNZV0oEhTzxePtzPeV0RFSWNAO9kndyTZ",
+    "ghp_eJGSSuZoaI0pNbmzNeN6vtVu8JfWJ7pq3wET",
+    "Q4yWzSDWQwzSuL8tJNonKSf6e5vX",
+];
+
+/// The transcript of the `secrets` fixture's Session, under the home.
+pub const VAULT: &str = ".claude/projects/-tmp-vault/55555555-5555-4555-8555-555555555555.jsonl";
+
 /// A private copy of fixture homes plus an empty `AIGREP_HOME`.
 pub struct Fixture {
     pub home: TempDir,
@@ -83,6 +93,16 @@ impl Fixture {
             copy_tree(&fixture_root().join(code).join("home"), fx.home.path());
         }
         fx
+    }
+
+    /// Appends `line` (a JSON record, or not) to the file at `path` under the home.
+    pub fn append(&self, path: &str, line: &str) {
+        use std::io::Write as _;
+        let mut file = fs::OpenOptions::new()
+            .append(true)
+            .open(self.home.path().join(path))
+            .unwrap();
+        writeln!(file, "{line}").unwrap();
     }
 
     /// Writes `config.toml` where the server reads it (`AIGREP_HOME`).

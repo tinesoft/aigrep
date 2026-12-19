@@ -93,6 +93,16 @@ fn assert_within_limits(name: &str, result: &CallToolResult) -> Value {
 async fn every_tool_at_its_maximum_limit_stays_within_the_size_limits() {
     let corpus = Corpus::open().await;
 
+    let out = assert_within_limits(
+        "list_sources",
+        &corpus.call("list_sources", json!({})).await,
+    );
+    assert_eq!(
+        out["sources"].as_array().unwrap().len(),
+        aigrep_core::adapters::registry().len(),
+        "every harness"
+    );
+
     // project-00 is the busiest project of the corpus.
     let result = corpus
         .call(

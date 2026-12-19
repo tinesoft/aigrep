@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Fixture, TestClock, TestServer};
+use common::{Fixture, TestClock, TestServer, PLANTED_SECRETS, VAULT};
 use serde_json::json;
 
 const S1: &str = "11111111-1111-4111-8111-111111111111";
@@ -265,4 +265,25 @@ async fn sessions_for_file_leaves_the_stores_untouched() {
     )
     .await;
     h.assert_stores_unchanged();
+}
+
+#[tokio::test]
+async fn planted_secrets_never_reach_a_result() {
+    let fixture = Fixture::of(&["secrets"]);
+    // The Session reads the .env its first Message quotes a secret from.
+    fixture.append(
+        VAULT,
+        r#"{"parentUuid": null, "isSidechain": false, "userType": "external", "cwd": "/tmp/vault", "sessionId": "55555555-5555-4555-8555-555555555555", "version": "2.1.341", "gitBranch": "main", "entrypoint": "cli", "timestamp": "2026-11-05T10:02:00.000Z", "uuid": "a-3", "type": "assistant", "message": {"id": "msg_6", "type": "message", "role": "assistant", "model": "claude-sonnet-5", "content": [{"type": "tool_use", "id": "toolu_9", "name": "Read", "input": {"file_path": "/tmp/vault/.env"}}]}}"#,
+    );
+    let h = TestServer::on(fixture).await;
+
+    let out = h
+        .call_ok("sessions_for_file", json!({ "path": "/tmp/vault/.env" }))
+        .await;
+    assert_eq!(out.structured["total"], 1, "{}", out.text);
+    let all = format!("{}\n{}", out.text, out.structured);
+    assert!(all.contains("planted token"), "the title is there: {all}");
+    for secret in PLANTED_SECRETS {
+        assert!(!all.contains(secret), "{secret} leaked:\n{all}");
+    }
 }
