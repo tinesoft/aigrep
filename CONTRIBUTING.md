@@ -26,7 +26,9 @@ aigrep uses a **devcontainer** for a consistent, reproducible environment.
    `Dev Containers: Reopen in Container` from the command palette).
 3. The post-create script (`.devcontainer/post-create.sh`) installs the pnpm dependencies.
 4. The container has Rust 1.96.0, Node 24 and pnpm. The crates themselves build with Rust 1.88
-   or newer (`[workspace.package] rust-version` in the root `Cargo.toml`).
+   or newer (`[workspace.package] rust-version` in the root `Cargo.toml`), which CI's "Minimum
+   Rust version" job checks. Resolver 3 keeps `cargo update` on dependency versions that support
+   it; to check locally, `cargo +1.88 check --workspace --all-targets`.
 
 Without the devcontainer: install Rust (stable), Node 24 and pnpm 10, then run `pnpm install` once
 so the git hooks work. `pnpm install` also sets `merge.ff` and `pull.ff` to `only`.

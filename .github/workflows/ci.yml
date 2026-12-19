@@ -126,6 +126,30 @@ jobs:
       - name: Index every fixture store made read-only
         run: cargo test -p aigrep-core --test read_only
 
+  # The workspace declares `rust-version` (Cargo.toml); every other job builds on stable, so this
+  # is the only check that the declared minimum still compiles. The toolchain here must match it.
+  msrv:
+    name: Minimum Rust version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.88
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            dist/target
+          key: ${{ runner.os }}-msrv-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-msrv-cargo-
+
+      - name: Check the workspace builds on the declared rust-version
+        run: cargo check --workspace --all-targets --locked
+
   fmt:
     name: Format
     runs-on: ubuntu-latest
