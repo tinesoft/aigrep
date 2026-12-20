@@ -4,7 +4,7 @@
 
 See the [semantic search spec](../spec.md), "Model and runtime", "Surfaces", and [ADR 0004](../../../docs/adr/0004-semantic-search-downloads-its-model-on-explicit-request.md).
 
-**Blocked by:** 03, 04
+**Blocked by:** 03, 11
 
 **Status:** ready-for-agent
 

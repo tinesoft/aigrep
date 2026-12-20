@@ -4,7 +4,7 @@
 
 See the [semantic search spec](../spec.md), "Ranking".
 
-**Blocked by:** 03
+**Blocked by:** 03, 04 (the conversion script, for the eval set's real model), 12
 
 **Status:** ready-for-agent
 
@@ -13,4 +13,4 @@ See the [semantic search spec](../spec.md), "Ranking".
 - [ ] RRF of similarity and bm25 ranks (k = 60 to start); Relevance from the best Hit with the recency weight
 - [ ] `-term` drops Sessions as in literal mode; a Query without free text lists by recency
 - [ ] Hit text cut around the best chunk; `ranges` for literal matches only; `similarity` in `--json`
-- [ ] An eval set of ~30 Query → Session pairs on the fixture corpus, run with the real English model behind an opt-in flag; threshold and k tuned on it
+- [ ] An eval set of ~30 Query → Session pairs on the fixture corpus, run with the real English model (converted locally by ticket 04's script, loaded with `--semantic-model <path>`) behind an opt-in flag; threshold and k tuned on it

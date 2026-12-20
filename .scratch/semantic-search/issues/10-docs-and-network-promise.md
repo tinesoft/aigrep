@@ -12,3 +12,4 @@ See the [semantic search spec](../spec.md) and [ADR 0004](../../../docs/adr/0004
 - [ ] MCP README section documents `mode: semantic`
 - [ ] `aigrep --help` texts drop "coming in v1.1"
 - [ ] The v1 and MCP specs point to this spec where they mention the stub
+- [ ] `GLOSSARY.md`: the **Match mode** entry no longer says "semantic (planned)"

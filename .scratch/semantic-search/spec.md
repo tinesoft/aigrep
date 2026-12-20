@@ -170,7 +170,7 @@ binary.
 - No-network guard: a test runs every command except `index --semantic` with networking denied.
 - Perf: `crates/aigrep-core/tests/perf.rs` gains a semantic case (200 ms on the 5k corpus, including
   query embedding with the real model when present).
-- Redaction: a fixture secret never reaches the embedder input (assert at the seam).
+- Redaction: a fixture secret never reaches what the Semantic model is given (assert at the seam).
 
 ## Out of Scope
 

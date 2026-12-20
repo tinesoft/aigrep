@@ -10,7 +10,7 @@ See the [semantic search spec](../spec.md), "Surfaces", and the design diff from
 
 - [ ] `tab` cycles `literal → regex → fuzzy → semantic` when enabled; greyed with the enable hint when not; no "coming in v1.1" left in `crates/aigrep/src`
 - [ ] Semantic searches run on Enter or 300 ms after the last keystroke; `≤200 hits`; "partial" below 100% coverage
-- [ ] The watcher embeds new Messages on half the cores at low priority; typing stays within ADR 0002 in other modes while it runs
+- [ ] Background embedding in core on a bounded thread pool (half the cores) at low priority, and the watcher uses it for new Messages; typing stays within ADR 0002 in other modes while it runs
 - [ ] Status bar coverage, Start Index block, Settings Semantic row as designed
 - [ ] `[search] mode` accepts `semantic`; when semantic is off it starts in literal without rewriting the file
 - [ ] Snapshot tests for each new state

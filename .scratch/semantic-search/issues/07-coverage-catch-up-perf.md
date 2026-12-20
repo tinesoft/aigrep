@@ -11,5 +11,4 @@ See the [semantic search spec](../spec.md), "Coverage and speed", and [ADR 0005]
 - [ ] Foreground run on all cores; stderr progress (coverage %, Messages done, time remaining); batches committed so Ctrl-C keeps the work and the next run continues
 - [ ] Headless `--mode semantic` embeds Messages without vectors first (progress on stderr, stdout clean)
 - [ ] Core exposes Semantic coverage, model id and bytes; `sources --json` gains `semantic: { model, coverage, bytes } | null`
-- [ ] A background embedder API that runs on a bounded thread pool at low priority, for the TUI watcher
 - [ ] `perf.rs` semantic case: 200 ms on the 5k corpus, query embedding included when the real model is present; first-run throughput recorded
