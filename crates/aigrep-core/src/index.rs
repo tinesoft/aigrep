@@ -811,10 +811,6 @@ fn insert(
     Ok(())
 }
 
-/// Gives every user and agent message of the visible sessions a vector from `embedder`, in
-/// batches committed one by one, after deleting the vectors another model made. The text is the
-/// index's, so already redacted. Reports (done, total) after each batch; returns how many
-/// messages were embedded.
 /// (messages with a vector from `model`, messages that should have one, bytes of those
 /// vectors), over the user and agent messages of visible sessions.
 pub(crate) fn semantic_counts(conn: &Connection, model: &str) -> Result<(usize, usize, u64)> {
@@ -841,6 +837,10 @@ pub(crate) fn delete_vectors(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Gives every user and agent message of the visible sessions a vector from `embedder`, in
+/// batches committed one by one, after deleting the vectors another model made. The text is the
+/// index's, so already redacted. Reports (done, total) after each batch; returns how many
+/// messages were embedded.
 pub(crate) fn embed_missing(
     conn: &Connection,
     embedder: &dyn crate::semantic::Embedder,
