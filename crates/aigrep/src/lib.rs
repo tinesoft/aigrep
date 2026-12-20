@@ -281,25 +281,33 @@ fn sources(json: bool) -> Result<(), Failure> {
 
 fn index(rebuild: bool) -> Result<(), Failure> {
     let mut core = Aigrep::open(env())?;
+    let line = update_index(&mut core, rebuild)?;
+    announce_newer_model(&core)?;
+    // A rebuild starts the index over, vectors included: they're recomputed with the model
+    // already installed, never downloaded again.
+    match core.semantic_status()? {
+        Some(status) if rebuild => embed_and_report(&mut core, &line, &status.model)?,
+        _ => println!("{line}"),
+    }
+    Ok(())
+}
+
+/// Brings the index up to date, or starts it over: the start of the summary line
+/// (`indexed · 3 files read · …`).
+fn update_index(core: &mut Aigrep, rebuild: bool) -> Result<String, Failure> {
     let (verb, summary) = if rebuild {
         ("rebuilt", core.rebuild(&mut |_| {})?)
     } else {
         ("indexed", core.rescan(&mut |_| {})?)
     };
-    announce_newer_model(&core)?;
-    // A rebuild starts the index over, vectors included: they're recomputed with the model
-    // already installed, never downloaded again.
-    match core.semantic_status()? {
-        Some(status) if rebuild => {
-            let embedded = progress::embed_missing(&mut core)?;
-            println!(
-                "{verb} · {} · semantic model {} · {embedded} messages embedded",
-                describe(&summary),
-                status.model
-            );
-        }
-        _ => println!("{verb} · {}", describe(&summary)),
-    }
+    Ok(format!("{verb} · {}", describe(&summary)))
+}
+
+/// Embeds every message without a vector, then prints the summary line `line` began, with the
+/// Semantic model `model`.
+fn embed_and_report(core: &mut Aigrep, line: &str, model: &str) -> Result<(), Failure> {
+    let embedded = progress::embed_missing(core)?;
+    println!("{line} · semantic model {model} · {embedded} messages embedded");
     Ok(())
 }
 
@@ -397,17 +405,8 @@ fn index_semantic(rebuild: bool, named: Option<&str>, yes: bool) -> Result<(), F
             core.install_semantic_model_as(file.path(), &model.id)?.id
         }
     };
-    let (verb, summary) = if rebuild {
-        ("rebuilt", core.rebuild(&mut |_| {})?)
-    } else {
-        ("indexed", core.rescan(&mut |_| {})?)
-    };
-    let embedded = progress::embed_missing(&mut core)?;
-    println!(
-        "{verb} · {} · semantic model {id} · {embedded} messages embedded",
-        describe(&summary),
-    );
-    Ok(())
+    let line = update_index(&mut core, rebuild)?;
+    embed_and_report(&mut core, &line, &id)
 }
 
 /// States the download (model, size, host) on stderr and asks for it. `--yes` skips the
