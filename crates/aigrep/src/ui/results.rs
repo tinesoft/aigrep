@@ -13,7 +13,7 @@ use super::canvas::{clip, width, Canvas, Rect32};
 use super::text;
 use crate::app::{App, Click, Outcome, Row};
 use crate::theme::family_name;
-use crate::ui::text::{plural, thousands};
+use crate::ui::text::{coverage_pct, plural, thousands};
 
 fn local(t: DateTime<Utc>) -> DateTime<Local> {
     t.with_timezone(&Local)
@@ -529,7 +529,19 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
             p.fg,
         ),
         ("watching", watching.0, watching.1),
-        ("semantic", "off".to_string(), p.faint),
+        match app.semantic() {
+            None => ("semantic", "off".to_string(), p.faint),
+            Some(s) if s.coverage() < 1.0 => (
+                "semantic",
+                format!("{spin} {} · {}%", s.model, coverage_pct(s)),
+                p.warn,
+            ),
+            Some(s) => (
+                "semantic",
+                format!("{} · {}", s.model, bytes(s.bytes)),
+                p.fg,
+            ),
+        },
     ];
     for (i, (k, v, col)) in rows.iter().enumerate() {
         let yy = y0 + 2 + i as i32;

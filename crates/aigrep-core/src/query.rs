@@ -611,7 +611,7 @@ pub(crate) fn semantic_text(query: &Query) -> Option<String> {
 }
 
 /// Similarity hits a semantic query keeps at most.
-const SEMANTIC_HITS: usize = 200;
+pub const SEMANTIC_HITS: usize = 200;
 
 /// A semantic-mode query. A Hit is a message whose similarity to `vector` (the embedded
 /// [`semantic_text`], compared with the vectors of `model`) is above `ranking.threshold`, at most

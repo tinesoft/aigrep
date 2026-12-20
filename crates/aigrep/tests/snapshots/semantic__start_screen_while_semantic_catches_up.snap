@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/semantic.rs
+assertion_line: 160
+expression: h.screen()
+---
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 14 sessions · 0.00s                           ⌕ Search   ◖ dark  ◆ teal   
+                                                                                                                                    
+                                                                                                                                    
+                                                          ╭─────────────╮                                                           
+                                                         ╭╯  ◉   ▲   ◉  ╰╮                                                          
+                                                         ╰╮    ▁▁▁▁▁    ╭╯                                                          
+                                                          ╰─────────────╯▙                                                          
+                                                                          ▜▙                                                        
+                                                                                                                                    
+                                                             a i g r e p                                                            
+                                           search everything you ever asked your AI agents                                          
+                                                                                                                                    
+                                                                                                                                    
+            ╭─┤ search 14 sessions · 4 harnesses · typing ├────────────────────────────────────────────────────────────╮            
+            │                                                                                                          │            
+            │                                                                                                          │            
+            │   ⌕   try  rate limit after:90d   or pick a suggestion below                                   enter ↵   │            
+            │                                                                                                          │            
+            │                                                                                                          │            
+            ╰──┤ literal · regex · fuzzy · semantic ├───────────────────────────────────────┤ semantic · 97% covered ├─╯            
+                                                                                                                                    
+                         facets  harness:cla,cdx   role:user   after:30d   project:billing   -harness:cur                           
+                                                                                                                                    
+             ▍ try                                ▍ saved                              ▍ recent                                     
+                                                                                                                                    
+              › rate limit after:90d               ctrl-s saves a search                your searches show up here                  
+              › "retry storm" role:agent                                                                                            
+              › kubeconfig harness:cdx                                                                                              
+              › migration project:billing-…                                                                                         
+              › panic!\(.*\)           regex                                                                                        
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                      or browse everything   1 results     2 split     3 tree     4 timeline     S sources                          
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+   type query  ·  enter search  ·  tab mode: literal  ·  esc leave               1–4 layout   : commands   ⚙ s settings    ? help   
+                                                                                                                                    
+   ≣ 14 sessions   ◉ 4/19 harnesses   ◫ 8 projects    index ██████ 100% · semantic 97%                   read-only · redaction on

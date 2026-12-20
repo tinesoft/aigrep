@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/semantic.rs
+assertion_line: 174
+expression: stable_screen(&mut h)
+---
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 14 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ Settings ├─────────────────────────────────────────────────────────────╮  ╭─┤ About this setting ├───────────────────────╮   
+   │                                                                          │  │                                              │   
+   │  ▍ Appearance ─────────────────────────────────────────────────────────  │  │  semantic search                             │   
+   │   theme                         dark                                     │  │  current: tiny-test · 97% covered            │   
+   │   accent                        teal                                     │  │                                              │   
+   │   open on                       start screen                             │  │  Matches messages by meaning. Turn it on     │   
+   │   results layout                results                                  │  │  with aigrep index --semantic (english, 46   │   
+   │   group results by              harness                                  │  │  MB; --semantic-model multilingual, 250 MB)  │   
+   │   sort sessions by              relevance                                │  │  and off with --no-semantic. Shows the       │   
+   │                                                                          │  │  model, coverage and disk space.             │   
+   │  ▍ Search ─────────────────────────────────────────────────────────────  │  │                                              │   
+   │   match mode                    literal                                  │  ╰──────────────────────────────────────────────╯   
+   │   case                          smart                                    │                                                     
+   │   default date range            any time                                 │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
+   │   sessions per group            3                                        │  │                                              │   
+   │                                                                          │  │  # editor = $VISUAL / $EDITOR                │   
+   │  ▍ Index ──────────────────────────────────────────────────────────────  │  │                                              │   
+   │   watch stores live             [✓] on                                   │  │  [ui]                                        │   
+   │   include subagent sessions     [✓] on                                   │  │  theme = "dark"                              │   
+   │   index location                set by AIGREP_HOME                       │  │  accent = "teal"                             │   
+   │ ▸ semantic search             ◂ tiny-test · 97% covered ▸                │  │  open_on = "start"                           │   
+   │   harness sources               open  S                                  │  │  layout = "results"                          │   
+   │                                                                          │  │  group_by = "harness"                        │   
+   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │  sort = "relevance"                          │   
+   │   redact secrets in previews    [✓] on                                   │  │                                              │   
+   │   allow R to reveal             [✓] on                                   │  │  [search]                                    │   
+   │   remember searches             [✓] on                                   │  │  mode = "literal"                            │   
+   │                                                                          │  │  case = "smart"                              │   
+   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  after = "any"                               │   
+   │   editor (e)                    $EDITOR                                  │  │  per_group = 3                               │   
+   │   new pane (w)                  auto                                     │  │                                              │   
+   │   enter does                    cd on exit                               │  │  [index]                                     │   
+   │   shell hook                    not installed                            │  │  watch = true                              ▼ │   
+   ╰──────────────────────────────────────────────────────────────────────────╯  ╰──────────────────────────────────────────────╯   
+                                                                                                                                    
+   ↑↓ setting  ·  ←→ change value  ·  enter toggle  ·  esc back  ·  t theme      1–4 layout   : commands   ⚙ s settings    ? help   
+                                                                                                                                    
+   ⌕ 0 hits   ≣ 0 sessions   ◫ 0 projects   ◉ 0/19 harnesses    index ██████ 100% · semantic 97%         read-only · redaction on

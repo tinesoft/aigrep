@@ -47,6 +47,44 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
+/// Semantic search in a [`Harness`], with the tiny test model of the core's fixtures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Semantic {
+    /// No Semantic model.
+    Off,
+    /// The model installed and every message embedded (a live harness embeds in the background).
+    Covered,
+    /// Every message embedded but one, in a session indexed after the embedding.
+    CatchingUp,
+}
+
+/// The core's tiny test model (random weights, the real file formats).
+pub fn tiny_model() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../aigrep-core/tests/fixtures/semantic/tiny")
+}
+
+/// Writes Claude Code session number `i` in `project`, with one user message `text`.
+pub fn add_claude_session(home: &Path, i: usize, project: &str, text: &str) {
+    let dir = home
+        .join(".claude/projects")
+        .join(project.replace('/', "-"));
+    fs::create_dir_all(&dir).unwrap();
+    let id = format!("{i:08}-0000-4000-8000-000000000000");
+    let line = format!(
+        concat!(
+            r#"{{"type":"user","cwd":"{p}","sessionId":"{id}","gitBranch":"main","#,
+            r#""timestamp":"2026-11-{d:02}T10:00:00.000Z","uuid":"u-{i}","#,
+            r#""message":{{"role":"user","content":"{t}"}}}}"#
+        ),
+        p = project,
+        id = id,
+        d = 1 + i % 28,
+        i = i,
+        t = text
+    );
+    fs::write(dir.join(format!("{id}.jsonl")), line + "\n").unwrap();
+}
+
 /// An `App` on a private copy of the fixture homes, with a fixed clock, UTC times, truecolor,
 /// and every project folder existing but `/tmp/gone` (orphaned).
 pub struct Harness {
@@ -109,6 +147,7 @@ impl Harness {
             &|home: &Path| copy_tree(&fixture_home("secrets"), home),
             vars,
             false,
+            Semantic::Off,
         )
     }
 
@@ -121,6 +160,7 @@ impl Harness {
             &|home: &Path| copy_tree(&fixture_home("secrets"), home),
             &[],
             false,
+            Semantic::Off,
         )
     }
 
@@ -136,21 +176,62 @@ impl Harness {
     /// The fixtures, with these extra environment variables (`SHELL`, `PATH`,
     /// `AIGREP_CD_FILE`, …) seen by the App.
     pub fn with_vars(vars: &[(&str, &str)]) -> Self {
-        Self::build_with(Config::default(), W, H, &|_| {}, vars, false)
+        Self::build_with(Config::default(), W, H, &|_| {}, vars, false, Semantic::Off)
+    }
+
+    /// The fixtures with semantic search in the state `semantic`.
+    pub fn semantic(semantic: Semantic) -> Self {
+        Self::semantic_config(semantic, Config::default())
+    }
+
+    /// [`Harness::semantic`], launched with `config`.
+    pub fn semantic_config(semantic: Semantic, config: Config) -> Self {
+        Self::build_with(config, W, H, &|_| {}, &[], false, semantic)
+    }
+
+    /// [`Harness::with_sessions`] with every message embedded.
+    pub fn semantic_with_sessions(n: usize) -> Self {
+        Self::build_with(
+            Config::default(),
+            W,
+            H,
+            &|home: &Path| {
+                for i in 0..n {
+                    let q = format!("extra rate limit question {i}");
+                    add_claude_session(home, i, &format!("/tmp/extra-{}", i % 4), &q);
+                }
+            },
+            &[],
+            false,
+            Semantic::Covered,
+        )
+    }
+
+    /// No index yet, semantic search on: a background indexer builds the index and embeds it.
+    pub fn live_semantic() -> Self {
+        Self::build_with(
+            Config::default(),
+            W,
+            H,
+            &|_| {},
+            &[],
+            true,
+            Semantic::Covered,
+        )
     }
 
     /// No index yet: the App reads while a background indexer (watching the stores) builds it.
     pub fn live() -> Self {
-        Self::build_with(Config::default(), W, H, &|_| {}, &[], true)
+        Self::build_with(Config::default(), W, H, &|_| {}, &[], true, Semantic::Off)
     }
 
     /// [`Harness::with_home`] and [`Harness::with_vars`] together.
     pub fn with_home_vars(extra: &dyn Fn(&Path), vars: &[(&str, &str)]) -> Self {
-        Self::build_with(Config::default(), W, H, extra, vars, false)
+        Self::build_with(Config::default(), W, H, extra, vars, false, Semantic::Off)
     }
 
     fn build(config: Config, w: u16, h: u16, extra: &dyn Fn(&Path)) -> Self {
-        Self::build_with(config, w, h, extra, &[], false)
+        Self::build_with(config, w, h, extra, &[], false, Semantic::Off)
     }
 
     fn build_with(
@@ -160,6 +241,7 @@ impl Harness {
         extra: &dyn Fn(&Path),
         vars: &[(&str, &str)],
         live: bool,
+        semantic: Semantic,
     ) -> Self {
         // Day grouping and every time shown use the local zone.
         std::env::set_var("TZ", "UTC");
@@ -190,6 +272,21 @@ impl Harness {
         }
         let mut core = Aigrep::open(env.clone()).unwrap();
         if !live {
+            core.rescan(&mut |_| {}).unwrap();
+        }
+        if semantic != Semantic::Off {
+            core.install_semantic_model(&tiny_model()).unwrap();
+        }
+        if semantic != Semantic::Off && !live {
+            core.embed_missing(&mut |_, _| {}).unwrap();
+        }
+        if semantic == Semantic::CatchingUp {
+            add_claude_session(
+                home.path(),
+                0,
+                "/tmp/late",
+                "a late question nobody embedded",
+            );
             core.rescan(&mut |_| {}).unwrap();
         }
         let checked: Rc<RefCell<Vec<PathBuf>>> = Rc::default();

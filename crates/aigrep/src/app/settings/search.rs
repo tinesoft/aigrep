@@ -18,11 +18,12 @@ pub(super) const ROWS: &[Setting] = &[
     Setting {
         key: Some("search.mode"),
         label: "match mode",
-        desc: "Mode a new query starts in. tab cycles literal → regex → fuzzy. Semantic search \
-               is off: enable it with aigrep index --semantic.",
+        desc: "Mode a new query starts in. tab cycles literal → regex → fuzzy → semantic. \
+               Semantic is offered once enabled; while it is off, a saved semantic starts in \
+               literal.",
         value: |app| Value::choice(app.config.search.mode.name()),
         step: |app, d| {
-            app.config.search.mode = cycle(crate::app::TUI_MODES, app.config.search.mode, d);
+            app.config.search.mode = cycle(app.modes(), app.config.search.mode, d);
             app.set_mode(app.config.search.mode);
         },
     },

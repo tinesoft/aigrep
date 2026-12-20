@@ -23,9 +23,10 @@ mod tree;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use aigrep_core::config::{Layout, OpenOn};
+use aigrep_core::semantic::SemanticStatus;
 use aigrep_core::{
     Aigrep, Error, Grouping, HarnessId, IndexStats, MatchMode, Message, Query, SessionHits,
     SessionKey, Sort,
@@ -56,19 +57,38 @@ use crate::ui::text::{ago_short, plural};
 /// The query run when the user searches with an empty box.
 pub const DEFAULT_QUERY: &str = "rate limit after:90d";
 
-/// The match modes `tab` and Settings step through. Semantic joins them in ticket 08; until then
-/// the TUI treats it as off.
-pub(crate) const TUI_MODES: &[MatchMode] =
-    &[MatchMode::Literal, MatchMode::Regex, MatchMode::Fuzzy];
+/// The match modes `tab` and Settings step through while semantic search is off.
+const MODES_OFF: &[MatchMode] = &[MatchMode::Literal, MatchMode::Regex, MatchMode::Fuzzy];
+/// The match modes `tab` and Settings step through once semantic search is on.
+const MODES_ON: &[MatchMode] = &[
+    MatchMode::Literal,
+    MatchMode::Regex,
+    MatchMode::Fuzzy,
+    MatchMode::Semantic,
+];
 
-/// `mode`, or literal when the TUI can't run it (semantic, until ticket 08).
-pub(crate) fn tui_mode(mode: MatchMode) -> MatchMode {
-    if TUI_MODES.contains(&mode) {
+/// The modes the TUI offers, semantic once it is on (a Semantic model is installed).
+fn modes(semantic_on: bool) -> &'static [MatchMode] {
+    if semantic_on {
+        MODES_ON
+    } else {
+        MODES_OFF
+    }
+}
+
+/// `mode`, or literal when the TUI can't run it (semantic while it is off). The config file
+/// keeps saying `semantic`.
+fn runnable(mode: MatchMode, semantic_on: bool) -> MatchMode {
+    if modes(semantic_on).contains(&mode) {
         mode
     } else {
         MatchMode::Literal
     }
 }
+
+/// A semantic search runs this long after the last keystroke, or on Enter (ADR 0005): typing
+/// never waits for a Query embedding.
+pub const SEMANTIC_PAUSE: Duration = Duration::from_millis(300);
 
 /// The prototype's `try` suggestions.
 const TRY: [(&str, MatchMode); 5] = [
@@ -263,6 +283,10 @@ pub struct App {
     pub(crate) modals: Vec<Modal>,
     pub(crate) query: String,
     pub(crate) mode: MatchMode,
+    /// The Semantic model and its coverage; `None` while semantic search is off.
+    pub(crate) semantic: Option<SemanticStatus>,
+    /// A semantic query typed but not run yet: when its last key was pressed.
+    typed_at: Option<Instant>,
     /// The query is focused: printable keys type into it. Every screen change sets it, because
     /// `key_event` hands keys to the query before Settings' and Sources' own handlers: left set
     /// there, it swallows their keys.
@@ -308,7 +332,8 @@ impl App {
     pub fn new(core: Aigrep, opts: AppOptions) -> Self {
         let config = Config::load(&opts.config_path);
         let (sort, grouping) = (config.ui.sort, config.ui.group_by);
-        let mode = tui_mode(config.search.mode);
+        let semantic = core.semantic_status().ok().flatten();
+        let mode = runnable(config.search.mode, semantic.is_some());
         let stats = core.stats().unwrap_or_default();
         let indexed_at = opts.now.unwrap_or_else(Utc::now);
         let mut app = App {
@@ -319,6 +344,8 @@ impl App {
             modals: vec![],
             query: String::new(),
             mode,
+            semantic,
+            typed_at: None,
             // Start opens typing: the search box takes every printable key.
             focus: true,
             sort,
@@ -369,7 +396,7 @@ impl App {
         match last {
             Some(s) => {
                 self.query = s.query;
-                self.mode = tui_mode(s.mode);
+                self.mode = self.runnable(s.mode);
                 self.focus = false;
             }
             None => self.focus = true,
@@ -413,6 +440,28 @@ impl App {
 
     pub fn mode(&self) -> MatchMode {
         self.mode
+    }
+
+    /// The installed Semantic model, its Semantic coverage and disk size; `None` while semantic
+    /// search is off.
+    pub fn semantic(&self) -> Option<&SemanticStatus> {
+        self.semantic.as_ref()
+    }
+
+    /// The match modes `tab` and Settings step through.
+    pub(crate) fn modes(&self) -> &'static [MatchMode] {
+        modes(self.semantic.is_some())
+    }
+
+    /// `mode`, or literal when the TUI can't run it.
+    pub(crate) fn runnable(&self, mode: MatchMode) -> MatchMode {
+        runnable(mode, self.semantic.is_some())
+    }
+
+    /// A semantic search that only covers part of the Messages: coverage is below 100%.
+    pub fn semantic_partial(&self) -> bool {
+        self.mode == MatchMode::Semantic
+            && self.semantic.as_ref().is_some_and(|s| s.coverage() < 1.0)
     }
 
     pub fn toast(&self) -> Option<&Toast> {
@@ -468,6 +517,9 @@ impl App {
 
     pub fn tick(&mut self) {
         self.tick += 1;
+        if self.typed_at.is_some_and(|t| t.elapsed() >= SEMANTIC_PAUSE) {
+            self.run();
+        }
         self.pump();
         self.sources_tick();
         self.fill_hits();
@@ -509,6 +561,7 @@ impl App {
             Click::CycleAccent => self.cycle_accent(),
             Click::FocusQuery => self.focus = true,
             Click::Mode(m) => self.set_mode(m),
+            Click::Semantic if self.semantic.is_some() => self.set_mode(MatchMode::Semantic),
             Click::Semantic => self.semantic_toast(),
             Click::Press(code) => {
                 // A clicked key button acts, even while the query is focused: it never types.
@@ -712,12 +765,12 @@ impl App {
             KeyCode::Backspace if self.focus => {
                 self.query.pop();
                 self.sug = None;
-                self.run();
+                self.typed();
             }
             KeyCode::Char(c) if self.focus && !ctrl => {
                 self.query.push(c);
                 self.sug = None;
-                self.run();
+                self.typed();
             }
             // Not typing: single keys are shortcuts; `/` (or a click on the box) types again.
             _ if self.focus || ctrl => {}
@@ -736,6 +789,9 @@ impl App {
         match code {
             KeyCode::Esc | KeyCode::Enter if self.query.trim().is_empty() => self.go_home(),
             KeyCode::Enter => {
+                if self.typed_at.is_some() {
+                    self.run();
+                }
                 self.focus = false;
                 self.remember_search();
             }
@@ -745,7 +801,7 @@ impl App {
                 self.query.pop();
                 self.sel = None;
                 self.tree.sel = None;
-                self.run();
+                self.typed();
             }
             KeyCode::Char('u') if ctrl => {
                 self.query.clear();
@@ -757,9 +813,19 @@ impl App {
                 self.query.push(c);
                 self.sel = None;
                 self.tree.sel = None;
-                self.run();
+                self.typed();
             }
             _ => {}
+        }
+    }
+
+    /// The query text changed: other modes search as you type; semantic waits for Enter or
+    /// [`SEMANTIC_PAUSE`] (checked on every tick).
+    fn typed(&mut self) {
+        if self.mode == MatchMode::Semantic {
+            self.typed_at = Some(Instant::now());
+        } else {
+            self.run();
         }
     }
 
@@ -789,6 +855,10 @@ impl App {
         let Outcome::Hits(results) = &self.outcome else {
             return;
         };
+        // A semantic search has no per-session hit list to load (the core finds none).
+        if self.mode == MatchMode::Semantic {
+            return;
+        }
         let mut want: Vec<(usize, usize)> = match self.screen {
             Screen::Results => self
                 .rows()
@@ -870,18 +940,14 @@ impl App {
     }
 
     fn set_mode(&mut self, mode: MatchMode) {
-        self.mode = tui_mode(mode);
+        self.mode = self.runnable(mode);
         self.sel = None;
         self.tree.sel = None;
         self.run();
     }
 
     fn cycle_mode(&mut self) {
-        self.set_mode(match self.mode {
-            MatchMode::Literal => MatchMode::Regex,
-            MatchMode::Regex => MatchMode::Fuzzy,
-            MatchMode::Fuzzy | MatchMode::Semantic => MatchMode::Literal,
-        });
+        self.set_mode(settings::cycle(self.modes(), self.mode, 1));
     }
 
     fn clear_query(&mut self) {
@@ -901,7 +967,7 @@ impl App {
     /// Runs `q` and shows the results (the prototype's `search`).
     fn search(&mut self, q: &str, mode: MatchMode) {
         self.query = q.to_string();
-        self.mode = tui_mode(mode);
+        self.mode = self.runnable(mode);
         self.screen = Screen::Results;
         self.focus = false;
         self.sel = None;
@@ -996,6 +1062,7 @@ impl App {
     /// Re-runs the query after any change to its text, mode, sort or grouping.
     fn run(&mut self) {
         let started = Instant::now();
+        self.typed_at = None;
         self.split.facets = None;
         let query = self.search_query();
         self.outcome = if !has_query(&self.query, self.mode) {
