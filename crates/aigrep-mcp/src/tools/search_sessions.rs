@@ -24,6 +24,13 @@ use crate::paging::Page;
 use crate::session::{cut, CompactSession};
 use crate::{args, paths, Server};
 
+/// What a semantic search answers while the Semantic model is not installed. The server never
+/// downloads it: only the user can, after confirming the download.
+const SEMANTIC_OFF: &str = "Semantic search is off: the Semantic model is not installed. Tell \
+                            the user that searching by meaning needs it, and ask the user to run \
+                            `aigrep index --semantic` (it downloads the model once, after they \
+                            confirm). Meanwhile, search with mode \"literal\" or \"fuzzy\".";
+
 const MAX_LIMIT: usize = 50;
 const MAX_HITS_PER_SESSION: usize = 10;
 
@@ -64,6 +71,9 @@ enum Mode {
     Regex,
     /// The text is one fuzzy pattern.
     Fuzzy,
+    /// By meaning, blended with word matching. Needs the Semantic model, which only the user
+    /// can install (`aigrep index --semantic`).
+    Semantic,
 }
 
 impl From<Mode> for MatchMode {
@@ -72,6 +82,7 @@ impl From<Mode> for MatchMode {
             Mode::Literal => MatchMode::Literal,
             Mode::Regex => MatchMode::Regex,
             Mode::Fuzzy => MatchMode::Fuzzy,
+            Mode::Semantic => MatchMode::Semantic,
         }
     }
 }
@@ -180,8 +191,14 @@ struct FoundHit {
     /// The Message cut to 600 characters around the first match, `…` marking a cut (fewer,
     /// down to 60, when the page holds over 50 Hits).
     text: String,
-    /// The matches in `text`, as `[start, end)` character offsets.
+    /// The matches in `text`, as `[start, end)` character offsets. Empty for a Hit found by
+    /// meaning alone.
     ranges: Vec<[usize; 2]>,
+    /// Semantic mode only: how close the Message is in meaning to `text`, 0 to 1 (3 decimals).
+    /// Absent for a Message found only by its words that the Semantic model doesn't read
+    /// (tool output, shell, diffs, code).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    similarity: Option<f64>,
 }
 
 #[tool_router(router = search_sessions_router, vis = "pub(crate)")]
@@ -189,7 +206,8 @@ impl Server {
     /// Searches every past AI coding Session on this machine, as aigrep's search does: free
     /// text (literal, regex or fuzzy) and filters, all combined with AND. Gives ranked
     /// Sessions, each with its best Hits, its session reference for `read_session` and its
-    /// resume command.
+    /// resume command. (What `tools/list` shows is [`description`]: it offers semantic mode
+    /// when the Semantic model is installed.)
     #[tool(output_schema = schema_for_output::<SearchSessions>())]
     async fn search_sessions(
         &self,
@@ -208,6 +226,10 @@ impl Server {
             Order::Newest => Sort::Newest,
             Order::Oldest => Sort::Oldest,
         };
+        // Complete results, as a headless search gives: every Message gets its vector first.
+        if mode == MatchMode::Semantic && !self.index.embed_missing().await? {
+            return refuse(SEMANTIC_OFF.to_string());
+        }
         let (after, before) = (input.after.clone(), input.before.clone());
         let (offset, limit, per_session) = (input.offset, input.limit, input.hits_per_session);
         let (envelope, answer) = self
@@ -285,6 +307,24 @@ impl Server {
             sessions: page.items,
         };
         success(blocks.join("\n\n"), &out)
+    }
+}
+
+/// The tool's description, as `tools/list` gives it: semantic mode is offered only while the
+/// Semantic model is installed.
+pub(crate) fn description(semantic: bool) -> &'static str {
+    if semantic {
+        "Searches every past AI coding Session on this machine, as aigrep's search does: free \
+         text and filters, all combined with AND. Free text matches literally (the default), as \
+         a regex, fuzzily, or by meaning with mode \"semantic\": use semantic when you don't \
+         know the words the user used, since it also finds Messages that share none of them, \
+         and gives each Hit its similarity. Gives ranked Sessions, each with its best Hits, its \
+         session reference for `read_session` and its resume command."
+    } else {
+        "Searches every past AI coding Session on this machine, as aigrep's search does: free \
+         text (literal, regex or fuzzy) and filters, all combined with AND. Gives ranked \
+         Sessions, each with its best Hits, its session reference for `read_session` and its \
+         resume command."
     }
 }
 
@@ -374,6 +414,10 @@ fn best(mut hits: Vec<HitMessage>, n: usize, cut_at: usize) -> Vec<FoundHit> {
                 model: h.model,
                 text,
                 ranges,
+                similarity: h
+                    .hit
+                    .similarity
+                    .map(|s| (f64::from(s) * 1000.0).round() / 1000.0),
             }
         })
         .collect()

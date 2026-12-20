@@ -105,6 +105,19 @@ impl Fixture {
         writeln!(file, "{line}").unwrap();
     }
 
+    /// Installs the tiny test Semantic model under `AIGREP_HOME`, as `aigrep index --semantic
+    /// --semantic-model <path>` does, without embedding anything.
+    pub fn install_semantic_model(&self) {
+        let mut core = aigrep_core::Aigrep::open(self.env()).unwrap();
+        core.install_semantic_model(&fixture_root().join("semantic/tiny"))
+            .unwrap();
+    }
+
+    /// The folder Semantic models are installed in (absent until one is).
+    pub fn semantic_dir(&self) -> PathBuf {
+        self.env().semantic_dir()
+    }
+
     /// Writes `config.toml` where the server reads it (`AIGREP_HOME`).
     pub fn write_config(&self, toml: &str) {
         fs::write(self.aigrep_home.path().join("config.toml"), toml).unwrap();
