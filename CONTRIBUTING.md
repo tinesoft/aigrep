@@ -289,7 +289,7 @@ The very first release (1.0.0) only runs by hand: **Actions → Release → Run 
 
 The Semantic models aren't released with aigrep: they live under their own GitHub release tag,
 `semantic-models-v1`, so a model isn't uploaded again with every aigrep release (ADR 0004).
-`tools/scripts/semantic-models.json` pins each model's Hugging Face revision and source sha256 and
+`crates/aigrep-core/semantic-models.json` pins each model's Hugging Face revision and source sha256 and
 records the asset aigrep downloads. To rebuild the assets:
 
 ```sh

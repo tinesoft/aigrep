@@ -136,14 +136,115 @@ impl Manifest {
     }
 }
 
-/// The similarity thresholds of the pinned Semantic models, tuned on the eval set
-/// (`tests/semantic_eval.rs`). They mirror `tools/scripts/semantic-models.json`; a test keeps
-/// the two in step.
-const THRESHOLDS: &[(&str, f32)] = &[("english", 0.57), ("multilingual", 0.81)];
-
 /// The built-in similarity threshold of the pinned model `id`; `None` for any other model.
 pub fn builtin_threshold(id: &str) -> Option<f32> {
-    THRESHOLDS.iter().find(|(m, _)| *m == id).map(|(_, t)| *t)
+    Pinned::builtin().model(id).and_then(|m| m.threshold)
+}
+
+/// The Semantic models this aigrep version pins (`semantic-models.json`, written by
+/// `tools/scripts/semantic-models.mjs`): what `aigrep index --semantic` may download, and the
+/// sha256 each download must have (ADR 0004).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Pinned {
+    /// The release tag the assets live under (`semantic-models-v1`).
+    pub generation: String,
+    /// The default model first.
+    pub models: Vec<PinnedModel>,
+}
+
+/// One pinned Semantic model.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PinnedModel {
+    /// `english` or `multilingual`: the id its vectors are tagged with.
+    pub id: String,
+    pub source: PinnedSource,
+    /// The similarity a Message needs to be a Hit, tuned on the eval set.
+    #[serde(default)]
+    pub threshold: Option<f32>,
+    /// The file to download.
+    pub asset: Asset,
+    /// The files inside the asset.
+    pub files: Vec<ManifestFile>,
+}
+
+/// Where a pinned model comes from.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PinnedSource {
+    /// The Hugging Face repository (`Snowflake/snowflake-arctic-embed-xs`).
+    pub repo: String,
+}
+
+/// A downloadable model file: a tar holding the model's files.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Asset {
+    pub name: String,
+    pub url: String,
+    /// In bytes.
+    pub size: u64,
+    /// Lowercase hex.
+    pub sha256: String,
+}
+
+impl Asset {
+    /// The host the download starts from (`github.com`), as the confirmation prompt names it.
+    pub fn host(&self) -> &str {
+        let rest = self.url.split_once("://").map_or(&*self.url, |(_, r)| r);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+        if host.starts_with('[') {
+            return host.split_inclusive(']').next().unwrap_or(host);
+        }
+        host.split(':').next().unwrap_or(host)
+    }
+}
+
+/// The pinned models compiled into this aigrep.
+const PINNED: &str = include_str!("../semantic-models.json");
+
+/// Replaces the pinned models with the ones in this JSON file, in the same format: only for
+/// tests, which serve the tiny model from a local HTTP server.
+pub const PINNED_OVERRIDE: &str = "AIGREP_SEMANTIC_MODELS";
+
+impl Pinned {
+    /// The models this aigrep version pins.
+    pub fn builtin() -> &'static Pinned {
+        static BUILTIN: std::sync::OnceLock<Pinned> = std::sync::OnceLock::new();
+        BUILTIN.get_or_init(|| serde_json::from_str(PINNED).expect("semantic-models.json parses"))
+    }
+
+    /// The pinned models as `env` sees them: the built-in ones, unless [`PINNED_OVERRIDE`] names
+    /// a file.
+    pub fn for_env(env: &Env) -> Result<Pinned> {
+        let Some(path) = env.var(PINNED_OVERRIDE) else {
+            return Ok(Pinned::builtin().clone());
+        };
+        let text = fs::read_to_string(path)?;
+        serde_json::from_str(&text).map_err(|e| Error::Semantic(format!("{path}: {e}")))
+    }
+
+    /// The model `index --semantic` installs when none is named: the first one.
+    pub fn default_model(&self) -> &PinnedModel {
+        &self.models[0]
+    }
+
+    /// The pinned model `id`.
+    pub fn model(&self, id: &str) -> Option<&PinnedModel> {
+        self.models.iter().find(|m| m.id == id)
+    }
+}
+
+impl PinnedModel {
+    /// Whether `installed` is this model, file for file: a model with the same id but other files
+    /// is an older (or newer) version.
+    pub fn is_installed_as(&self, installed: &Manifest) -> bool {
+        self.id == installed.id
+            && self.files.iter().all(|pinned| {
+                installed
+                    .files
+                    .iter()
+                    .any(|f| f.name == pinned.name && f.sha256 == pinned.sha256)
+            })
+    }
 }
 
 /// The reciprocal-rank fusion constant: a Hit's score is `Σ 1 / (RRF_K + rank)` over its
@@ -341,7 +442,16 @@ fn unpack(source: &Path, into: &Path) -> Result<()> {
     Ok(())
 }
 
-fn sha256(path: &Path) -> Result<String> {
+/// Removes the Semantic model folder with everything in it (the model, unfinished installs).
+pub(crate) fn remove_all(env: &Env) -> Result<()> {
+    match fs::remove_dir_all(env.semantic_dir()) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+/// The lowercase hex sha256 of the file at `path`.
+pub fn sha256(path: &Path) -> Result<String> {
     let mut file = fs::File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0; 1 << 16];

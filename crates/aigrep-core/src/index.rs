@@ -835,6 +835,12 @@ pub(crate) fn semantic_counts(conn: &Connection, model: &str) -> Result<(usize, 
     Ok((embedded as usize, total as usize, bytes as u64))
 }
 
+/// Deletes every vector, of every model.
+pub(crate) fn delete_vectors(conn: &Connection) -> Result<()> {
+    conn.execute("DELETE FROM vectors", [])?;
+    Ok(())
+}
+
 pub(crate) fn embed_missing(
     conn: &Connection,
     embedder: &dyn crate::semantic::Embedder,

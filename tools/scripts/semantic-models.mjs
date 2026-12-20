@@ -1,12 +1,12 @@
 // Converts the pinned Semantic models to aigrep's release assets (spec: .scratch/semantic-search,
-// ADR 0004 and 0006). For each model in semantic-models.json it downloads the source files from
+// ADR 0004 and 0006). For each model in crates/aigrep-core/semantic-models.json it downloads the source files from
 // Hugging Face at the pinned revision, checks their sha256 and the licence in the README at that
 // revision, converts the weights to f16 safetensors, packs one tar with the tokenizer, LICENSE and
 // NOTICE, and prints its size and sha256. Nothing is uploaded: that's a maintainer's step.
 //
 //   node tools/scripts/semantic-models.mjs --out <dir> [--cache <dir>] [--only <id>] [--write]
 //
-// --write records the asset and file sizes and sha256 in semantic-models.json, and pins the
+// --write records the asset and file sizes and sha256 in crates/aigrep-core/semantic-models.json, and pins the
 // source sha256 of any source file still pinned as null. Without it the manifest is only read,
 // and a source file that doesn't match its pin stops the run.
 import {
@@ -23,7 +23,10 @@ import { parseArgs } from 'node:util';
 import { buildAsset } from './semantic-models/pack.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const manifestPath = path.join(here, 'semantic-models.json');
+const manifestPath = path.join(
+    here,
+    '../../crates/aigrep-core/semantic-models.json',
+);
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 
 const { values: args } = parseArgs({

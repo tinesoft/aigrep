@@ -251,10 +251,26 @@ impl Aigrep {
 
     /// Installs the Semantic model in `source` (a tar file or a folder) under
     /// [`Env::semantic_dir`], replacing any other; see [`semantic::install`].
+    /// Every vector goes unless the model installed before had the very same files: vectors of
+    /// two models (or two versions of one) can't be compared.
     pub fn install_semantic_model(&mut self, source: &Path) -> Result<semantic::Manifest> {
+        let before = semantic::installed(&self.env)?;
         let manifest = semantic::install(&self.env, source)?;
         *self.semantic.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        if before.is_none_or(|b| b.id != manifest.id || b.files != manifest.files) {
+            index::delete_vectors(&self.index.conn)?;
+        }
         Ok(manifest)
+    }
+
+    /// Turns semantic search off: deletes the Semantic model and every vector. Returns what
+    /// was there, `None` when semantic search was already off.
+    pub fn remove_semantic_model(&mut self) -> Result<Option<semantic::SemanticStatus>> {
+        let status = self.semantic_status()?;
+        *self.semantic.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        index::delete_vectors(&self.index.conn)?;
+        semantic::remove_all(&self.env)?;
+        Ok(status)
     }
 
     /// Every hit `query` has in one session, uncapped, in message order: for a session listed

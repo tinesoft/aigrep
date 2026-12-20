@@ -56,7 +56,7 @@ aigrep's binaries or packages: aigrep downloads the one you choose from its `sem
 GitHub release, after you confirm. Each download is converted to f16 by
 `tools/scripts/semantic-models.mjs` and carries the model's full licence (`LICENSE`) and a `NOTICE`
 naming its source revision and that change. The pinned revisions are in
-`tools/scripts/semantic-models.json`.
+`crates/aigrep-core/semantic-models.json`.
 
 - **english**: [snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs)
   by Snowflake · Apache License 2.0

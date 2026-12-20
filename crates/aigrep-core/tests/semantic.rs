@@ -892,8 +892,7 @@ fn with_a_low_threshold_messages_count_by_meaning_alone_up_to_200() {
 
 #[test]
 fn the_built_in_thresholds_are_the_manifests() {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/scripts/semantic-models.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("semantic-models.json");
     let json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     for model in json["models"].as_array().unwrap() {
@@ -933,4 +932,96 @@ fn a_hit_by_meaning_alone_shows_its_best_chunk_of_a_long_message() {
     // The text is the best chunk; `best_chunk` still points into the whole message.
     assert_eq!(hit.text, long[chunk]);
     assert!(hit.text.len() < long.len());
+}
+
+#[test]
+fn a_new_version_of_the_same_model_drops_every_vector_of_the_old_one() {
+    let fx = Fixture::new("cla");
+    let mut core = semantic(&fx);
+    assert_eq!(core.semantic_status().unwrap().unwrap().coverage(), 1.0);
+
+    // Same id, other files: its vectors can't be compared with the old ones.
+    let newer = tempfile::TempDir::new().unwrap();
+    tiny_model_with(newer.path(), |_| {});
+    std::fs::write(newer.path().join("NOTICE"), "v2").unwrap();
+    core.install_semantic_model(newer.path()).unwrap();
+    let status = core.semantic_status().unwrap().unwrap();
+    assert_eq!(status.model, "tiny-test");
+    assert_eq!(status.embedded, 0);
+    assert!(core.embed_missing(&mut |_, _| {}).unwrap() > 0);
+
+    // The very same files again keep them.
+    core.install_semantic_model(newer.path()).unwrap();
+    assert_eq!(core.semantic_status().unwrap().unwrap().coverage(), 1.0);
+}
+
+#[test]
+fn turning_semantic_search_off_deletes_the_model_and_every_vector() {
+    let fx = Fixture::new("cla");
+    let mut core = semantic(&fx);
+    let status = core.semantic_status().unwrap().unwrap();
+
+    let removed = core.remove_semantic_model().unwrap();
+    assert_eq!(removed, Some(status));
+    assert!(core.semantic_status().unwrap().is_none());
+    assert!(!fx.env().semantic_dir().exists());
+    assert!(matches!(
+        core.search(&semantic_query(WHY)),
+        Err(Error::SemanticOff)
+    ));
+    // Turned on again, nothing is left from before.
+    let scratch = tempfile::TempDir::new().unwrap();
+    core.install_semantic_model(&tiny_model_tar(scratch.path()))
+        .unwrap();
+    assert_eq!(core.semantic_status().unwrap().unwrap().embedded, 0);
+
+    assert_eq!(
+        core.remove_semantic_model().unwrap().map(|s| s.embedded),
+        Some(0)
+    );
+    assert_eq!(core.remove_semantic_model().unwrap(), None);
+}
+
+#[test]
+fn the_pinned_models_are_english_by_default_and_multilingual_from_aigreps_release() {
+    let pinned = aigrep_core::semantic::Pinned::builtin();
+    let ids: Vec<&str> = pinned.models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["english", "multilingual"]);
+    assert_eq!(pinned.default_model().id, "english");
+    let english = pinned.model("english").unwrap();
+    assert_eq!(english.source.repo, "Snowflake/snowflake-arctic-embed-xs");
+    assert_eq!(english.asset.size, 45_872_128);
+    assert_eq!(
+        english.asset.url,
+        "https://github.com/tinesoft/aigrep/releases/download/semantic-models-v1/aigrep-semantic-english-v1.tar"
+    );
+    assert_eq!(english.asset.host(), "github.com");
+    assert_eq!(
+        pinned.model("multilingual").unwrap().asset.size,
+        252_425_216
+    );
+    assert!(pinned.model("local").is_none());
+}
+
+#[test]
+fn an_installed_model_is_current_when_its_files_are_the_pinned_ones() {
+    let fx = Fixture::new("cla");
+    let mut core = indexed(&fx);
+    let scratch = tempfile::TempDir::new().unwrap();
+    let installed = core
+        .install_semantic_model(&tiny_model_tar(scratch.path()))
+        .unwrap();
+    let mut pinned: aigrep_core::semantic::PinnedModel = serde_json::from_value(serde_json::json!({
+        "id": "tiny-test",
+        "source": { "repo": "aigrep/tiny" },
+        "asset": { "name": "tiny.tar", "url": "http://127.0.0.1/tiny.tar", "size": 1, "sha256": "00" },
+        "files": installed.files,
+    }))
+    .unwrap();
+    assert!(pinned.is_installed_as(&installed));
+    pinned.files[0].sha256 = "0".repeat(64);
+    assert!(!pinned.is_installed_as(&installed));
+    pinned.files = installed.files.clone();
+    pinned.id = "english".into();
+    assert!(!pinned.is_installed_as(&installed));
 }
