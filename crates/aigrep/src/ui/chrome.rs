@@ -10,7 +10,7 @@ use super::canvas::{clip, width, Canvas, Rect32};
 use super::text;
 use crate::app::{App, Click, Modal, Outcome, Screen, SplitFocus, ToastKind};
 use crate::theme::ThemeMode;
-use crate::ui::text::{catching_up, count, coverage_pct, plural, thousands};
+use crate::ui::text::{count, coverage_pct, plural, thousands};
 
 /// `(◉)╲`, the inline mark.
 fn inline_mark(c: &mut Canvas, x: i32, y: i32) {
@@ -205,7 +205,7 @@ pub fn query(c: &mut Canvas, app: &mut App) {
             "semantic off · enable with aigrep index --semantic".to_string(),
             p.faint,
         ),
-        Some(s) if s.coverage() < 1.0 => (
+        Some(s) if s.is_catching_up() => (
             format!("semantic · {} · {}% covered", s.model, coverage_pct(s)),
             p.warn,
         ),
@@ -668,7 +668,7 @@ pub fn status(c: &mut Canvas, app: &mut App) {
         (fraction * 100.0).floor() as u32,
         aigrep_core::format::ago(app.now(), app.indexed_at)
     );
-    if let Some(s) = app.semantic().filter(|s| catching_up(Some(s))) {
+    if let Some(s) = app.semantic().filter(|s| s.is_catching_up()) {
         // Semantic coverage while catching up: a shorter index bar makes room.
         let pct = format!("{}% · ", (fraction * 100.0).floor() as u32);
         let sem = format!("semantic {}%", coverage_pct(s));

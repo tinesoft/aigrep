@@ -461,7 +461,7 @@ impl App {
     /// A semantic search that only covers part of the Messages: coverage is below 100%.
     pub fn semantic_partial(&self) -> bool {
         self.mode == MatchMode::Semantic
-            && self.semantic.as_ref().is_some_and(|s| s.coverage() < 1.0)
+            && self.semantic.as_ref().is_some_and(|s| s.is_catching_up())
     }
 
     pub fn toast(&self) -> Option<&Toast> {

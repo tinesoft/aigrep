@@ -191,11 +191,6 @@ pub fn coverage_pct(s: &aigrep_core::semantic::SemanticStatus) -> u32 {
     (s.coverage() * 100.0).floor() as u32
 }
 
-/// Whether semantic search is catching up: on, with coverage below 100%.
-pub fn catching_up(s: Option<&aigrep_core::semantic::SemanticStatus>) -> bool {
-    s.is_some_and(|s| s.coverage() < 1.0)
-}
-
 /// A result count: `4,812`, or `≥4,812` when the search was `partial` (a lower bound).
 pub fn count(n: usize, partial: bool) -> String {
     if partial {

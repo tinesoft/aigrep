@@ -531,7 +531,7 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
         ("watching", watching.0, watching.1),
         match app.semantic() {
             None => ("semantic", "off".to_string(), p.faint),
-            Some(s) if s.coverage() < 1.0 => (
+            Some(s) if s.is_catching_up() => (
                 "semantic",
                 format!("{spin} {} · {}%", s.model, coverage_pct(s)),
                 p.warn,

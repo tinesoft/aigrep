@@ -292,6 +292,11 @@ impl SemanticStatus {
             self.embedded as f64 / self.total as f64
         }
     }
+
+    /// Whether aigrep is still catching up: Semantic coverage below 100%.
+    pub fn is_catching_up(&self) -> bool {
+        self.coverage() < 1.0
+    }
 }
 
 /// The installed model's manifest, or `None` when semantic search is off.

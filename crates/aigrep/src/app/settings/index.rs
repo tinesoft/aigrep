@@ -75,7 +75,7 @@ pub(super) const ROWS: &[Setting] = &[
                 text: "off · aigrep index --semantic".into(),
                 tone: Tone::Off,
             },
-            Some(s) if s.coverage() < 1.0 => Value::choice(format!(
+            Some(s) if s.is_catching_up() => Value::choice(format!(
                 "{} · {}% covered",
                 s.model,
                 coverage_pct(s)

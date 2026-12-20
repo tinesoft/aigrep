@@ -127,7 +127,7 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
             "semantic off · aigrep index --semantic".to_string(),
             p.faint,
         ),
-        Some(s) if s.coverage() < 1.0 => {
+        Some(s) if s.is_catching_up() => {
             (format!("semantic · {}% covered", coverage_pct(s)), p.warn)
         }
         Some(s) => (format!("semantic · {}", s.model), p.faint),
