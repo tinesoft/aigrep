@@ -283,7 +283,9 @@ fn no_semantic_deletes_the_model_and_every_vector() {
     assert!(m.run(&["index", "--semantic", "--yes"]).status.success());
     let out = m.run(&["index", "--no-semantic"]);
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(text(&out.stdout).starts_with("semantic search off · deleted the english model"));
+    assert!(
+        text(&out.stdout).starts_with("semantic search off · deleted the english Semantic model")
+    );
     assert!(m.installed().is_empty());
     assert_eq!(m.semantic(), serde_json::Value::Null);
     let out = m.run(&["--mode", "semantic", "rate limit"]);

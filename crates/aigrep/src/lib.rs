@@ -399,7 +399,7 @@ fn index_semantic(rebuild: bool, named: Option<&str>, yes: bool) -> Result<(), F
                 core.remove_semantic_model()?;
                 return Err(Failure::Other(
                     format!(
-                        "the {} download holds the model `{}`: nothing kept",
+                        "the {} download holds the Semantic model `{}`: nothing kept",
                         model.id, manifest.id
                     )
                     .into(),
@@ -480,7 +480,7 @@ fn index_no_semantic() -> Result<(), Failure> {
     let mut core = Aigrep::open(env())?;
     match core.remove_semantic_model()? {
         Some(status) => println!(
-            "semantic search off · deleted the {} model and its vectors ({})",
+            "semantic search off · deleted the {} Semantic model and its vectors ({})",
             status.model,
             download::size(status.bytes)
         ),

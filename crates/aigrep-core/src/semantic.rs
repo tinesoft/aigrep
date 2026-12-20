@@ -365,7 +365,10 @@ pub fn install(env: &Env, source: &Path) -> Result<Manifest> {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
         || spec.id.starts_with('.')
     {
-        return Err(Error::Semantic(format!("bad model id `{}`", spec.id)));
+        return Err(Error::Semantic(format!(
+            "bad Semantic model id `{}`",
+            spec.id
+        )));
     }
     let mut files = vec![];
     for name in REQUIRED.iter().chain(&OPTIONAL) {
@@ -393,7 +396,7 @@ pub fn install(env: &Env, source: &Path) -> Result<Manifest> {
     let dims = model.embed(&["aigrep"])?[0].len();
     if spec.dims.is_some_and(|d| d != dims) {
         return Err(Error::Semantic(format!(
-            "{SPEC} says {} dimensions, the model gives {dims}",
+            "{SPEC} says {} dimensions, the Semantic model gives {dims}",
             spec.dims.unwrap_or_default()
         )));
     }
@@ -592,7 +595,7 @@ impl SemanticModel {
         let vector = self
             .embed(&[&prefixed])?
             .pop()
-            .ok_or_else(|| Error::Semantic("the model gave no vector".into()))?;
+            .ok_or_else(|| Error::Semantic("the Semantic model gave no vector".into()))?;
         *last = Some((text.to_owned(), vector.clone()));
         Ok(vector)
     }
