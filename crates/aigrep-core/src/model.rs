@@ -295,4 +295,8 @@ pub struct Hit {
     pub msg_idx: u32,
     pub ranges: Vec<Range<usize>>,
     pub score: f32,
+    /// In semantic mode, the byte range of the message text whose vector matched best (a long
+    /// message is embedded in overlapping chunks); `None` in the other modes.
+    #[serde(skip)]
+    pub best_chunk: Option<Range<usize>>,
 }

@@ -7,6 +7,7 @@
 
 use std::fs;
 use std::io::Read;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use candle_core::{DType, Device, IndexOp, Tensor, D};
@@ -36,8 +37,12 @@ const OPTIONAL: [&str; 3] = [SPEC, "LICENSE", "NOTICE"];
 /// Tokens a model reads by default (both pinned models read 512).
 const MAX_TOKENS: usize = 512;
 
-/// Messages embedded per forward pass.
+/// Messages embedded per committed batch, and texts per forward pass.
 pub(crate) const BATCH: usize = 32;
+
+/// Tokens two neighbouring chunks of a long message share, so that a sentence cut by a chunk
+/// border is whole in one of them.
+const OVERLAP: usize = 64;
 
 /// How a model turns its token vectors into one vector per text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,10 +68,10 @@ pub struct ModelSpec {
     pub max_tokens: usize,
     #[serde(default)]
     pub pooling: Pooling,
-    /// Put before a Query's text (applied from ticket 12).
+    /// Put before a Query's text (`query: ` for e5).
     #[serde(default)]
     pub query_prefix: String,
-    /// Put before a Message's text (applied from ticket 12).
+    /// Put before each chunk of a Message's text (`passage: ` for e5).
     #[serde(default)]
     pub passage_prefix: String,
 }
@@ -287,8 +292,23 @@ fn sha256(path: &Path) -> Result<String> {
 pub trait Embedder {
     /// The model id the vectors are tagged with.
     fn id(&self) -> &str;
-    /// One L2-normalised vector per text, from its first tokens only (the model's limit).
+    /// One L2-normalised vector per text, from its first tokens only (the model's limit). The
+    /// texts are embedded as given: prefixes are the caller's.
     fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>>;
+    /// Byte ranges of `text` that together cover it, each short enough for the model once the
+    /// passage prefix is put before it; neighbours overlap. A text within the model's limit is
+    /// one chunk. By default, the whole text.
+    fn chunks(&self, text: &str) -> Result<Vec<Range<usize>>> {
+        Ok(std::iter::once(0..text.len()).collect())
+    }
+    /// Put before a Query's text before it is embedded.
+    fn query_prefix(&self) -> &str {
+        ""
+    }
+    /// Put before each chunk of a Message's text before it is embedded.
+    fn passage_prefix(&self) -> &str {
+        ""
+    }
 }
 
 /// A loaded Semantic model: BERT on candle's CPU backend, with its tokenizer.
@@ -296,6 +316,11 @@ pub struct SemanticModel {
     manifest: Manifest,
     model: BertModel,
     tokenizer: Tokenizer,
+    /// The tokenizer without truncation or padding, to cut long texts into chunks.
+    chunker: Tokenizer,
+    /// The tokens of text a chunk holds: the model's limit less the special tokens and the
+    /// passage prefix.
+    window: usize,
 }
 
 impl std::fmt::Debug for SemanticModel {
@@ -325,7 +350,22 @@ impl SemanticModel {
         let model = BertModel::load(vb, &config).map_err(|e| bad(WEIGHTS, &e))?;
         let mut tokenizer =
             Tokenizer::from_file(dir.join(TOKENIZER)).map_err(|e| bad(TOKENIZER, &e))?;
+        let mut chunker = tokenizer.clone();
+        chunker
+            .with_truncation(None)
+            .map_err(|e| bad(TOKENIZER, &e))?;
+        chunker.with_padding(None);
+        let count = |text: &str, special: bool| {
+            chunker
+                .encode(text, special)
+                .map(|e| e.len())
+                .map_err(|e| bad(TOKENIZER, &e))
+        };
         let max_length = manifest.max_tokens.min(config.max_position_embeddings);
+        let window = max_length
+            .saturating_sub(count("", true)?)
+            .saturating_sub(count(&manifest.passage_prefix, false)?)
+            .max(1);
         tokenizer
             .with_truncation(Some(TruncationParams {
                 max_length,
@@ -346,6 +386,8 @@ impl SemanticModel {
             manifest,
             model,
             tokenizer,
+            chunker,
+            window,
         })
     }
 
@@ -395,6 +437,75 @@ impl Embedder for SemanticModel {
         }
         self.forward(texts)
             .map_err(|e| Error::Semantic(format!("embedding failed: {e}")))
+    }
+
+    fn chunks(&self, text: &str) -> Result<Vec<Range<usize>>> {
+        let encoding = self
+            .chunker
+            .encode(text, false)
+            .map_err(|e| Error::Semantic(format!("tokenizing failed: {e}")))?;
+        Ok(chunk_ranges(
+            text,
+            encoding.get_offsets(),
+            self.window,
+            OVERLAP.min(self.window / 4),
+        ))
+    }
+
+    fn query_prefix(&self) -> &str {
+        &self.manifest.query_prefix
+    }
+
+    fn passage_prefix(&self) -> &str {
+        &self.manifest.passage_prefix
+    }
+}
+
+/// Cuts `text`, whose tokens span the byte `offsets`, into ranges of at most `window` tokens,
+/// each sharing `overlap` tokens with the next. The first starts at 0 and the last ends at the
+/// end of the text, so nothing between tokens is lost either.
+fn chunk_ranges(
+    text: &str,
+    offsets: &[(usize, usize)],
+    window: usize,
+    overlap: usize,
+) -> Vec<Range<usize>> {
+    let n = offsets.len();
+    if n <= window {
+        return std::iter::once(0..text.len()).collect();
+    }
+    let floor = |mut i: usize| {
+        while !text.is_char_boundary(i) {
+            i -= 1;
+        }
+        i
+    };
+    let ceil = |mut i: usize| {
+        while !text.is_char_boundary(i) {
+            i += 1;
+        }
+        i
+    };
+    let step = window - overlap;
+    let mut out = vec![];
+    let mut first = 0;
+    loop {
+        let last = (first + window).min(n);
+        let start = if first == 0 {
+            0
+        } else {
+            floor(offsets[first].0)
+        };
+        let end = if last == n {
+            text.len()
+        } else {
+            ceil(offsets[last - 1].1)
+        };
+        out.push(start..end);
+        if last == n {
+            return out;
+        }
+        first += step;
     }
 }
 

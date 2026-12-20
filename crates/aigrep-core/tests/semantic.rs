@@ -296,6 +296,18 @@ impl Embedder for Watching<'_> {
             .extend(texts.iter().map(|t| t.to_string()));
         self.model.embed(texts)
     }
+
+    fn chunks(&self, text: &str) -> aigrep_core::Result<Vec<std::ops::Range<usize>>> {
+        self.model.chunks(text)
+    }
+
+    fn query_prefix(&self) -> &str {
+        self.model.query_prefix()
+    }
+
+    fn passage_prefix(&self) -> &str {
+        self.model.passage_prefix()
+    }
 }
 
 /// The fake secrets planted in `fixtures/secrets` (random; not real credentials).
@@ -385,6 +397,67 @@ fn a_session_leaving_the_index_takes_its_vectors_with_it() {
         .flat_map(|g| &g.sessions)
         .any(|s| s.session.key.id == session));
     assert_eq!(core.embed_missing(&mut |_, _| {}).unwrap(), 0);
+}
+
+/// Writes a Claude Code session `sid` under `fx`'s home holding one user message per text.
+fn claude_session(fx: &Fixture, sid: &str, texts: &[&str]) -> PathBuf {
+    let dir = fx.home.path().join(".claude/projects/-tmp-long");
+    std::fs::create_dir_all(&dir).unwrap();
+    let lines: Vec<String> = texts
+        .iter()
+        .enumerate()
+        .map(|(i, text)| {
+            serde_json::json!({
+                "parentUuid": null, "isSidechain": false, "userType": "external",
+                "cwd": "/tmp/long", "sessionId": sid, "version": "2.1.341",
+                "timestamp": format!("2026-11-03T10:{i:02}:00.000Z"),
+                "uuid": format!("u-{i}"), "type": "user",
+                "message": {"role": "user", "content": text},
+            })
+            .to_string()
+        })
+        .collect();
+    let path = dir.join(format!("{sid}.jsonl"));
+    std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+    path
+}
+
+/// Filler past the model's 512 tokens, every line distinct: `line 0 . line 1 . …`.
+fn filler(lines: usize) -> String {
+    (0..lines).map(|i| format!("line {i} . ")).collect()
+}
+
+const TAIL: &str = "the client retry has no backoff";
+
+#[test]
+fn a_query_matching_only_the_end_of_a_long_message_finds_it() {
+    let fx = Fixture::empty();
+    let head = filler(150);
+    let long = format!("{head}{}", format!("{TAIL} . ").repeat(30));
+    let control = format!("{head}{}", "auth token expired . ".repeat(30));
+    claude_session(
+        &fx,
+        "66666666-6666-4666-8666-666666666666",
+        &[&long, &control],
+    );
+    let core = semantic(&fx);
+    let results = core.search(&semantic_query(TAIL)).unwrap();
+    let best = results
+        .groups
+        .iter()
+        .flat_map(|g| &g.sessions)
+        .flat_map(|s| &s.hits)
+        .max_by(|a, b| a.hit.score.total_cmp(&b.hit.score))
+        .unwrap();
+    assert_eq!(best.text, long);
+    // The caller knows which part of the text matched: the end, not the start.
+    let chunk = best
+        .hit
+        .best_chunk
+        .clone()
+        .expect("a semantic hit has a best chunk");
+    assert!(chunk.start > 0 && chunk.end == long.len(), "{chunk:?}");
+    assert!(best.text[chunk].contains(TAIL));
 }
 
 /// Regenerates `fixtures/semantic/tiny`: a 1-layer, 16-wide BERT with random weights stored as
@@ -490,4 +563,137 @@ fn regenerate_the_tiny_test_model() {
         serde_json::to_string_pretty(&spec).unwrap(),
     )
     .unwrap();
+}
+
+#[test]
+fn a_long_message_is_embedded_in_overlapping_chunks_that_never_carry_a_secret() {
+    let fx = Fixture::empty();
+    let sid = "77777777-7777-4777-8777-777777777777";
+    // The secret sits past the first 512 tokens: only a later chunk holds its place.
+    let tail: String = (0..60).map(|i| format!("end {i} . ")).collect();
+    let long = format!("{}planted token {} . {tail}", filler(150), PLANTED[0]);
+    let file = claude_session(&fx, sid, &[&long, "a short one"]);
+    let mut core = indexed(&fx);
+    core.install_semantic_model(&tiny_model()).unwrap();
+    let model = SemanticModel::installed(&fx.env()).unwrap().unwrap();
+    let watching = Watching {
+        model: &model,
+        given: Default::default(),
+    };
+    assert_eq!(
+        core.embed_missing_with(&watching, &mut |_, _| {}).unwrap(),
+        2
+    );
+    let given = watching.given.into_inner();
+    let (chunks, short): (Vec<&String>, Vec<&String>) =
+        given.iter().partition(|t| *t != "a short one");
+    assert_eq!(short, ["a short one"]);
+    assert!(chunks.len() >= 2, "{chunks:?}");
+    let redacted = long.replace(PLANTED[0], "ghp_…████████");
+    assert!(redacted.starts_with(chunks[0].as_str()));
+    assert!(redacted.ends_with(chunks.last().unwrap().as_str()));
+    for pair in chunks.windows(2) {
+        let (a, b) = (
+            redacted.find(pair[0].as_str()).unwrap(),
+            redacted.find(pair[1].as_str()).unwrap(),
+        );
+        assert!(
+            a < b && b < a + pair[0].len(),
+            "chunks {a} and {b} don't overlap"
+        );
+    }
+    assert!(chunks
+        .iter()
+        .any(|c| c.contains("planted token ghp_…████████")));
+    for text in &given {
+        assert!(!text.contains(PLANTED[0]), "the secret reached the model");
+    }
+
+    // Every chunk goes with its Session.
+    std::fs::remove_file(file).unwrap();
+    core.rescan(&mut |_| {}).unwrap();
+    let results = core.search(&semantic_query("planted token")).unwrap();
+    assert!(hits(&results).is_empty(), "{:?}", hits(&results));
+}
+
+/// A copy of the tiny model in `dir` whose `aigrep-model.json` asks for e5's prefixes.
+fn tiny_e5_model(dir: &Path) -> PathBuf {
+    for entry in std::fs::read_dir(tiny_model()).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+    }
+    let spec = dir.join("aigrep-model.json");
+    let mut json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&spec).unwrap()).unwrap();
+    json["id"] = "tiny-e5".into();
+    json["query_prefix"] = "query: ".into();
+    json["passage_prefix"] = "passage: ".into();
+    std::fs::write(&spec, json.to_string()).unwrap();
+    dir.to_path_buf()
+}
+
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
+/// The score of the hit whose text is `text`.
+fn score_of(results: &Search, text: &str) -> f32 {
+    results
+        .groups
+        .iter()
+        .flat_map(|g| &g.sessions)
+        .flat_map(|s| &s.hits)
+        .find(|h| h.text == text)
+        .unwrap()
+        .hit
+        .score
+}
+
+#[test]
+fn e5_prefixes_are_put_before_the_query_and_each_passage_when_the_manifest_asks() {
+    let fx = Fixture::new("cla");
+    let mut core = indexed(&fx);
+    let scratch = tempfile::TempDir::new().unwrap();
+    core.install_semantic_model(&tiny_e5_model(scratch.path()))
+        .unwrap();
+    let model = SemanticModel::installed(&fx.env()).unwrap().unwrap();
+    let watching = Watching {
+        model: &model,
+        given: Default::default(),
+    };
+    core.embed_missing_with(&watching, &mut |_, _| {}).unwrap();
+    let given = watching.given.into_inner();
+    assert!(given.contains(&format!("passage: {WHY}")), "{given:?}");
+    assert!(
+        given.iter().all(|t| t.starts_with("passage: ")),
+        "{given:?}"
+    );
+
+    // The Query is embedded as `query: …`, the Message as `passage: …`.
+    let v = model
+        .embed(&[&format!("query: {WHY}"), &format!("passage: {WHY}")])
+        .unwrap();
+    let expected = cosine(&v[0], &v[1]);
+    assert!(
+        expected < 0.98,
+        "the prefixes must change the vectors: {expected}"
+    );
+    let score = score_of(&core.search(&semantic_query(WHY)).unwrap(), WHY);
+    assert!((score - expected).abs() < 0.01, "{score} vs {expected}");
+}
+
+#[test]
+fn without_prefixes_in_the_manifest_texts_are_embedded_as_they_are() {
+    let fx = Fixture::new("cla");
+    let mut core = indexed(&fx);
+    core.install_semantic_model(&tiny_model()).unwrap();
+    let model = SemanticModel::installed(&fx.env()).unwrap().unwrap();
+    let watching = Watching {
+        model: &model,
+        given: Default::default(),
+    };
+    core.embed_missing_with(&watching, &mut |_, _| {}).unwrap();
+    assert!(watching.given.borrow().contains(&WHY.to_string()));
+    let score = score_of(&core.search(&semantic_query(WHY)).unwrap(), WHY);
+    assert!(score > 0.99, "{score}");
 }

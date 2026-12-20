@@ -157,7 +157,9 @@ impl Aigrep {
         }
         let model = self.semantic_model()?;
         let vector = match query::semantic_text(query) {
-            Some(text) => model.embed(&[&text])?.pop(),
+            Some(text) => model
+                .embed(&[&format!("{}{text}", model.query_prefix())])?
+                .pop(),
             None => None,
         };
         query::search_semantic(&self.index.conn, query, vector.as_deref(), model.id(), now)

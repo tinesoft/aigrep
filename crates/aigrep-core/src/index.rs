@@ -24,7 +24,7 @@ use crate::{Env, Result};
 
 /// Bump on any change to the schema or to what gets indexed (including the redaction ruleset):
 /// a mismatch deletes the index and rebuilds it. The index is never migrated.
-const SCHEMA_VERSION: i32 = 5;
+const SCHEMA_VERSION: i32 = 6;
 
 /// What `PRAGMA user_version` holds: the schema version and the redaction ruleset, so that a
 /// change to either rebuilds the index.
@@ -111,6 +111,8 @@ CREATE VIRTUAL TABLE messages_fts USING fts5(
 CREATE TABLE vectors (
     message INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
     chunk INTEGER NOT NULL,
+    start INTEGER NOT NULL,
+    end INTEGER NOT NULL,
     model TEXT NOT NULL,
     scale REAL NOT NULL,
     vec BLOB NOT NULL,
@@ -830,21 +832,39 @@ pub(crate) fn embed_missing(
         .collect::<rusqlite::Result<_>>()?;
     let mut read = conn.prepare_cached("SELECT text FROM messages WHERE id = ?1")?;
     let mut insert = conn.prepare_cached(
-        "INSERT OR REPLACE INTO vectors (message, chunk, model, scale, vec)
-         VALUES (?1, 0, ?2, ?3, ?4)",
+        "INSERT OR REPLACE INTO vectors (message, chunk, start, end, model, scale, vec)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
+    let prefix = embedder.passage_prefix();
     let mut done = 0;
     for batch in todo.chunks(crate::semantic::BATCH) {
-        let texts: Vec<String> = batch
-            .iter()
-            .map(|id| read.query_row([id], |r| r.get(0)))
-            .collect::<rusqlite::Result<_>>()?;
-        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let vectors = embedder.embed(&refs)?;
+        // (message, chunk number, byte range, prefixed chunk text) for every chunk.
+        let mut chunks = vec![];
+        for id in batch {
+            let text: String = read.query_row([id], |r| r.get(0))?;
+            for (i, range) in embedder.chunks(&text)?.into_iter().enumerate() {
+                let passage = format!("{prefix}{}", &text[range.clone()]);
+                chunks.push((*id, i as i64, range, passage));
+            }
+        }
+        let mut vectors = Vec::with_capacity(chunks.len());
+        for group in chunks.chunks(crate::semantic::BATCH) {
+            let refs: Vec<&str> = group.iter().map(|c| c.3.as_str()).collect();
+            vectors.extend(embedder.embed(&refs)?);
+        }
         conn.execute_batch("BEGIN")?;
-        for (id, v) in batch.iter().zip(&vectors) {
+        for ((id, i, range, _), v) in chunks.iter().zip(&vectors) {
             let (scale, q) = crate::semantic::quantize(v);
-            if let Err(e) = insert.execute(params![id, embedder.id(), scale, q]) {
+            let row = params![
+                id,
+                i,
+                range.start as i64,
+                range.end as i64,
+                embedder.id(),
+                scale,
+                q
+            ];
+            if let Err(e) = insert.execute(row) {
                 let _ = conn.execute_batch("ROLLBACK");
                 return Err(e.into());
             }

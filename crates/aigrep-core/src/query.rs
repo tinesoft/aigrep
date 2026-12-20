@@ -632,11 +632,11 @@ pub(crate) fn search_semantic(
     let Some(vector) = vector else {
         return browse(conn, &spans, &admission, &mut sessions, query, now);
     };
-    // The best chunk's similarity per message.
-    let mut best: HashMap<i64, (i64, f32)> = HashMap::new();
+    // Per message: its session, and its best chunk's similarity and byte range.
+    let mut best: HashMap<i64, (i64, Found)> = HashMap::new();
     let mut admitted: HashMap<i64, bool> = HashMap::new();
     let mut stmt = conn.prepare_cached(
-        "SELECT v.message, v.scale, v.vec, m.role FROM vectors v
+        "SELECT v.message, v.scale, v.vec, m.role, v.start, v.end FROM vectors v
          JOIN messages m ON m.id = v.message WHERE v.model = ?1",
     )?;
     let mut rows = stmt.query([model])?;
@@ -662,19 +662,23 @@ pub(crate) fn search_semantic(
         }
         let blob = r.get_ref(2)?.as_blob().map_err(rusqlite::Error::from)?;
         let sim = crate::semantic::similarity(vector, r.get(1)?, blob);
-        let entry = best.entry(id).or_insert((session, f32::MIN));
-        entry.1 = entry.1.max(sim);
+        if best.get(&id).is_none_or(|(_, f)| sim > f.score) {
+            let range = r.get::<_, i64>(4)? as usize..r.get::<_, i64>(5)? as usize;
+            let found = Found {
+                id,
+                score: sim,
+                matched: None,
+                chunk: Some(range),
+            };
+            best.insert(id, (session, found));
+        }
     }
-    let mut ranked: Vec<(i64, (i64, f32))> = best.into_iter().collect();
-    ranked.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1).then(a.0.cmp(&b.0)));
+    let mut ranked: Vec<(i64, Found)> = best.into_values().collect();
+    ranked.sort_by(|a, b| b.1.score.total_cmp(&a.1.score).then(a.1.id.cmp(&b.1.id)));
     ranked.truncate(SEMANTIC_HITS);
     let mut found: HashMap<i64, Vec<Found>> = HashMap::new();
-    for (id, (session, score)) in ranked {
-        found.entry(session).or_default().push(Found {
-            id,
-            score,
-            matched: None,
-        });
+    for (session, hit) in ranked {
+        found.entry(session).or_default().push(hit);
     }
     for hits in found.values_mut() {
         hits.sort_by_key(|f| f.id);
@@ -748,6 +752,7 @@ fn finish(
                     msg_idx: msg.idx,
                     ranges: msg.ranges,
                     score: f.score,
+                    best_chunk: f.chunk,
                 },
                 role: msg.role,
                 ts: msg.ts,
@@ -809,6 +814,7 @@ pub(crate) fn session_hits(
                     msg_idx: msg.idx,
                     ranges,
                     score,
+                    best_chunk: None,
                 },
                 role: msg.role,
                 ts: msg.ts,
@@ -1030,6 +1036,7 @@ fn find_exact(
                 id,
                 score: 1.0,
                 matched: None,
+                chunk: None,
             });
         }
     }
@@ -1140,6 +1147,7 @@ fn find_verified(
                     id,
                     score: bm25.unwrap_or(score),
                     matched: Some(Msg { ranges, ..msg }),
+                    chunk: None,
                 });
             }
         };
@@ -1178,6 +1186,8 @@ struct Found {
     id: i64,
     score: f32,
     matched: Option<Msg>,
+    /// The byte range of the best chunk (semantic mode).
+    chunk: Option<Range<usize>>,
 }
 
 /// A message as a hit shows it.
