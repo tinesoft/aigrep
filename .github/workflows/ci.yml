@@ -58,6 +58,16 @@ jobs:
       - name: Check
         run: pnpm nx run-many -t check
 
+      # crates/aigrep/tests/no_network.rs runs aigrep in a network namespace (`unshare -rn`).
+      # Ubuntu's AppArmor blocks unprivileged user namespaces, and the test fails on CI rather
+      # than skip, so lift the restriction where the runner has it.
+      - name: Allow unprivileged user namespaces
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          unshare -rn true
+
       - name: Test
         run: pnpm nx run-many -t test
 

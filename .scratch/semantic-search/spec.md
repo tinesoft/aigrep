@@ -174,7 +174,9 @@ tickets 03 and 05).
   a redirect. No test reaches the internet. The tests point aigrep at it with
   `AIGREP_SEMANTIC_MODELS=<file>`, which replaces the pinned models; only debug builds read it, so
   a release binary downloads nothing but what it pins.
-- No-network guard: a test runs every command except `index --semantic` with networking denied.
+- No-network guard: a test runs every command except `index --semantic`, and the TUI (through its
+  test harness), with networking denied. On CI it fails rather than skips when the sandbox can't
+  be made.
 - Perf: `crates/aigrep-core/tests/perf.rs` gains a semantic case (200 ms on the 5k corpus, including
   query embedding with the real model when present).
 - Redaction: a fixture secret never reaches what the Semantic model is given (assert at the seam).
