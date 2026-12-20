@@ -855,10 +855,6 @@ impl App {
         let Outcome::Hits(results) = &self.outcome else {
             return;
         };
-        // A semantic search has no per-session hit list to load (the core finds none).
-        if self.mode == MatchMode::Semantic {
-            return;
-        }
         let mut want: Vec<(usize, usize)> = match self.screen {
             Screen::Results => self
                 .rows()

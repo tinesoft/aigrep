@@ -207,6 +207,12 @@ impl Harness {
         )
     }
 
+    /// The fixtures plus whatever `extra` writes into the home, every message embedded,
+    /// launched with `config`.
+    pub fn semantic_with_home(config: Config, extra: &dyn Fn(&Path)) -> Self {
+        Self::build_with(config, W, H, extra, &[], false, Semantic::Covered)
+    }
+
     /// No index yet, semantic search on: a background indexer builds the index and embeds it.
     pub fn live_semantic() -> Self {
         Self::build_with(

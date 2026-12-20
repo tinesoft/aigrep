@@ -209,3 +209,88 @@ fn the_watcher_embeds_new_messages_and_coverage_follows() {
         h.app.semantic()
     );
 }
+
+#[test]
+fn the_reader_steps_through_every_semantic_hit_of_a_capped_session() {
+    // One session with 25 Hits: a capped query keeps its first 20 for the rows.
+    let mut h = Harness::semantic_with_home(config(semantic_mode), &|home: &std::path::Path| {
+        let dir = home.join(".claude/projects/-tmp-many");
+        std::fs::create_dir_all(&dir).unwrap();
+        let id = "99999999-0000-4000-8000-000000000000";
+        let mut lines = String::new();
+        for m in 0..25 {
+            lines += &format!(
+                concat!(
+                    r#"{{"type":"user","cwd":"/tmp/many","sessionId":"{id}","#,
+                    r#""timestamp":"2026-12-09T10:{m:02}:00.000Z","uuid":"u-{m}","#,
+                    r#""message":{{"role":"user","content":"zanzibar question {m}"}}}}"#,
+                    "\n"
+                ),
+                id = id,
+                m = m
+            );
+        }
+        std::fs::write(dir.join(format!("{id}.jsonl")), lines).unwrap();
+    });
+    h.search("zanzibar project:/tmp/many");
+    h.key(KeyCode::Char('v'));
+    assert!(h.screen().contains("hit 1/25"), "{}", h.screen());
+}
+
+#[test]
+fn sessions_past_the_semantic_hit_budget_load_their_hits_when_shown() {
+    use aigrep::app::Row;
+    // 600 one-hit sessions: past the 500-hit budget, the least relevant are listed without hits.
+    let mut h = Harness::semantic_with_sessions(600);
+    h.key(KeyCode::Tab);
+    h.key(KeyCode::Tab);
+    h.key(KeyCode::Tab);
+    h.search("rate limit");
+    assert_eq!(h.app.mode(), MatchMode::Semantic);
+    h.key(KeyCode::Char('g'));
+    h.key(KeyCode::Char('g'));
+    assert!(h.screen().contains("grouped by day"));
+    // A day whose sessions all went past the budget, folded at first: open it.
+    let groups = h.app.outcome().groups();
+    let g = groups
+        .iter()
+        .rposition(|g| g.sessions.iter().all(|s| s.hits.is_empty()))
+        .expect("a day past the budget");
+    let at = |h: &Harness| {
+        h.app
+            .rows()
+            .iter()
+            .position(|r| matches!(r, Row::Group { g: g2, .. } if *g2 == g))
+            .unwrap()
+    };
+    for _ in 0..200 {
+        if h.app.selected() == Some(at(&h)) {
+            break;
+        }
+        h.key(KeyCode::Down);
+    }
+    assert_eq!(h.app.selected(), Some(at(&h)));
+    h.key(KeyCode::Char('l'));
+    let groups = h.app.outcome().groups();
+    let mut shown = 0;
+    for row in h.app.rows() {
+        if let Row::Session {
+            g: g2,
+            s,
+            folded: false,
+        } = row
+        {
+            if g2 == g {
+                shown += 1;
+                let sr = &groups[g].sessions[s];
+                assert!(
+                    !sr.hits.is_empty(),
+                    "{} has {} hits, none loaded",
+                    sr.session.key.id,
+                    sr.hit_count
+                );
+            }
+        }
+    }
+    assert!(shown > 0);
+}
