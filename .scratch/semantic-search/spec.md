@@ -119,7 +119,8 @@ tickets 03 and 05).
 
 - The free text left after Facets and `-term`s is embedded once per Query.
 - A Message is a Hit when its similarity is above the model's threshold (from the manifest), or when
-  it matches the free text as a literal Query would; at most 200 Hits by similarity per Query.
+  it matches the free text as a literal Query would; at most 200 Hits by similarity per Query. A
+  local model file that names no threshold (in its `aigrep-model.json`) gets the default model's.
 - Hits are ordered by reciprocal-rank fusion of the similarity rank and the bm25 rank (k = 60 to start;
   tune on the eval set). Relevance stays "taken from the best Hit, weighted toward recent Sessions".
 - Facets and `-term`s behave as in literal mode (a `-term` drops the Sessions containing it). A Query

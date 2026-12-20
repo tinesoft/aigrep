@@ -4,5 +4,6 @@
   "max_tokens": 512,
   "passage_prefix": "",
   "pooling": "cls",
-  "query_prefix": ""
+  "query_prefix": "",
+  "threshold": -1.0
 }

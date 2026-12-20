@@ -114,17 +114,20 @@ pub struct Manifest {
     pub query_prefix: String,
     pub passage_prefix: String,
     /// The similarity a Message needs to be a Hit, as installed: the built-in manifest's for a
-    /// pinned model, else the local file's own; `None` counts every Message by meaning (up to
-    /// the 200 most similar). See [`Manifest::threshold`].
+    /// pinned model, else the local file's own, else `None`. See [`Manifest::threshold`].
     pub threshold: Option<f32>,
     pub files: Vec<ManifestFile>,
 }
 
 impl Manifest {
     /// The similarity a Message needs to be a Hit: this aigrep's built-in value for a pinned
-    /// model (so a re-tuned threshold applies without reinstalling), else the one installed.
+    /// model (so a re-tuned threshold applies without reinstalling), else the one installed,
+    /// else the default model's: a local model that names none still keeps nonsense Queries
+    /// from matching everything.
     pub fn threshold(&self) -> Option<f32> {
-        builtin_threshold(&self.id).or(self.threshold)
+        builtin_threshold(&self.id)
+            .or(self.threshold)
+            .or_else(|| Pinned::builtin().default_model().threshold)
     }
 
     /// How a search with this model picks and orders its Hits.

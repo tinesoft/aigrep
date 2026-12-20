@@ -891,6 +891,25 @@ fn with_a_low_threshold_messages_count_by_meaning_alone_up_to_200() {
 }
 
 #[test]
+fn a_local_model_without_a_threshold_gets_the_default_models() {
+    let fx = Fixture::new("cla");
+    let mut core = indexed(&fx);
+    let scratch = tempfile::TempDir::new().unwrap();
+    // A local model naming no threshold, which aigrep pins none for.
+    core.install_semantic_model(&tiny_model_with(scratch.path(), |j| {
+        j.as_object_mut().unwrap().remove("threshold");
+    }))
+    .unwrap();
+    let installed = aigrep_core::semantic::installed(core.env())
+        .unwrap()
+        .unwrap();
+    let english = aigrep_core::semantic::builtin_threshold("english");
+    assert!(english.is_some());
+    assert_eq!(installed.threshold(), english);
+    assert_eq!(installed.ranking().threshold, english);
+}
+
+#[test]
 fn the_built_in_thresholds_are_the_manifests() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("semantic-models.json");
     let json: serde_json::Value =
