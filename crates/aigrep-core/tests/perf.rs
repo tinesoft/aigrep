@@ -294,13 +294,27 @@ fn the_5k_session_corpus_meets_the_budgets() {
     );
     let core = Aigrep::open(env.clone()).unwrap();
     let mut over = vec![];
-    for (name, query) in semantic_queries() {
-        let mut hits = 0;
-        let time = median(5, || {
-            hits = core.search_at(&query, now).unwrap().hit_count;
-        });
-        eprintln!("semantic {name:>15} {:7.1} ms · {hits} hits", ms(time));
-        assert!(hits > 0, "{name} found nothing");
+    // The model keeps the last Query's vector, so the Queries take turns: each timed search
+    // embeds its Query, as a new Query typed in the TUI does. The first round warms up.
+    let queries = semantic_queries();
+    let mut times = vec![vec![]; queries.len()];
+    let mut hits = vec![0; queries.len()];
+    for round in 0..6 {
+        for (i, (_, query)) in queries.iter().enumerate() {
+            let at = Instant::now();
+            hits[i] = core.search_at(query, now).unwrap().hit_count;
+            if round > 0 {
+                times[i].push(at.elapsed());
+            }
+        }
+    }
+    for (i, (name, _)) in queries.iter().enumerate() {
+        times[i].sort();
+        let time = times[i][times[i].len() / 2];
+        eprintln!("semantic {name:>15} {:7.1} ms · {} hits", ms(time), hits[i]);
+        // The real model's threshold may keep nothing of the synthetic word salad; the tiny
+        // model has none, so every search there has Hits to rank.
+        assert!(real || hits[i] > 0, "{name} found nothing");
         if time.as_secs_f64() > SEMANTIC_BUDGET.as_secs_f64() * tolerance {
             over.push(format!("{name} {:.1} ms", ms(time)));
         }
