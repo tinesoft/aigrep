@@ -4,6 +4,10 @@
 //! Stores are followed with a `notify` watcher on each store root, debounced; if a root can't be
 //! watched, every rescan key is polled on an interval instead. Readers see each batch as soon as
 //! it commits through their own connection ([`Aigrep::reader`]).
+//!
+//! While semantic search is on, the same thread gives new Messages their vectors between
+//! commands, one batch at a time, on a pool of half the cores at low priority
+//! ([`EmbedPool`]), so typing in the TUI keeps ADR 0002's budget while it runs.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -98,6 +102,10 @@ pub enum IndexEvent {
     /// The rescan ended; the error is its message.
     Finished(Result<RescanSummary, String>),
     Watching(Watching),
+    /// Background embedding committed a batch of this many Messages: Semantic coverage grew.
+    Embedded {
+        messages: usize,
+    },
 }
 
 enum Cmd {
@@ -174,6 +182,10 @@ struct Worker {
     watcher: Option<notify::RecommendedWatcher>,
     roots: Vec<Root>,
     failed: Option<String>,
+    /// Messages may lack a vector: a rescan committed since the last embedding ran dry.
+    embed_due: bool,
+    /// Built by the first batch to embed.
+    pool: Option<EmbedPool>,
 }
 
 impl Worker {
@@ -192,6 +204,8 @@ impl Worker {
             watcher: None,
             roots: vec![],
             failed: None,
+            embed_due: false,
+            pool: None,
         };
         worker.start_watcher();
         worker
@@ -253,6 +267,8 @@ impl Worker {
             let wait = wake.map_or(Duration::from_secs(3600), |w| {
                 w.saturating_duration_since(Instant::now())
             });
+            // Embedding left to do: look at the commands, then embed the next batch.
+            let wait = if self.embed_due { Duration::ZERO } else { wait };
             match cmds.recv_timeout(wait) {
                 Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Cmd::Reindex) => self.rescan(Trigger::Reindex, None),
@@ -316,6 +332,21 @@ impl Worker {
                     next_poll = Some(Instant::now() + p);
                 }
             }
+            if self.embed_due {
+                self.embed_batch();
+            }
+        }
+    }
+
+    /// Embeds the next batch of Messages without a vector on the [`EmbedPool`]; embedding stops
+    /// being due once none is left, semantic search is off, or embedding fails (the next
+    /// rescan tries again).
+    fn embed_batch(&mut self) {
+        let pool = self.pool.get_or_insert_with(EmbedPool::new);
+        let core = &mut self.core;
+        match pool.run(|| core.embed_next(crate::semantic::BATCH)) {
+            Ok(0) | Err(_) => self.embed_due = false,
+            Ok(messages) => self.send(IndexEvent::Embedded { messages }),
         }
     }
 
@@ -392,8 +423,51 @@ impl Worker {
             (_, None) => self.core.rescan(&mut progress),
         };
         self.send(IndexEvent::Finished(result.map_err(|e| e.to_string())));
+        self.embed_due = true;
     }
 }
+
+/// The threads background embedding runs on: half the cores, at low priority. candle's matrix
+/// products and the tokenizer split their work over the rayon pool they run in, so running
+/// inside this one keeps them off the other half (`aigrep index --semantic`, in the foreground,
+/// uses rayon's global pool: every core).
+pub(crate) struct EmbedPool(rayon::ThreadPool);
+
+impl EmbedPool {
+    fn new() -> Self {
+        let cores = thread::available_parallelism().map_or(2, |n| n.get());
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(embed_threads(cores))
+            .thread_name(|i| format!("aigrep-embed-{i}"))
+            .start_handler(|_| lower_priority())
+            .build()
+            .expect("build the embedding pool");
+        EmbedPool(pool)
+    }
+
+    fn run<R: Send>(&self, f: impl FnOnce() -> R + Send) -> R {
+        self.0.install(f)
+    }
+}
+
+/// The background embedding threads for a machine with `cores`: half, at least one.
+fn embed_threads(cores: usize) -> usize {
+    (cores / 2).max(1)
+}
+
+/// Lowers the calling thread's priority (nice 10), so the TUI's own threads win the CPU.
+#[cfg(target_os = "linux")]
+fn lower_priority() {
+    // On Linux, `setpriority` with `PRIO_PROCESS` and 0 applies to the calling thread only.
+    // SAFETY: a plain syscall on the calling thread, with no pointers.
+    unsafe {
+        libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+    }
+}
+
+/// Elsewhere the pool's size alone bounds background embedding.
+#[cfg(not(target_os = "linux"))]
+fn lower_priority() {}
 
 /// The folders to follow: an adapter's own `watch_roots`, else, per store, the deepest folder
 /// holding all its files (recursive). When that folder would be the home directory or above it
@@ -466,6 +540,13 @@ fn common_ancestor(dirs: &[&Path]) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn background_embedding_takes_half_the_cores_and_at_least_one() {
+        assert_eq!(embed_threads(18), 9);
+        assert_eq!(embed_threads(3), 1);
+        assert_eq!(embed_threads(1), 1);
+    }
 
     #[test]
     fn the_common_ancestor_of_folders() {

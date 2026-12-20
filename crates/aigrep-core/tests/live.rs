@@ -288,3 +288,60 @@ fn an_indexer_can_start_without_following_the_stores() {
     assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
     assert_eq!(events[0], IndexEvent::Watching(Watching::Off));
 }
+
+/// The core on `fx` with the tiny test model installed and nothing embedded yet.
+fn with_tiny_model(fx: &Fixture) -> Aigrep {
+    let mut core = Aigrep::open(fx.env()).unwrap();
+    let tiny = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/semantic/tiny");
+    core.install_semantic_model(&tiny).unwrap();
+    core
+}
+
+fn coverage(reader: &Aigrep) -> (usize, usize) {
+    let s = reader.semantic_status().unwrap().expect("semantic is on");
+    (s.embedded, s.total)
+}
+
+#[test]
+fn the_indexer_embeds_every_message_in_the_background_then_new_ones_as_they_arrive() {
+    let fx = Fixture::new("cla");
+    let core = with_tiny_model(&fx);
+    let reader = core.reader().unwrap();
+    let ix = Indexer::spawn(core, LiveOptions::default());
+    let mut events = vec![];
+    assert!(
+        wait_for(&ix, 20, &mut events, |_| {
+            let (embedded, total) = coverage(&reader);
+            total > 0 && embedded == total
+        }),
+        "never fully covered: {events:?}"
+    );
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, IndexEvent::Embedded { messages } if *messages > 0)));
+    let (_, before) = coverage(&reader);
+
+    add_session(fx.home.path(), "zebracorn");
+    assert!(
+        wait_for(&ix, 20, &mut events, |_| coverage(&reader)
+            == (before + 1, before + 1)),
+        "the new message was never embedded: {:?}",
+        coverage(&reader)
+    );
+}
+
+#[test]
+fn without_a_semantic_model_the_indexer_embeds_nothing() {
+    let fx = Fixture::new("cla");
+    let core = Aigrep::open(fx.env()).unwrap();
+    let ix = Indexer::spawn(core, LiveOptions::manual());
+    let mut events = vec![];
+    assert!(wait_for(&ix, 10, &mut events, |e| finished(e) == 1));
+    std::thread::sleep(Duration::from_millis(200));
+    while let Some(ev) = ix.try_recv() {
+        events.push(ev);
+    }
+    assert!(!events
+        .iter()
+        .any(|e| matches!(e, IndexEvent::Embedded { .. })));
+}

@@ -124,6 +124,7 @@ impl App {
                 });
                 self.live.watching = w;
             }
+            IndexEvent::Embedded { .. } => {}
         }
     }
 

@@ -45,8 +45,9 @@ pub struct Aigrep {
     env: Env,
     index: index::Index,
     adapters: &'static [&'static dyn adapters::Adapter],
-    /// The Semantic model, loaded by the first semantic search or embedding.
-    semantic: Mutex<Option<Arc<semantic::SemanticModel>>>,
+    /// The Semantic model, loaded by the first semantic search or embedding. Shared with every
+    /// [`Aigrep::reader`], so the TUI and its background indexer hold one copy.
+    semantic: Arc<Mutex<Option<Arc<semantic::SemanticModel>>>>,
 }
 
 impl Aigrep {
@@ -66,7 +67,7 @@ impl Aigrep {
             env,
             index,
             adapters,
-            semantic: Mutex::default(),
+            semantic: Arc::default(),
         })
     }
 
@@ -121,7 +122,7 @@ impl Aigrep {
             env: self.env.clone(),
             index: self.index.reader()?,
             adapters: self.adapters,
-            semantic: Mutex::default(),
+            semantic: self.semantic.clone(),
         })
     }
 
@@ -222,7 +223,15 @@ impl Aigrep {
         embedder: &dyn semantic::Embedder,
         on_progress: &mut dyn FnMut(usize, usize),
     ) -> Result<usize> {
-        index::embed_missing(&self.index.conn, embedder, on_progress)
+        index::embed_missing(&self.index.conn, embedder, None, on_progress)
+    }
+
+    /// Embeds at most `max` of the messages without a vector, in one committed batch: the live
+    /// indexer's step between commands. Returns how many it embedded (0 once every message has
+    /// one). [`Error::SemanticOff`] without a model.
+    pub(crate) fn embed_next(&mut self, max: usize) -> Result<usize> {
+        let model = self.semantic_model()?;
+        index::embed_missing(&self.index.conn, &*model, Some(max), &mut |_, _| {})
     }
 
     /// The installed Semantic model, its Semantic coverage and disk size; `None` while semantic

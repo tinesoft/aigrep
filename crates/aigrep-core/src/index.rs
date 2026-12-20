@@ -838,6 +838,7 @@ pub(crate) fn semantic_counts(conn: &Connection, model: &str) -> Result<(usize, 
 pub(crate) fn embed_missing(
     conn: &Connection,
     embedder: &dyn crate::semantic::Embedder,
+    limit: Option<usize>,
     on_progress: &mut dyn FnMut(usize, usize),
 ) -> Result<usize> {
     conn.execute("DELETE FROM vectors WHERE model != ?1", [embedder.id()])?;
@@ -846,9 +847,9 @@ pub(crate) fn embed_missing(
             "SELECT m.id FROM messages m JOIN sessions s ON s.id = m.session
              WHERE s.visible = 1 AND m.role IN ('user', 'agent')
              AND NOT EXISTS (SELECT 1 FROM vectors v WHERE v.message = m.id)
-             ORDER BY m.id",
+             ORDER BY m.id LIMIT ?1",
         )?
-        .query_map([], |r| r.get(0))?
+        .query_map([limit.map_or(-1, |n| n as i64)], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let mut read = conn.prepare_cached("SELECT text FROM messages WHERE id = ?1")?;
     let mut insert = conn.prepare_cached(

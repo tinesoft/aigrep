@@ -24,6 +24,8 @@ dirs = '7.0.0'
 flate2 = '1.1.11'
 notify = '7.0.0'
 nucleo-matcher = '0.3.1'
+# The bounded, low-priority pool the live indexer embeds new Messages on.
+rayon = '1.12.0'
 regex = '1.13.2'
 regex-syntax = '0.8.12'
 rusqlite = { version = '0.40.2', features = ['bundled'] }
@@ -39,6 +41,10 @@ toml = '0.9.6'
 toml_edit = '0.23.5'
 unicode-segmentation = '1.10'
 zstd = '0.14.5'
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Lowers the background embedding threads' priority (`setpriority` on a thread).
+libc = '0.2.191'
 
 [dev-dependencies]
 insta = { version = '1.49.0', features = ['yaml', 'redactions'] }
