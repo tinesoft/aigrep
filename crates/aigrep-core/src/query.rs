@@ -884,22 +884,10 @@ pub(crate) fn session_hits(
     let Some(mut plan) = plan(&query.text, &parsed, query.mode, query.case)? else {
         return Ok(vec![]);
     };
-    let Some((first, last)) = conn
-        .prepare_cached(
-            "SELECT msg_first, msg_last FROM sessions WHERE harness = ?1 AND sid = ?2 AND visible = 1",
-        )?
-        .query_row(rusqlite::params![key.harness.code(), key.id], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
-        })
-        .optional()?
-    else {
+    let Some((first, last)) = message_span(conn, key)? else {
         return Ok(vec![]);
     };
-    let roles: Vec<&Facet> = parsed
-        .facets
-        .iter()
-        .filter(|f| f.key == FacetKey::Role)
-        .collect();
+    let roles = role_facets(&parsed);
     let mut stmt = conn.prepare_cached(
         "SELECT idx, role, ts, model, text FROM messages WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
     )?;
@@ -907,10 +895,7 @@ pub(crate) fn session_hits(
     let mut out = vec![];
     while let Some(r) = rows.next()? {
         let msg = Msg::from_row(r)?;
-        if !roles
-            .iter()
-            .all(|f| f.values.contains(&FacetValue::Role(msg.role)) != f.negated)
-        {
+        if !role_admits(&roles, msg.role) {
             continue;
         }
         if let Some((ranges, score)) = plan.matcher.find(&msg.text) {
@@ -929,6 +914,114 @@ pub(crate) fn session_hits(
                 text: msg.text,
             });
         }
+    }
+    Ok(out)
+}
+
+/// The first and last message ids of the visible session `key`; `None` when it isn't indexed.
+fn message_span(conn: &Connection, key: &SessionKey) -> Result<Option<(i64, i64)>> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT msg_first, msg_last FROM sessions WHERE harness = ?1 AND sid = ?2 AND visible = 1",
+        )?
+        .query_row(rusqlite::params![key.harness.code(), key.id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })
+        .optional()?)
+}
+
+/// The query's `role:` facets.
+fn role_facets(parsed: &Parsed) -> Vec<&Facet> {
+    parsed
+        .facets
+        .iter()
+        .filter(|f| f.key == FacetKey::Role)
+        .collect()
+}
+
+/// Whether every `role:` facet admits `role`.
+fn role_admits(roles: &[&Facet], role: Role) -> bool {
+    roles
+        .iter()
+        .all(|f| f.values.contains(&FacetValue::Role(role)) != f.negated)
+}
+
+/// [`session_hits`] for a semantic query: every message of the session that is a Hit by meaning
+/// (similarity to `vector` above `threshold`, with the vectors of `model`) or matches the free
+/// text as a literal Query would, in message order, as [`search_semantic`] shows them. Not capped
+/// at [`SEMANTIC_HITS`]: that cap ranks messages across sessions. Empty without free text.
+pub(crate) fn session_hits_semantic(
+    conn: &Connection,
+    key: &SessionKey,
+    query: &Query,
+    vector: Option<&[f32]>,
+    model: &str,
+    threshold: Option<f32>,
+) -> Result<Vec<HitMessage>> {
+    let Some(vector) = vector else {
+        return Ok(vec![]);
+    };
+    let parsed = query.parsed();
+    let mut literal = plan(&query.text, &parsed, MatchMode::Literal, query.case)?;
+    let Some((first, last)) = message_span(conn, key)? else {
+        return Ok(vec![]);
+    };
+    // Per message: its best chunk's similarity and byte range.
+    let mut best: HashMap<i64, (f32, Range<usize>)> = HashMap::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT message, scale, vec, start, end FROM vectors
+         WHERE model = ?1 AND message BETWEEN ?2 AND ?3",
+    )?;
+    let mut rows = stmt.query(rusqlite::params![model, first, last])?;
+    while let Some(r) = rows.next()? {
+        let id: i64 = r.get(0)?;
+        let blob = r.get_ref(2)?.as_blob().map_err(rusqlite::Error::from)?;
+        let sim = crate::semantic::similarity(vector, r.get(1)?, blob);
+        if best.get(&id).is_none_or(|(s, _)| sim > *s) {
+            let range = r.get::<_, i64>(3)? as usize..r.get::<_, i64>(4)? as usize;
+            best.insert(id, (sim, range));
+        }
+    }
+    let roles = role_facets(&parsed);
+    let mut stmt = conn.prepare_cached(
+        "SELECT idx, role, ts, model, text, id FROM messages WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+    )?;
+    let mut rows = stmt.query([first, last])?;
+    let mut out = vec![];
+    while let Some(r) = rows.next()? {
+        let msg = Msg::from_row(r)?;
+        let id: i64 = r.get(5)?;
+        if !role_admits(&roles, msg.role) {
+            continue;
+        }
+        let found = literal.as_mut().and_then(|p| p.matcher.find(&msg.text));
+        let close = best.get(&id);
+        let by_meaning = close.is_some_and(|(sim, _)| threshold.is_none_or(|t| *sim > t));
+        let ranges = match found {
+            Some((ranges, _)) => ranges,
+            None if by_meaning => vec![],
+            None => continue,
+        };
+        let chunk = close.map(|(_, range)| range.clone());
+        // As in a search: a Hit by meaning alone shows its best chunk.
+        let text = match &chunk {
+            Some(chunk) if ranges.is_empty() => msg.text.get(chunk.clone()).map(str::to_owned),
+            _ => None,
+        };
+        out.push(HitMessage {
+            hit: Hit {
+                session: key.clone(),
+                msg_idx: msg.idx,
+                ranges,
+                score: close.map_or(0.0, |(sim, _)| *sim),
+                best_chunk: chunk,
+                similarity: close.map(|(sim, _)| sim.clamp(0.0, 1.0)),
+            },
+            role: msg.role,
+            ts: msg.ts,
+            model: msg.model,
+            text: text.unwrap_or(msg.text),
+        });
     }
     Ok(out)
 }

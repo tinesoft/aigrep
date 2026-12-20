@@ -1044,3 +1044,53 @@ fn an_installed_model_is_current_when_its_files_are_the_pinned_ones() {
     pinned.id = "english".into();
     assert!(!pinned.is_installed_as(&installed));
 }
+
+#[test]
+fn a_session_opened_from_a_capped_semantic_search_gets_every_hit_it_has() {
+    let fx = Fixture::new("cla");
+    // Every user and agent message counts by meaning, then only literal matches do.
+    for threshold in [-1.0, 1.5] {
+        let core = semantic_with_threshold(&fx, threshold);
+        for text in ["rate limit", "rate limit role:agent"] {
+            let uncapped = core.search(&semantic_query(text)).unwrap();
+            let capped = core
+                .search(&semantic_query(text).with_max_hits(Some(1)))
+                .unwrap();
+            let opened: Vec<_> = capped
+                .groups
+                .iter()
+                .flat_map(|g| &g.sessions)
+                .filter(|s| s.hits.len() < s.hit_count)
+                .collect();
+            assert!(!opened.is_empty(), "{threshold} {text}");
+            for session in opened {
+                let mut expected: Vec<_> = uncapped
+                    .groups
+                    .iter()
+                    .flat_map(|g| &g.sessions)
+                    .find(|s| s.session.key == session.session.key)
+                    .unwrap()
+                    .hits
+                    .iter()
+                    .map(|h| {
+                        (
+                            h.hit.msg_idx,
+                            h.hit.ranges.clone(),
+                            h.hit.similarity,
+                            h.text.clone(),
+                        )
+                    })
+                    .collect();
+                expected.sort_by_key(|h| h.0);
+                let got: Vec<_> = core
+                    .session_hits(&session.session.key, &semantic_query(text))
+                    .unwrap()
+                    .into_iter()
+                    .map(|h| (h.hit.msg_idx, h.hit.ranges, h.hit.similarity, h.text))
+                    .collect();
+                assert_eq!(got.len(), session.hit_count, "{threshold} {text}");
+                assert_eq!(got, expected, "{threshold} {text}");
+            }
+        }
+    }
+}

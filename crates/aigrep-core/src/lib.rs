@@ -291,9 +291,25 @@ impl Aigrep {
     }
 
     /// Every hit `query` has in one session, uncapped, in message order: for a session listed
-    /// past the query's hit budget (its `hits` empty), once it is opened.
+    /// past the query's hit budget (its `hits` empty), once it is opened. In semantic mode, its
+    /// Hits by meaning and by words; [`Error::SemanticOff`] without a Semantic model.
     pub fn session_hits(&self, key: &SessionKey, query: &Query) -> Result<Vec<HitMessage>> {
-        query::session_hits(&self.index.conn, key, query)
+        if query.mode != MatchMode::Semantic {
+            return query::session_hits(&self.index.conn, key, query);
+        }
+        let model = self.semantic_model()?;
+        let vector = match query::semantic_text(query) {
+            Some(text) => Some(model.embed_query(&text)?),
+            None => None,
+        };
+        query::session_hits_semantic(
+            &self.index.conn,
+            key,
+            query,
+            vector.as_deref(),
+            model.id(),
+            model.manifest().threshold(),
+        )
     }
 
     /// Visible sessions with a message that touched `path`, newest first. A relative path
