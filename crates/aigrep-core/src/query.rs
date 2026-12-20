@@ -614,20 +614,20 @@ pub(crate) fn semantic_text(query: &Query) -> Option<String> {
 pub const SEMANTIC_HITS: usize = 200;
 
 /// A semantic-mode query. A Hit is a message whose similarity to `vector` (the embedded
-/// [`semantic_text`], compared with the vectors of `model`) is above `ranking.threshold`, at most
+/// [`semantic_text`], compared with the vectors of `model`) is above `tuning.threshold`, at most
 /// [`SEMANTIC_HITS`] of them by similarity, or a message matching the free text as a literal
 /// Query would. Hits are scored by reciprocal-rank fusion of their similarity and bm25 ranks
-/// (`ranking.k`, [`crate::semantic::RRF_K`] by default). Facets and `-term`s apply as in literal mode; without free text (`vector` is
+/// (`tuning.k`, [`crate::semantic::RRF_K`] by default). Facets and `-term`s apply as in literal mode; without free text (`vector` is
 /// `None`) sessions are listed by recency.
 pub(crate) fn search_semantic(
     conn: &Connection,
     query: &Query,
     vector: Option<&[f32]>,
     model: &str,
-    ranking: crate::semantic::Ranking,
+    tuning: crate::semantic::Tuning,
     now: DateTime<Utc>,
 ) -> Result<Search> {
-    let crate::semantic::Ranking { threshold, k } = ranking;
+    let crate::semantic::Tuning { threshold, k } = tuning;
     let parsed = query.parsed();
     let spans = Spans::visible(conn)?;
     let mut literal = plan(&query.text, &parsed, MatchMode::Literal, query.case)?;

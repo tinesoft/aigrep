@@ -157,27 +157,27 @@ impl Aigrep {
             return query::search(&self.index.conn, query, now);
         }
         let model = self.semantic_model()?;
-        self.search_semantic(&model, query, model.manifest().ranking(), now)
+        self.search_semantic(&model, query, model.manifest().tuning(), now)
     }
 
-    /// A semantic search with a [`semantic::Ranking`] of its own instead of the model's: how the
+    /// A semantic search with a [`semantic::Tuning`] of its own instead of the model's: how the
     /// eval set (`tests/semantic_eval.rs`) tunes the threshold and the fusion constant.
     #[doc(hidden)]
-    pub fn search_ranked(
+    pub fn search_tuned(
         &self,
         query: &Query,
-        ranking: semantic::Ranking,
+        tuning: semantic::Tuning,
         now: DateTime<Utc>,
     ) -> Result<Search> {
         let model = self.semantic_model()?;
-        self.search_semantic(&model, query, ranking, now)
+        self.search_semantic(&model, query, tuning, now)
     }
 
     fn search_semantic(
         &self,
         model: &semantic::SemanticModel,
         query: &Query,
-        ranking: semantic::Ranking,
+        tuning: semantic::Tuning,
         now: DateTime<Utc>,
     ) -> Result<Search> {
         // The free text is embedded once per Query.
@@ -190,7 +190,7 @@ impl Aigrep {
             query,
             vector.as_deref(),
             model.id(),
-            ranking,
+            tuning,
             now,
         )
     }

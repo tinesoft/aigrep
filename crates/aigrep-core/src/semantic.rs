@@ -131,8 +131,8 @@ impl Manifest {
     }
 
     /// How a search with this model picks and orders its Hits.
-    pub fn ranking(&self) -> Ranking {
-        Ranking {
+    pub fn tuning(&self) -> Tuning {
+        Tuning {
             threshold: self.threshold(),
             k: RRF_K,
         }
@@ -256,9 +256,9 @@ impl PinnedModel {
 /// similarity rank and its bm25 rank. Tuned on the eval set (`tests/semantic_eval.rs`).
 pub const RRF_K: f32 = 60.0;
 
-/// How a semantic search picks and orders its Hits.
+/// How a semantic search picks and orders its Hits: its knobs, tuned on the eval set.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Ranking {
+pub struct Tuning {
     /// The similarity a Message needs to be a Hit by meaning; `None` lets every Message in, up
     /// to the 200 most similar.
     pub threshold: Option<f32>,

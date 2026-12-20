@@ -7,7 +7,7 @@
 //! ```
 //!
 //! Without `AIGREP_SEMANTIC_EVAL` every test here passes without doing anything. With it, the
-//! model's built-in ranking (threshold, [`aigrep_core::semantic::RRF_K`]) must keep the
+//! model's built-in tuning (threshold, [`aigrep_core::semantic::RRF_K`]) must keep the
 //! recall below; `AIGREP_SEMANTIC_EVAL_SWEEP=1` (or a list of thresholds, `=0.8,0.85`) also prints
 //! where the expected Sessions and nonsense Queries sit by similarity, and a sweep of thresholds
 //! and fusion constants: how they were tuned.
@@ -16,7 +16,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use aigrep_core::semantic::Ranking;
+use aigrep_core::semantic::Tuning;
 use aigrep_core::{Aigrep, Grouping, MatchMode, Query, Search};
 use chrono::{TimeZone, Utc};
 use common::Fixture;
@@ -206,7 +206,7 @@ const NONSENSE: &[&str] = &[
     "symptoms of the common cold",
 ];
 
-/// The guards the built-in ranking must keep on this set.
+/// The guards the built-in tuning must keep on this set.
 const MIN_RECALL_AT_3: f64 = 0.8;
 const MIN_MRR: f64 = 0.7;
 /// Hits a nonsense Query returns on average, at most.
@@ -228,16 +228,16 @@ fn corpus(model: &std::path::Path) -> (Fixture, Aigrep) {
 }
 
 /// Far past every fixture, so recency weighs every Session the same: the eval measures the
-/// ranking by meaning and words, not the fixtures' dates.
+/// order by meaning and words, not the fixtures' dates.
 fn now() -> chrono::DateTime<Utc> {
     Utc.with_ymd_and_hms(2040, 1, 1, 0, 0, 0).unwrap()
 }
 
-fn search(core: &Aigrep, text: &str, ranking: Ranking) -> Search {
+fn search(core: &Aigrep, text: &str, tuning: Tuning) -> Search {
     let query = Query::new(text, MatchMode::Semantic)
         .with_max_hits(None)
         .with_grouping(Grouping::None);
-    core.search_ranked(&query, ranking, now()).unwrap()
+    core.search_tuned(&query, tuning, now()).unwrap()
 }
 
 /// The 1-based rank of the first Session in `expected`, if any is found.
@@ -258,7 +258,7 @@ fn is_expected(session: &aigrep_core::SessionSummary, expected: &[(&str, &str)])
     })
 }
 
-/// How a ranking does on the set.
+/// How a tuning does on the set.
 #[derive(Debug, Default)]
 struct Score {
     recall_at_1: f64,
@@ -269,14 +269,14 @@ struct Score {
     misses: Vec<&'static str>,
 }
 
-/// Scores every ranking in `rankings` on the set, one Query at a time (the model keeps the
+/// Scores every tuning in `tunings` on the set, one Query at a time (the model keeps the
 /// last Query's vector, so each Query is embedded once).
-fn scores(core: &Aigrep, rankings: &[Ranking]) -> Vec<Score> {
-    let mut out: Vec<Score> = rankings.iter().map(|_| Score::default()).collect();
+fn scores(core: &Aigrep, tunings: &[Tuning]) -> Vec<Score> {
+    let mut out: Vec<Score> = tunings.iter().map(|_| Score::default()).collect();
     let n = CASES.len() as f64;
     for (text, expected) in CASES {
-        for (ranking, score) in rankings.iter().zip(&mut out) {
-            let rank = rank_of(&search(core, text, *ranking), expected);
+        for (tuning, score) in tunings.iter().zip(&mut out) {
+            let rank = rank_of(&search(core, text, *tuning), expected);
             if let Some(rank) = rank {
                 score.recall_at_1 += f64::from(u8::from(rank == 1)) / n;
                 score.recall_at_3 += f64::from(u8::from(rank <= 3)) / n;
@@ -288,9 +288,9 @@ fn scores(core: &Aigrep, rankings: &[Ranking]) -> Vec<Score> {
         }
     }
     for text in NONSENSE {
-        for (ranking, score) in rankings.iter().zip(&mut out) {
+        for (tuning, score) in tunings.iter().zip(&mut out) {
             score.nonsense_hits +=
-                search(core, text, *ranking).hit_count as f64 / NONSENSE.len() as f64;
+                search(core, text, *tuning).hit_count as f64 / NONSENSE.len() as f64;
         }
     }
     out
@@ -318,7 +318,7 @@ fn the_built_in_ranking_finds_the_session_each_query_means() {
     let manifest = aigrep_core::semantic::installed(&fx.env())
         .unwrap()
         .unwrap();
-    let ranking = manifest.ranking();
+    let tuning = manifest.tuning();
 
     if let Some(sweep) = std::env::var_os("AIGREP_SEMANTIC_EVAL_SWEEP") {
         // `AIGREP_SEMANTIC_EVAL_SWEEP=0.8,0.82` sweeps those thresholds instead.
@@ -331,9 +331,9 @@ fn the_built_in_ranking_finds_the_session_each_query_means() {
             thresholds = vec![0.54, 0.55, 0.56, 0.57, 0.58, 0.59, 0.60];
         }
         // Where the expected Sessions and the nonsense Queries sit by similarity alone.
-        let open = Ranking {
+        let open = Tuning {
             threshold: None,
-            k: ranking.k,
+            k: tuning.k,
         };
         let mut targets: Vec<(f32, &str)> = CASES
             .iter()
@@ -361,7 +361,7 @@ fn the_built_in_ranking_finds_the_session_each_query_means() {
         let mut grid = vec![];
         for &threshold in &thresholds {
             for k in [1.0, 5.0, 10.0, 20.0, 60.0] {
-                grid.push(Ranking {
+                grid.push(Tuning {
                     threshold: Some(threshold),
                     k,
                 });
@@ -381,9 +381,9 @@ fn the_built_in_ranking_finds_the_session_each_query_means() {
         }
     }
 
-    let s = scores(&core, &[ranking]).remove(0);
+    let s = scores(&core, &[tuning]).remove(0);
     eprintln!(
-        "{} with {ranking:?}: recall@1 {:.2}, recall@3 {:.2}, MRR {:.2}, {:.1} hits per nonsense Query; not in the first 3: {:?}",
+        "{} with {tuning:?}: recall@1 {:.2}, recall@3 {:.2}, MRR {:.2}, {:.1} hits per nonsense Query; not in the first 3: {:?}",
         manifest.id, s.recall_at_1, s.recall_at_3, s.mrr, s.nonsense_hits, s.misses
     );
     assert!(s.recall_at_3 >= MIN_RECALL_AT_3, "{s:#?}");

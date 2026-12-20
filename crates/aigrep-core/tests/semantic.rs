@@ -906,7 +906,7 @@ fn a_local_model_without_a_threshold_gets_the_default_models() {
     let english = aigrep_core::semantic::builtin_threshold("english");
     assert!(english.is_some());
     assert_eq!(installed.threshold(), english);
-    assert_eq!(installed.ranking().threshold, english);
+    assert_eq!(installed.tuning().threshold, english);
 }
 
 #[test]
