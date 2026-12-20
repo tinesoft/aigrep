@@ -1,0 +1,124 @@
+{
+  "generation": "semantic-models-v1",
+  "base_url": "https://github.com/tinesoft/aigrep/releases/download/semantic-models-v1/",
+  "models": [
+    {
+      "id": "english",
+      "source": {
+        "repo": "Snowflake/snowflake-arctic-embed-xs",
+        "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+        "license": "Apache-2.0",
+        "license_evidence": "Arctic is licensed under the [Apache-2]",
+        "license_checked": "2026-12-20",
+        "files": {
+          "model.safetensors": "ee789e0b1d6ecbbd5ce37b474af556cc1a1319cee4417d9e3b11f82e90300706",
+          "config.json": "d7d071046ab952af96b7abad788db7ab3fc997b465e1b9914ff39707092254ec",
+          "tokenizer.json": "91f1def9b9391fdabe028cd3f3fcc4efd34e5d1f08c3bf2de513ebb5911a1854"
+        }
+      },
+      "dims": 384,
+      "max_tokens": 512,
+      "pooling": "cls",
+      "query_prefix": "Represent this sentence for searching relevant passages: ",
+      "passage_prefix": "",
+      "threshold": null,
+      "asset": {
+        "name": "aigrep-semantic-english-v1.tar",
+        "url": "https://github.com/tinesoft/aigrep/releases/download/semantic-models-v1/aigrep-semantic-english-v1.tar",
+        "size": 45872128,
+        "sha256": "181361434b68d7d32d1a49c8a6f298a69e28fb4b8ae590a4e2a33bcd5089afdd"
+      },
+      "files": [
+        {
+          "name": "model.safetensors",
+          "size": 45141904,
+          "sha256": "8120a1e877273f5881745c341c31d4f2f44cde07b0a86cbe81d0c03bf6e4c39d"
+        },
+        {
+          "name": "config.json",
+          "size": 737,
+          "sha256": "d7d071046ab952af96b7abad788db7ab3fc997b465e1b9914ff39707092254ec"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 711649,
+          "sha256": "91f1def9b9391fdabe028cd3f3fcc4efd34e5d1f08c3bf2de513ebb5911a1854"
+        },
+        {
+          "name": "aigrep-model.json",
+          "size": 181,
+          "sha256": "5c207c7aa3d63f20bbba973bd79727c7d634df6d45b60e3695b8b921b55aa5c2"
+        },
+        {
+          "name": "LICENSE",
+          "size": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "name": "NOTICE",
+          "size": 607,
+          "sha256": "f13de67ed132cf2c13e3c9278e9f4bc33eb4f5bc9e1837b1b855afe5b3eb0aae"
+        }
+      ]
+    },
+    {
+      "id": "multilingual",
+      "source": {
+        "repo": "intfloat/multilingual-e5-small",
+        "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+        "license": "MIT",
+        "license_evidence": "license: mit",
+        "license_checked": "2026-12-20",
+        "files": {
+          "model.safetensors": "1a55775f53449dac10a2bcbc312469fac40b96d53198c407081a831f81c98477",
+          "config.json": "69137736cab8b8903a07fe8afaafdda25aac55415a12a55d1bffa9f581abf959",
+          "tokenizer.json": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+        }
+      },
+      "dims": 384,
+      "max_tokens": 512,
+      "pooling": "mean",
+      "query_prefix": "query: ",
+      "passage_prefix": "passage: ",
+      "threshold": null,
+      "asset": {
+        "name": "aigrep-semantic-multilingual-v1.tar",
+        "url": "https://github.com/tinesoft/aigrep/releases/download/semantic-models-v1/aigrep-semantic-multilingual-v1.tar",
+        "size": 252425216,
+        "sha256": "0aaec9b7eb93042fc4b1782d3df7651dfb607eb4f2482ebbf7c40d2cbcfc1aac"
+      },
+      "files": [
+        {
+          "name": "model.safetensors",
+          "size": 235334080,
+          "sha256": "98034c8925a3902d1647c2c252b306ef338183b804e55eccbde17d6f2ba74671"
+        },
+        {
+          "name": "config.json",
+          "size": 655,
+          "sha256": "69137736cab8b8903a07fe8afaafdda25aac55415a12a55d1bffa9f581abf959"
+        },
+        {
+          "name": "tokenizer.json",
+          "size": 17082730,
+          "sha256": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+        },
+        {
+          "name": "aigrep-model.json",
+          "size": 146,
+          "sha256": "076efeda25e49a96dcbbc6b67f276c1f5b305f29d0133573afa56983fbfc9011"
+        },
+        {
+          "name": "LICENSE",
+          "size": 1083,
+          "sha256": "b5cb7ff7859e7d282d98fc43ab081b0dda5dc659dc3385cf65740c759a7e6a6c"
+        },
+        {
+          "name": "NOTICE",
+          "size": 595,
+          "sha256": "2828c4e7f7bf244ab73351533c2fd57c32a7b00179c3ae203f5f2972bc0841a1"
+        }
+      ]
+    }
+  ]
+}

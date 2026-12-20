@@ -51,7 +51,7 @@ no tests, no merge-commit guard) and says nothing. Give each worktree its own in
 | `docs/design`             | The design: `Main.dc.html` (TUI prototype), `Logos.dc.html`, `plan.md`         |
 | `docs/adr`, `GLOSSARY.md` | Decisions and the domain vocabulary (harness, store, session, hit, …)          |
 | `assets`                  | Icons and README images (generated, see below)                                 |
-| `tools/scripts`           | Release packaging, npm publishing, icon and README media export, history check |
+| `tools/scripts`           | Release and Semantic model packaging, npm publish, media export, history check |
 
 ---
 
@@ -145,6 +145,7 @@ pnpm nx test aigrep --no-fail-fast                        # one crate, every fai
 pnpm nx test aigrep --test=tui --args=start_screen        # one test file, filtered by name
 pnpm nx test mcp-npm                                      # the npm launchers (vitest)
 pnpm nx inspect mcp-npm                                   # the MCP Inspector UI on a release aigrep-mcp
+node --test 'tools/scripts/**/*.test.mjs'                 # the Node scripts in tools/scripts
 ```
 
 `pnpm nx inspect mcp-npm` serves your real `~/.aigrep`. `pnpm smoke:npm` packs the npm packages,
@@ -283,3 +284,22 @@ opened to rebase-merge.
 
 The very first release (1.0.0) only runs by hand: **Actions → Release → Run workflow** with
 `first_release` ticked. See `tools/scripts/check-release.sh`.
+
+### Semantic model assets
+
+The Semantic models aren't released with aigrep: they live under their own GitHub release tag,
+`semantic-models-v1`, so a model isn't uploaded again with every aigrep release (ADR 0004).
+`tools/scripts/semantic-models.json` pins each model's Hugging Face revision and source sha256 and
+records the asset aigrep downloads. To rebuild the assets:
+
+```sh
+node tools/scripts/semantic-models.mjs --out <dir>          # check: same bytes as the manifest
+node tools/scripts/semantic-models.mjs --out <dir> --write  # record new sizes and sha256
+```
+
+The script downloads the pinned files (about 560 MB), checks the licence in each README at that
+revision, converts the weights to f16 and packs one tar per model with `config.json`,
+`tokenizer.json`, `aigrep-model.json`, `LICENSE` and `NOTICE`. The output is byte-for-byte
+reproducible. `aigrep index --semantic --semantic-model <dir>/aigrep-semantic-english-v1.tar`
+uses a tar without uploading it. Moving to a new model or revision means a new generation tag
+(`semantic-models-v2`), so the files already published never change.

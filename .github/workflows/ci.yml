@@ -26,6 +26,9 @@ jobs:
       - name: Check tests go through a seam
         run: node tools/scripts/check-test-seams.mjs
 
+      - name: Test tools scripts
+        run: node --test 'tools/scripts/**/*.test.mjs'
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 

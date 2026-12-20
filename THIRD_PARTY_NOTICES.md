@@ -48,3 +48,17 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Semantic models
+
+Semantic search (`aigrep index --semantic`) uses one of two Semantic models. Neither is part of
+aigrep's binaries or packages: aigrep downloads the one you choose from its `semantic-models-v1`
+GitHub release, after you confirm. Each download is converted to f16 by
+`tools/scripts/semantic-models.mjs` and carries the model's full licence (`LICENSE`) and a `NOTICE`
+naming its source revision and that change. The pinned revisions are in
+`tools/scripts/semantic-models.json`.
+
+- **english**: [snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs)
+  by Snowflake · Apache License 2.0
+- **multilingual**: [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small)
+  by intfloat (Microsoft) · MIT License, Copyright (c) Microsoft Corporation
