@@ -223,7 +223,7 @@ fn search(cli: &Cli, text: &str) -> Result<(), Failure> {
     };
     let mut out = io::stdout().lock();
     if cli.json {
-        headless::print_json(&results, &mut out)?;
+        headless::print_json(&results, mode == MatchMode::Semantic, &mut out)?;
     } else {
         headless::print_results(&results, &mut out)?;
     }

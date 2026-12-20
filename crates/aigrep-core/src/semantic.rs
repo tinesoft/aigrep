@@ -74,6 +74,11 @@ pub struct ModelSpec {
     /// Put before each chunk of a Message's text (`passage: ` for e5).
     #[serde(default)]
     pub passage_prefix: String,
+    /// The similarity a Message needs to be a Hit, for a local model aigrep doesn't know. The
+    /// pinned models get theirs from aigrep's built-in manifest ([`builtin_threshold`]), so
+    /// tuning it never changes their files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<f32>,
 }
 
 impl Default for ModelSpec {
@@ -85,6 +90,7 @@ impl Default for ModelSpec {
             pooling: Pooling::default(),
             query_prefix: String::new(),
             passage_prefix: String::new(),
+            threshold: None,
         }
     }
 }
@@ -107,9 +113,51 @@ pub struct Manifest {
     pub pooling: Pooling,
     pub query_prefix: String,
     pub passage_prefix: String,
-    /// The similarity a Message needs to be a Hit; `None` until it is tuned (ticket 06).
+    /// The similarity a Message needs to be a Hit, as installed: the built-in manifest's for a
+    /// pinned model, else the local file's own; `None` counts every Message by meaning (up to
+    /// the 200 most similar). See [`Manifest::threshold`].
     pub threshold: Option<f32>,
     pub files: Vec<ManifestFile>,
+}
+
+impl Manifest {
+    /// The similarity a Message needs to be a Hit: this aigrep's built-in value for a pinned
+    /// model (so a re-tuned threshold applies without reinstalling), else the one installed.
+    pub fn threshold(&self) -> Option<f32> {
+        builtin_threshold(&self.id).or(self.threshold)
+    }
+
+    /// How a search with this model picks and orders its Hits.
+    pub fn ranking(&self) -> Ranking {
+        Ranking {
+            threshold: self.threshold(),
+            k: RRF_K,
+        }
+    }
+}
+
+/// The similarity thresholds of the pinned Semantic models, tuned on the eval set
+/// (`tests/semantic_eval.rs`). They mirror `tools/scripts/semantic-models.json`; a test keeps
+/// the two in step.
+const THRESHOLDS: &[(&str, f32)] = &[("english", 0.57), ("multilingual", 0.81)];
+
+/// The built-in similarity threshold of the pinned model `id`; `None` for any other model.
+pub fn builtin_threshold(id: &str) -> Option<f32> {
+    THRESHOLDS.iter().find(|(m, _)| *m == id).map(|(_, t)| *t)
+}
+
+/// The reciprocal-rank fusion constant: a Hit's score is `Σ 1 / (RRF_K + rank)` over its
+/// similarity rank and its bm25 rank. Tuned on the eval set (`tests/semantic_eval.rs`).
+pub const RRF_K: f32 = 60.0;
+
+/// How a semantic search picks and orders its Hits.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ranking {
+    /// The similarity a Message needs to be a Hit by meaning; `None` lets every Message in, up
+    /// to the 200 most similar.
+    pub threshold: Option<f32>,
+    /// The reciprocal-rank fusion constant.
+    pub k: f32,
 }
 
 /// One file of an installed model.
@@ -207,7 +255,7 @@ pub fn install(env: &Env, source: &Path) -> Result<Manifest> {
         pooling: spec.pooling,
         query_prefix: spec.query_prefix.clone(),
         passage_prefix: spec.passage_prefix.clone(),
-        threshold: None,
+        threshold: builtin_threshold(&spec.id).or(spec.threshold),
         files,
     };
     // The model must load and embed before it replaces anything.
@@ -321,6 +369,9 @@ pub struct SemanticModel {
     /// The tokens of text a chunk holds: the model's limit less the special tokens and the
     /// passage prefix.
     window: usize,
+    /// The last Query embedded and its vector: re-sorting or regrouping results runs the same
+    /// Query again.
+    last_query: std::sync::Mutex<Option<(String, Vec<f32>)>>,
 }
 
 impl std::fmt::Debug for SemanticModel {
@@ -388,7 +439,23 @@ impl SemanticModel {
             tokenizer,
             chunker,
             window,
+            last_query: Default::default(),
         })
+    }
+
+    /// The vector of a Query's free text, with the model's query prefix.
+    pub fn embed_query(&self, text: &str) -> Result<Vec<f32>> {
+        let mut last = self.last_query.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, vector)) = last.as_ref().filter(|(t, _)| t == text) {
+            return Ok(vector.clone());
+        }
+        let prefixed = format!("{}{text}", self.query_prefix());
+        let vector = self
+            .embed(&[&prefixed])?
+            .pop()
+            .ok_or_else(|| Error::Semantic("the model gave no vector".into()))?;
+        *last = Some((text.to_owned(), vector.clone()));
+        Ok(vector)
     }
 
     pub fn manifest(&self) -> &Manifest {

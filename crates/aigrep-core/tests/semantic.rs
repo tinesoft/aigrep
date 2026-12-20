@@ -81,7 +81,7 @@ fn a_semantic_query_finds_the_message_it_means_first() {
 }
 
 #[test]
-fn hits_are_ranked_by_similarity_and_carry_no_ranges() {
+fn every_hit_carries_its_similarity_and_only_literal_matches_carry_ranges() {
     let fx = Fixture::new("cla");
     let core = semantic(&fx);
     let results = core.search(&semantic_query(WHY)).unwrap();
@@ -92,11 +92,27 @@ fn hits_are_ranked_by_similarity_and_carry_no_ranges() {
         .flat_map(|s| &s.hits)
         .collect();
     assert!(all.len() > 1);
-    let top = all.iter().map(|h| h.hit.score).fold(f32::MIN, f32::max);
-    assert!((top - 1.0).abs() < 0.02, "its own text scores ~1: {top}");
-    assert!(all
-        .iter()
-        .all(|h| h.hit.score <= top && h.hit.ranges.is_empty()));
+    let own = all.iter().find(|h| h.text == WHY).unwrap();
+    let sim = own.hit.similarity.unwrap();
+    assert!((sim - 1.0).abs() < 0.02, "its own text is ~1 alike: {sim}");
+    for h in &all {
+        let sim = h
+            .hit
+            .similarity
+            .expect("a user or agent message has a similarity");
+        assert!((0.0..=1.0).contains(&sim), "{sim}");
+        // Only WHY holds every word of WHY.
+        assert_eq!(h.hit.ranges.is_empty(), h.text != WHY, "{}", h.text);
+    }
+}
+
+#[test]
+fn the_message_best_by_meaning_and_by_words_ranks_first() {
+    let fx = Fixture::new("cla");
+    let core = semantic(&fx);
+    let results = core.search(&semantic_query(WHY)).unwrap();
+    assert_eq!(best_hit(&results), (Role::User, WHY.to_string()));
+    assert_eq!(results.groups[0].sessions[0].relevance, 1.0);
 }
 
 #[test]
@@ -113,12 +129,24 @@ fn only_user_and_agent_messages_are_matched_by_meaning() {
     let (_, text) = hits(&tool).into_iter().next().expect("a tool message");
 
     let results = core.search(&semantic_query(&text)).unwrap();
-    let roles: Vec<Role> = hits(&results).into_iter().map(|(r, _)| r).collect();
-    assert!(!roles.is_empty());
-    assert!(
-        roles.iter().all(|r| matches!(r, Role::User | Role::Agent)),
-        "{roles:?}"
-    );
+    let all: Vec<_> = results
+        .groups
+        .iter()
+        .flat_map(|g| &g.sessions)
+        .flat_map(|s| &s.hits)
+        .collect();
+    assert!(all
+        .iter()
+        .any(|h| matches!(h.role, Role::User | Role::Agent)));
+    for h in all {
+        if !matches!(h.role, Role::User | Role::Agent) {
+            // A tool message is a Hit only by its words: it has no vector.
+            assert!(
+                !h.hit.ranges.is_empty() && h.hit.similarity.is_none(),
+                "{h:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -636,8 +664,8 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-/// The score of the hit whose text is `text`.
-fn score_of(results: &Search, text: &str) -> f32 {
+/// The similarity of the hit whose text is `text`.
+fn similarity_of(results: &Search, text: &str) -> f32 {
     results
         .groups
         .iter()
@@ -646,7 +674,8 @@ fn score_of(results: &Search, text: &str) -> f32 {
         .find(|h| h.text == text)
         .unwrap()
         .hit
-        .score
+        .similarity
+        .unwrap()
 }
 
 #[test]
@@ -678,7 +707,7 @@ fn e5_prefixes_are_put_before_the_query_and_each_passage_when_the_manifest_asks(
         expected < 0.98,
         "the prefixes must change the vectors: {expected}"
     );
-    let score = score_of(&core.search(&semantic_query(WHY)).unwrap(), WHY);
+    let score = similarity_of(&core.search(&semantic_query(WHY)).unwrap(), WHY);
     assert!((score - expected).abs() < 0.01, "{score} vs {expected}");
 }
 
@@ -694,6 +723,118 @@ fn without_prefixes_in_the_manifest_texts_are_embedded_as_they_are() {
     };
     core.embed_missing_with(&watching, &mut |_, _| {}).unwrap();
     assert!(watching.given.borrow().contains(&WHY.to_string()));
-    let score = score_of(&core.search(&semantic_query(WHY)).unwrap(), WHY);
+    let score = similarity_of(&core.search(&semantic_query(WHY)).unwrap(), WHY);
     assert!(score > 0.99, "{score}");
+}
+
+/// A copy of the tiny model in `dir`, its `aigrep-model.json` changed by `edit`.
+fn tiny_model_with(dir: &Path, edit: impl FnOnce(&mut serde_json::Value)) -> PathBuf {
+    for entry in std::fs::read_dir(tiny_model()).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(entry.path(), dir.join(entry.file_name())).unwrap();
+    }
+    let spec = dir.join("aigrep-model.json");
+    let mut json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&spec).unwrap()).unwrap();
+    edit(&mut json);
+    std::fs::write(&spec, json.to_string()).unwrap();
+    dir.to_path_buf()
+}
+
+/// `fx` indexed and embedded with a tiny model whose threshold is `threshold`.
+fn semantic_with_threshold(fx: &Fixture, threshold: f32) -> Aigrep {
+    let mut core = indexed(fx);
+    let scratch = tempfile::TempDir::new().unwrap();
+    core.install_semantic_model(&tiny_model_with(scratch.path(), |j| {
+        j["id"] = "tiny-strict".into();
+        j["threshold"] = threshold.into();
+    }))
+    .unwrap();
+    core.embed_missing(&mut |_, _| {}).unwrap();
+    core
+}
+
+/// The sorted texts of every hit.
+fn texts(results: &Search) -> Vec<String> {
+    let mut texts: Vec<String> = hits(results).into_iter().map(|(_, t)| t).collect();
+    texts.sort();
+    texts
+}
+
+#[test]
+fn a_message_below_the_models_threshold_is_no_hit_unless_it_matches_literally() {
+    let fx = Fixture::new("cla");
+    // Above any similarity: only literal matches are left.
+    let core = semantic_with_threshold(&fx, 1.5);
+    let literal = core
+        .search(&Query::literal("rate limit").with_max_hits(None))
+        .unwrap();
+    let results = core.search(&semantic_query("rate limit")).unwrap();
+    assert_eq!(texts(&results), texts(&literal));
+    assert!(hits(&results).len() > 1);
+    assert!(results
+        .groups
+        .iter()
+        .flat_map(|g| &g.sessions)
+        .flat_map(|s| &s.hits)
+        .all(|h| !h.hit.ranges.is_empty()));
+
+    // Nothing close enough in meaning, nothing holding the words: no Hit at all.
+    let results = core.search(&semantic_query("zebra quantum")).unwrap();
+    assert_eq!(results.hit_count, 0, "{:?}", hits(&results));
+    assert_eq!(results.session_count, 0);
+}
+
+#[test]
+fn with_a_low_threshold_messages_count_by_meaning_alone_up_to_200() {
+    let fx = Fixture::new("cla");
+    let core = semantic_with_threshold(&fx, -1.0);
+    let results = core.search(&semantic_query("zebra quantum")).unwrap();
+    assert!(results.hit_count > 0);
+    assert!(results.hit_count <= 200);
+}
+
+#[test]
+fn the_built_in_thresholds_are_the_manifests() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/scripts/semantic-models.json");
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    for model in json["models"].as_array().unwrap() {
+        let id = model["id"].as_str().unwrap();
+        let threshold = model["threshold"].as_f64().map(|t| t as f32);
+        assert!(threshold.is_some(), "{id} has a tuned threshold");
+        assert_eq!(
+            aigrep_core::semantic::builtin_threshold(id),
+            threshold,
+            "{id}"
+        );
+    }
+    assert_eq!(aigrep_core::semantic::builtin_threshold("tiny-test"), None);
+}
+
+#[test]
+fn a_hit_by_meaning_alone_shows_its_best_chunk_of_a_long_message() {
+    let fx = Fixture::empty();
+    let head = filler(150);
+    let long = format!("{head}{}", "auth token expired . ".repeat(30));
+    claude_session(&fx, "77777777-7777-4777-8777-777777777777", &[&long]);
+    let core = semantic(&fx);
+    // `zebra` is in no message: a Hit by meaning only.
+    let results = core
+        .search(&semantic_query("auth token expired zebra"))
+        .unwrap();
+    let hit = results
+        .groups
+        .iter()
+        .flat_map(|g| &g.sessions)
+        .flat_map(|s| &s.hits)
+        .next()
+        .expect("a hit by meaning");
+    assert!(hit.hit.ranges.is_empty());
+    let chunk = hit.hit.best_chunk.clone().unwrap();
+    assert!(chunk.start > 0 && chunk.end == long.len(), "{chunk:?}");
+    // The text is the best chunk; `best_chunk` still points into the whole message.
+    assert_eq!(hit.text, long[chunk]);
+    assert!(hit.text.len() < long.len());
 }

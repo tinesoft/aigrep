@@ -299,4 +299,9 @@ pub struct Hit {
     /// message is embedded in overlapping chunks); `None` in the other modes.
     #[serde(skip)]
     pub best_chunk: Option<Range<usize>>,
+    /// In semantic mode, how close in meaning the message is to the Query (its best chunk's
+    /// cosine similarity, clamped to 0–1); `None` in the other modes, and for a message matched
+    /// only literally that has no vector (a tool message).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub similarity: Option<f32>,
 }

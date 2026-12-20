@@ -156,13 +156,42 @@ impl Aigrep {
             return query::search(&self.index.conn, query, now);
         }
         let model = self.semantic_model()?;
+        self.search_semantic(&model, query, model.manifest().ranking(), now)
+    }
+
+    /// A semantic search with a [`semantic::Ranking`] of its own instead of the model's: how the
+    /// eval set (`tests/semantic_eval.rs`) tunes the threshold and the fusion constant.
+    #[doc(hidden)]
+    pub fn search_ranked(
+        &self,
+        query: &Query,
+        ranking: semantic::Ranking,
+        now: DateTime<Utc>,
+    ) -> Result<Search> {
+        let model = self.semantic_model()?;
+        self.search_semantic(&model, query, ranking, now)
+    }
+
+    fn search_semantic(
+        &self,
+        model: &semantic::SemanticModel,
+        query: &Query,
+        ranking: semantic::Ranking,
+        now: DateTime<Utc>,
+    ) -> Result<Search> {
+        // The free text is embedded once per Query.
         let vector = match query::semantic_text(query) {
-            Some(text) => model
-                .embed(&[&format!("{}{text}", model.query_prefix())])?
-                .pop(),
+            Some(text) => Some(model.embed_query(&text)?),
             None => None,
         };
-        query::search_semantic(&self.index.conn, query, vector.as_deref(), model.id(), now)
+        query::search_semantic(
+            &self.index.conn,
+            query,
+            vector.as_deref(),
+            model.id(),
+            ranking,
+            now,
+        )
     }
 
     /// The installed Semantic model, loaded once; [`Error::SemanticOff`] without one.

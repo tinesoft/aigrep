@@ -42,8 +42,9 @@ pub fn print_results(results: &Search, out: &mut impl Write) -> io::Result<()> {
     )
 }
 
-/// One JSON line per hit, with the session's fields.
-pub fn print_json(results: &Search, out: &mut impl Write) -> io::Result<()> {
+/// One JSON line per hit, with the session's fields. A `semantic` search adds each hit's
+/// `similarity` (0–1, `null` for a message matched only by its words that has no vector).
+pub fn print_json(results: &Search, semantic: bool, out: &mut impl Write) -> io::Result<()> {
     for group in &results.groups {
         for s in &group.sessions {
             for hit in &s.hits {
@@ -58,6 +59,9 @@ pub fn print_json(results: &Search, out: &mut impl Write) -> io::Result<()> {
                     hit.hit.ranges.iter().map(|r| [r.start, r.end]).collect();
                 fields.insert("ranges".into(), json!(ranges));
                 fields.insert("score".into(), json!(hit.hit.score));
+                if semantic {
+                    fields.insert("similarity".into(), json!(hit.hit.similarity));
+                }
                 fields.insert("relevance".into(), json!(s.relevance));
                 writeln!(out, "{line}")?;
             }

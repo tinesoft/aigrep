@@ -21,7 +21,7 @@
       "pooling": "cls",
       "query_prefix": "Represent this sentence for searching relevant passages: ",
       "passage_prefix": "",
-      "threshold": null,
+      "threshold": 0.57,
       "asset": {
         "name": "aigrep-semantic-english-v1.tar",
         "url": "https://github.com/tinesoft/aigrep/releases/download/semantic-models-v1/aigrep-semantic-english-v1.tar",
@@ -80,7 +80,7 @@
       "pooling": "mean",
       "query_prefix": "query: ",
       "passage_prefix": "passage: ",
-      "threshold": null,
+      "threshold": 0.81,
       "asset": {
         "name": "aigrep-semantic-multilingual-v1.tar",
         "url": "https://github.com/tinesoft/aigrep/releases/download/semantic-models-v1/aigrep-semantic-multilingual-v1.tar",

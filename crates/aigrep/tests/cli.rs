@@ -362,18 +362,31 @@ fn index_semantic_with_a_local_model_file_makes_mode_semantic_answer_by_meaning(
     let why = "Why does the API client keep failing with a Rate Limit error?";
     let (ok, stdout) = aigrep_in(aigrep_home.path(), &["--mode", "semantic", why, "--json"]);
     assert!(ok, "{stdout}");
-    let best = stdout
+    let lines: Vec<serde_json::Value> = stdout
         .lines()
-        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    // Every Hit carries its similarity (0–1); the closest is the Query's own text.
+    assert!(
+        lines.iter().all(|l| l["similarity"].is_number()),
+        "{stdout}"
+    );
+    let best = lines
+        .iter()
         .max_by(|a, b| {
-            a["score"]
+            a["similarity"]
                 .as_f64()
                 .unwrap()
-                .total_cmp(&b["score"].as_f64().unwrap())
+                .total_cmp(&b["similarity"].as_f64().unwrap())
         })
         .expect("hits");
     assert_eq!(best["text"], why);
-    assert_eq!(best["ranges"], serde_json::json!([]));
+    assert!(best["similarity"].as_f64().unwrap() > 0.98);
+    // It holds the words too: its ranges cover them. A Hit by meaning alone has none.
+    assert_ne!(best["ranges"], serde_json::json!([]));
+    assert!(lines
+        .iter()
+        .any(|l| l["text"] != why && l["ranges"] == serde_json::json!([])));
 
     let (ok, stdout) = aigrep_in(aigrep_home.path(), &["--mode", "semantic", why]);
     assert!(ok);
