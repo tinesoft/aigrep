@@ -125,8 +125,9 @@ tickets 03 and 05).
   tune on the eval set). Relevance stays "taken from the best Hit, weighted toward recent Sessions".
 - Facets and `-term`s behave as in literal mode (a `-term` drops the Sessions containing it). A Query
   with no free text lists Sessions by recency, as in every mode.
-- A Hit's text is cut around its best chunk; `ranges` cover literal term matches when there are any,
-  and are empty otherwise. `--json` and MCP add `similarity` (0–1) per Hit.
+- A Hit's text is cut around its best chunk only when it has no literal term matches: `ranges` cover
+  those matches in the whole text (where the reader highlights them), and are empty otherwise.
+  `--json` and MCP add `similarity` (0–1) per Hit.
 
 ### Coverage and speed (ADR 0005)
 
