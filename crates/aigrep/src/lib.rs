@@ -394,18 +394,7 @@ fn index_semantic(rebuild: bool, named: Option<&str>, yes: bool) -> Result<(), F
             });
             line.finish();
             let file = file?;
-            let manifest = core.install_semantic_model(file.path())?;
-            if manifest.id != model.id {
-                core.remove_semantic_model()?;
-                return Err(Failure::Other(
-                    format!(
-                        "the {} download holds the Semantic model `{}`: nothing kept",
-                        model.id, manifest.id
-                    )
-                    .into(),
-                ));
-            }
-            manifest.id
+            core.install_semantic_model_as(file.path(), &model.id)?.id
         }
     };
     let (verb, summary) = if rebuild {

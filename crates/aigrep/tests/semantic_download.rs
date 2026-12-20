@@ -237,6 +237,45 @@ fn a_corrupt_download_keeps_nothing_and_the_model_before_stays() {
 }
 
 #[test]
+fn a_download_holding_another_model_keeps_nothing_and_the_model_before_stays() {
+    let (_server, models) = release("v1");
+    let m = Machine::new(&models);
+    assert!(m.run(&["index", "--semantic", "--yes"]).status.success());
+    // The multilingual asset, checksum and all, turns out to hold a model with another id.
+    let wrong = serve::tiny_asset("other", "v1");
+    let server = Server::start(BTreeMap::from([(
+        "/multilingual.tar".into(),
+        Reply::Body(wrong.clone()),
+    )]));
+    let m = Machine {
+        manifest: serve::manifest(
+            m.scratch.path(),
+            &[
+                models[0].clone(),
+                serve::pinned("multilingual", &server.url("/multilingual.tar"), &wrong),
+            ],
+        ),
+        ..m
+    };
+    let out = m.run(&[
+        "index",
+        "--semantic",
+        "--semantic-model",
+        "multilingual",
+        "--yes",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = text(&out.stderr);
+    assert!(
+        stderr.contains("holds the Semantic model `other`, not `multilingual`: nothing kept"),
+        "{stderr}"
+    );
+    assert_eq!(m.installed(), ["english"]);
+    assert_eq!(m.semantic()["model"], "english");
+    assert_eq!(m.semantic()["coverage"], 1.0);
+}
+
+#[test]
 fn a_newer_pinned_model_is_announced_and_asked_for_again_never_fetched_silently() {
     let (_old, models) = release("v1");
     let mut m = Machine::new(&models);

@@ -254,8 +254,25 @@ impl Aigrep {
     /// Every vector goes unless the model installed before had the very same files: vectors of
     /// two models (or two versions of one) can't be compared.
     pub fn install_semantic_model(&mut self, source: &Path) -> Result<semantic::Manifest> {
+        self.install_checked(source, None)
+    }
+
+    /// [`Aigrep::install_semantic_model`] for a pinned model's download: refused, keeping the
+    /// model installed before, when `source` holds a model whose id isn't `id`.
+    pub fn install_semantic_model_as(
+        &mut self,
+        source: &Path,
+        id: &str,
+    ) -> Result<semantic::Manifest> {
+        self.install_checked(source, Some(id))
+    }
+
+    fn install_checked(&mut self, source: &Path, id: Option<&str>) -> Result<semantic::Manifest> {
         let before = semantic::installed(&self.env)?;
-        let manifest = semantic::install(&self.env, source)?;
+        let manifest = match id {
+            Some(id) => semantic::install_as(&self.env, source, id)?,
+            None => semantic::install(&self.env, source)?,
+        };
         *self.semantic.lock().unwrap_or_else(|e| e.into_inner()) = None;
         if before.is_none_or(|b| b.id != manifest.id || b.files != manifest.files) {
             index::delete_vectors(&self.index.conn)?;

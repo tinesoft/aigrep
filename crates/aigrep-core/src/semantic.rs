@@ -331,6 +331,16 @@ fn installed_dir(env: &Env) -> Result<Option<(PathBuf, Manifest)>> {
 /// the one Semantic model, after checking that it loads and embeds. Nothing is kept when it
 /// doesn't; on success the model installed before is removed.
 pub fn install(env: &Env, source: &Path) -> Result<Manifest> {
+    install_checked(env, source, None)
+}
+
+/// [`install`], refusing (and keeping nothing, the model installed before included) when
+/// `source` holds a model whose id isn't `id`: a pinned model's download.
+pub fn install_as(env: &Env, source: &Path, id: &str) -> Result<Manifest> {
+    install_checked(env, source, Some(id))
+}
+
+fn install_checked(env: &Env, source: &Path, expected: Option<&str>) -> Result<Manifest> {
     let root = env.semantic_dir();
     fs::create_dir_all(&root)?;
     let staging = tempfile::Builder::new().prefix(STAGING).tempdir_in(&root)?;
@@ -367,6 +377,12 @@ pub fn install(env: &Env, source: &Path) -> Result<Manifest> {
     {
         return Err(Error::Semantic(format!(
             "bad Semantic model id `{}`",
+            spec.id
+        )));
+    }
+    if let Some(expected) = expected.filter(|e| *e != spec.id) {
+        return Err(Error::Semantic(format!(
+            "the file holds the Semantic model `{}`, not `{expected}`: nothing kept",
             spec.id
         )));
     }
