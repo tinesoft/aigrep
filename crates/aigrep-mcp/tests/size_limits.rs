@@ -29,6 +29,7 @@ const MAX_TOTAL: usize = 150_000;
 /// A client connected to a server on the perf corpus, its index up to date.
 struct Corpus {
     client: RunningService<RoleClient, ClientConfig>,
+    env: Env,
     _tmp: TempDir,
 }
 
@@ -46,7 +47,7 @@ impl Corpus {
             home.join(".local/share"),
             [("AIGREP_HOME".to_string(), index.display().to_string())],
         );
-        let server = Server::new(env, TestClock::new());
+        let server = Server::new(env.clone(), TestClock::new());
         let (server_io, client_io) = tokio::io::duplex(1 << 22);
         let serving = server.clone();
         tokio::spawn(async move {
@@ -62,7 +63,11 @@ impl Corpus {
         .await
         .unwrap();
         server.start_background_rescan().await.unwrap();
-        Corpus { client, _tmp: tmp }
+        Corpus {
+            client,
+            env,
+            _tmp: tmp,
+        }
     }
 
     async fn call(&self, name: &str, args: Value) -> CallToolResult {
@@ -133,4 +138,59 @@ async fn every_tool_at_its_maximum_limit_stays_within_the_size_limits() {
         &corpus.call("search_sessions", args).await,
     );
     assert_eq!(out["sessions"].as_array().unwrap().len(), 50, "a full page");
+
+    // The same page by meaning: every Hit also carries its similarity. The tiny test model
+    // embeds the Query; the Messages get hashed vectors, so embedding 5k Sessions stays quick
+    // (the server finds none missing).
+    let mut core = aigrep_core::Aigrep::open(corpus.env.clone()).unwrap();
+    let tiny = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../aigrep-core/tests/fixtures/semantic/tiny");
+    let id = core.install_semantic_model(&tiny).unwrap().id;
+    core.embed_missing_with(&Hashed(id), &mut |_, _| {})
+        .unwrap();
+    let args = json!({ "text": "the", "mode": "semantic", "limit": 50, "hitsPerSession": 10 });
+    let out = assert_within_limits(
+        "search_sessions semantic",
+        &corpus.call("search_sessions", args).await,
+    );
+    assert_eq!(out["sessions"].as_array().unwrap().len(), 50, "a full page");
+    assert!(
+        out["sessions"][0]["hits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["similarity"].is_number()),
+        "{out:#}"
+    );
+}
+
+/// A stand-in Semantic model: a pseudo-random unit vector per text, from its hash (as in
+/// aigrep-core's perf test).
+struct Hashed(String);
+
+impl aigrep_core::semantic::Embedder for Hashed {
+    fn id(&self) -> &str {
+        &self.0
+    }
+
+    fn embed(&self, texts: &[&str]) -> aigrep_core::Result<Vec<Vec<f32>>> {
+        Ok(texts
+            .iter()
+            .map(|text| {
+                let mut x = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                    (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+                }) | 1;
+                let v: Vec<f32> = (0..384)
+                    .map(|_| {
+                        x ^= x << 13;
+                        x ^= x >> 7;
+                        x ^= x << 17;
+                        (x >> 40) as f32 / (1u64 << 24) as f32 - 0.5
+                    })
+                    .collect();
+                let norm = v.iter().map(|a| a * a).sum::<f32>().sqrt();
+                v.into_iter().map(|a| a / norm).collect()
+            })
+            .collect())
+    }
 }
