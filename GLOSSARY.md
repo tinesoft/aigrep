@@ -107,8 +107,8 @@ across t matches both.
 _Avoid_: Date filter, date range
 
 **Match mode**:
-How free text matches: literal, regex or fuzzy, or semantic (planned), which matches messages by
-meaning even when they share no words with the query.
+How free text matches: literal, regex, fuzzy, or semantic, which matches messages by meaning even
+when they share no words with the query (off until a Semantic model is installed).
 _Avoid_: Search type
 
 **Semantic model**:

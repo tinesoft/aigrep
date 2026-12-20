@@ -142,7 +142,8 @@ the libraries it builds on: [research/rmcp.md](research/rmcp.md) and
 ### `search_sessions`
 
 - **Input**: all optional, combined with AND, built into the same `Query` the TUI builds.
-  - `text` (free text) and `mode`: `literal` (default) | `regex` | `fuzzy`;
+  - `text` (free text) and `mode`: `literal` (default) | `regex` | `fuzzy` (| `semantic` since v1.1:
+    see [the semantic search spec](../semantic-search/spec.md));
   - `harness: string[]` (codes) and `role: string[]` (`user` | `agent` | `tool` | `shell` | `diff` |
     `code`);
   - `after` and `before` (a duration like `7d`/`12h` or a date, as the CLI's `--after` takes; Date facet
@@ -216,8 +217,8 @@ the libraries it builds on: [research/rmcp.md](research/rmcp.md) and
 - **MCP Apps views** (a Reader card, a Results list in the TUI's colour tokens): deferred to a later
   minor version, because the main MCP hosts are terminal Harnesses that render no views. ADR 0003 notes
   what they will need.
-- **Semantic search**: the server gains a `mode: semantic` when `aigrep index --semantic` lands
-  ([semantic search spec](../semantic-search/spec.md), issue 09).
+- **Semantic search**: out of scope here; the server gained `mode: semantic` in v1.1, specified in
+  [the semantic search spec](../semantic-search/spec.md) (issue 09).
 - **`list_projects`**: Facets on `search_sessions` already cover the need.
 - **Revealing redacted text, running Resume or any exit action, writing to Stores.**
 - **A remote (HTTP) transport or a hosted endpoint.**

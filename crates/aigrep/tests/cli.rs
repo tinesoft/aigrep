@@ -22,6 +22,24 @@ fn help_names_the_binary() {
     assert_eq!(usage_bin, Some("aigrep"), "usage line was {usage:?}");
 }
 
+#[test]
+fn help_describes_semantic_search_as_shipped() {
+    let bin = env!("CARGO_BIN_EXE_aigrep");
+    let top = run(bin, "--help");
+    let out = Command::new(bin)
+        .args(["index", "--help"])
+        .output()
+        .unwrap();
+    let index = String::from_utf8(out.stdout).unwrap();
+    assert!(top.contains("semantic"), "{top}");
+    for flag in ["--semantic", "--semantic-model", "--yes", "--no-semantic"] {
+        assert!(index.contains(flag), "{index}");
+    }
+    for help in [&top, &index] {
+        assert!(!help.contains("v1.1") && !help.contains("coming"), "{help}");
+    }
+}
+
 /// Runs `aigrep <args>` with `HOME` at `home` and the index in `aigrep_home`, with no harness
 /// store variable leaking in from the machine.
 fn aigrep_at(

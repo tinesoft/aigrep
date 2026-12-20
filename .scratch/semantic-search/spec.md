@@ -26,8 +26,9 @@ worse: it never knows the words the user used.
 `aigrep index --semantic` downloads a Semantic model once, after the user confirms, and gives every
 user and agent Message a vector. Semantic mode then ranks Messages by meaning blended with word
 matching, everywhere a Match mode exists: the TUI (`tab`), the headless CLI (`--mode semantic`) and the
-MCP server (`mode: semantic`). Nothing changes for users who never opt in, except a ~1.2 MB larger
-binary.
+MCP server (`mode: semantic`). Nothing changes for users who never opt in, except a binary about 1.5 MB
+larger (xz-compressed: candle about 0.8 MB, the download's HTTPS client about 0.65 MB, measured in
+tickets 03 and 05).
 
 ## User Stories
 

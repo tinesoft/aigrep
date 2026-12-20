@@ -40,7 +40,7 @@ the harness it came from.
 - 🗂️ **19 harnesses, one index.** Every session of every supported harness, found in its own store
   and format (JSONL transcripts, SQLite databases, Markdown histories).
 - 🔍 **Search with facets.** Free text in three match modes (literal, regex, fuzzy, switched with
-  `tab`) plus facets: `harness:cla,cdx`, `role:user`, `after:30d`, `before:2026-11-01`,
+  `tab`), plus [semantic](#semantic-search) once you turn it on, and facets: `harness:cla,cdx`, `role:user`, `after:30d`, `before:2026-11-01`,
   `project:billing`, `branch:main`, `model:opus`. Prefix a facet with `-` to exclude it.
 - 🪟 **Four layouts.** Results grouped by harness, project or day (`1`), a split view with facets,
   hits and a live transcript (`2`), a harness › project › session tree (`3`) and a timeline by
@@ -54,7 +54,8 @@ the harness it came from.
 - 🤖 **Headless mode.** The same search as plain text or JSON lines, for scripts.
 - 🧠 **An MCP server.** `npx @aigrep/mcp` lets your AI coding tools search and read your past
   sessions too, read-only: see [Use it from your agent](#use-it-from-your-agent).
-- 🔒 **Safe by default.** Read-only (it never writes to a harness store), local-only (no network),
+- 🔒 **Safe by default.** Read-only (it never writes to a harness store), local-only (aigrep never
+  uses the network, except when you run `aigrep index --semantic` and confirm the model download),
   and every API key, token and password is redacted before it reaches the index. `R` reveals one
   on demand.
 - 🔄 **Live.** The index updates while you browse; only changed store files are read again.
@@ -244,35 +245,35 @@ in `config.toml`:
 
 ### Keys
 
-| Key            | Action                                        |
-| -------------- | --------------------------------------------- |
-| `/`            | focus the query                               |
-| `tab`          | match mode: literal → regex → fuzzy           |
-| `ctrl-u`       | clear the query                               |
-| `f`            | facets                                        |
-| `1`–`4`        | results · split · tree · timeline             |
-| `S`            | sources                                       |
-| `s`            | settings, each change saved to `config.toml`  |
-| `j`/`k` `↑↓`   | move                                          |
-| `h`/`l`        | collapse / expand                             |
-| `n`/`N`        | next / previous hit                           |
-| `g`            | group by harness · project · day · none       |
-| `o`            | sort by relevance · newest · oldest           |
-| `v` / `space`  | open the transcript                           |
-| `enter`        | cd into the project on exit (or copy / print) |
-| `r`            | resume the session in its harness             |
-| `e`            | open the project in your editor               |
-| `w`            | open the project in a new terminal pane       |
-| `y`            | copy the project path                         |
-| `c`            | copy the nearest code block                   |
-| `p`            | copy the prompt                               |
-| `x`            | export the session to Markdown                |
-| `R`            | reveal a redacted secret (re-reads the store) |
-| `t` / `A`      | dark / light theme · cycle accent             |
-| `:` or `` ` `` | command palette: every command by name        |
-| `H`            | back to the start screen                      |
-| `ctrl-s`       | save the search                               |
-| `?`            | help · `esc` back · `q` quit                  |
+| Key            | Action                                         |
+| -------------- | ---------------------------------------------- |
+| `/`            | focus the query                                |
+| `tab`          | match mode: literal → regex → fuzzy → semantic |
+| `ctrl-u`       | clear the query                                |
+| `f`            | facets                                         |
+| `1`–`4`        | results · split · tree · timeline              |
+| `S`            | sources                                        |
+| `s`            | settings, each change saved to `config.toml`   |
+| `j`/`k` `↑↓`   | move                                           |
+| `h`/`l`        | collapse / expand                              |
+| `n`/`N`        | next / previous hit                            |
+| `g`            | group by harness · project · day · none        |
+| `o`            | sort by relevance · newest · oldest            |
+| `v` / `space`  | open the transcript                            |
+| `enter`        | cd into the project on exit (or copy / print)  |
+| `r`            | resume the session in its harness              |
+| `e`            | open the project in your editor                |
+| `w`            | open the project in a new terminal pane        |
+| `y`            | copy the project path                          |
+| `c`            | copy the nearest code block                    |
+| `p`            | copy the prompt                                |
+| `x`            | export the session to Markdown                 |
+| `R`            | reveal a redacted secret (re-reads the store)  |
+| `t` / `A`      | dark / light theme · cycle accent              |
+| `:` or `` ` `` | command palette: every command by name         |
+| `H`            | back to the start screen                       |
+| `ctrl-s`       | save the search                                |
+| `?`            | help · `esc` back · `q` quit                   |
 
 Every row, tab, facet and hint is clickable too.
 
@@ -302,8 +303,43 @@ aigrep sources                                        # every harness, its store
 aigrep index --rebuild                                # rebuild the index from scratch
 ```
 
-Run `aigrep --help` for every option. `aigrep index --semantic` (semantic search) is planned for
-v1.1. To search from an AI coding tool instead, see [Use it from your agent](#use-it-from-your-agent).
+Run `aigrep --help` for every option. To search from an AI coding tool instead, see
+[Use it from your agent](#use-it-from-your-agent).
+
+### Semantic search
+
+Semantic search finds hits by meaning, even when they share no words with your query: "auth token
+expired" finds the session where you wrote "the JWT was stale and re-login fixed it". It is off until
+you turn it on, because it needs a Semantic model that aigrep doesn't ship:
+
+```sh
+aigrep index --semantic                              # asks, then downloads the english model once
+aigrep index --semantic --semantic-model multilingual
+aigrep index --semantic --yes                        # for scripts: download without asking
+aigrep index --no-semantic                           # delete the model and every vector
+```
+
+- **Two models.** `english` (the default, [snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs),
+  46 MB) or `multilingual` (about 100 languages,
+  [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small), 252 MB). aigrep
+  shows both sizes and asks before it downloads anything from the project's GitHub releases, then
+  checks the file's sha256. Without a terminal and without `--yes`, nothing is downloaded. Switching
+  model deletes the old one and recomputes every vector.
+- **Offline.** `--semantic-model <path>` uses a model file you fetched yourself (the
+  `aigrep-semantic-english-v1.tar` or `aigrep-semantic-multilingual-v1.tar` asset of the
+  [`semantic-models-v1` release](https://github.com/tinesoft/aigrep/releases/tag/semantic-models-v1),
+  or the folder it unpacks to), without touching the network. Behind a proxy, the download honours
+  `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY`.
+- **Then.** `index --semantic` gives every user and agent message a vector, and new messages get
+  one in the background while the TUI runs, on half your cores. `tab` reaches semantic mode in
+  the TUI (it searches on `enter` or when you pause typing, and shows at most 200 hits);
+  `--mode semantic` works headless, where `--json` adds each hit's `similarity` (0–1). The status
+  bar, the start screen and Settings show the model and its coverage while past messages catch
+  up. `aigrep index --rebuild` keeps semantic search on and recomputes the vectors without
+  downloading.
+- **When a newer version** of your model is pinned by an aigrep upgrade, aigrep says so; it is
+  downloaded only when you run `aigrep index --semantic` again and confirm.
+- Users who never turn it on pay only for a binary about 1.5 MB larger.
 
 ### Configuration and data
 
@@ -317,7 +353,9 @@ v1.1. To search from an AI coding tool instead, see [Use it from your agent](#us
 
 - The index lives in your platform's data directory (`~/.local/share/aigrep` on Linux,
   `~/Library/Application Support/aigrep` on macOS, `%APPDATA%\aigrep` on Windows).
-- `AIGREP_HOME=<dir>` moves both the config and the index into `<dir>`.
+- The Semantic model lives in `semantic/` of that data directory, even when the index is moved to
+  the cache directory (`[index] location = "cache"`), so the OS never deletes a large download.
+- `AIGREP_HOME=<dir>` moves the config, the index and the Semantic model into `<dir>`.
 
 ---
 

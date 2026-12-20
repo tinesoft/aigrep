@@ -85,7 +85,8 @@ everywhere it shows or writes text unless the user asks to reveal one.
 22. As a user, I want an invalid regex to show `error` in the hit count and mark the query box, so
     that I know why nothing matched.
 23. As a user, I want the semantic mode shown but disabled, with a toast explaining it comes in
-    v1.1, so that I know it's planned.
+    v1.1, so that I know it's planned. (Shipped in v1.1: the toast now gives the enable hint; see
+    [the semantic search spec](../semantic-search/spec.md).)
 24. As a user, I want results ranked by relevance, with recent sessions preferred on near-ties, so
     that the best and freshest match comes first.
 25. As a user, I want to sort by relevance, newest or oldest, so that I can browse chronologically.
@@ -248,7 +249,8 @@ everywhere it shows or writes text unless the user asks to reveal one.
 89. As a scripter, I want `aig sources [--json]` to list harnesses and their status, so that I can
     check coverage.
 90. As a user, I want `aig mcp` and `aig index --semantic` to say they come in v1.1, so that I'm not
-    confused by a missing command.
+    confused by a missing command. (Both shipped in v1.1: see
+    [the semantic search spec](../semantic-search/spec.md) and [the MCP server spec](../mcp-server/spec.md).)
 
 ### Configuration
 
@@ -422,7 +424,8 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
   branch, models, times, role, redacted text, ranges, relevance).
 - Invalid tokens exit 2. `init <shell>` prints the wrapper, and an unsupported shell exits non-zero.
   `index [--rebuild]` runs one rescan and exits. `sources [--json]`. `mcp` and `index --semantic`
-  print a v1.1 notice.
+  print a v1.1 notice (replaced in v1.1 by [the semantic search spec](../semantic-search/spec.md)
+  and [the MCP server spec](../mcp-server/spec.md)).
 - The CLI never prints the TUI's exit summary and never watches.
 
 ### Configuration and locations
@@ -490,8 +493,9 @@ on private functions, SQL or intermediate structs. Tests should survive a rewrit
 ## Out of Scope
 
 - Shared crates with aikill (ruled out by ADR 0001). Code is copied instead.
-- Semantic search (`aig index --semantic`) and `aig mcp`: v1.1. v1 only stubs them. Specified in
-  [the semantic search spec](../semantic-search/spec.md) and [the MCP server spec](../mcp-server/spec.md).
+- Semantic search (`aig index --semantic`) and `aig mcp`: v1.1. v1 only stubs them. Both shipped in
+  v1.1, as specified in [the semantic search spec](../semantic-search/spec.md) and
+  [the MCP server spec](../mcp-server/spec.md).
 - Archive mode (keeping sessions after their harness deletes them): a v1.1 candidate.
 - A `--path` filter in aikill: belongs to the aikill repo. The orphan modal offers plain
   `npx aikill`.
