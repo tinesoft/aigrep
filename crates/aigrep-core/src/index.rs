@@ -837,17 +837,17 @@ pub(crate) fn delete_vectors(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Gives every user and agent message of the visible sessions a vector from `embedder`, in
+/// Gives every user and agent message of the visible sessions a vector from `vectorizer`, in
 /// batches committed one by one, after deleting the vectors another model made. The text is the
 /// index's, so already redacted. Reports (done, total) after each batch; returns how many
 /// messages were embedded.
 pub(crate) fn embed_missing(
     conn: &Connection,
-    embedder: &dyn crate::semantic::Embedder,
+    vectorizer: &dyn crate::semantic::Vectorizer,
     limit: Option<usize>,
     on_progress: &mut dyn FnMut(usize, usize),
 ) -> Result<usize> {
-    conn.execute("DELETE FROM vectors WHERE model != ?1", [embedder.id()])?;
+    conn.execute("DELETE FROM vectors WHERE model != ?1", [vectorizer.id()])?;
     let todo: Vec<i64> = conn
         .prepare(
             "SELECT m.id FROM messages m JOIN sessions s ON s.id = m.session
@@ -862,14 +862,14 @@ pub(crate) fn embed_missing(
         "INSERT OR REPLACE INTO vectors (message, chunk, start, end, model, scale, vec)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
-    let prefix = embedder.passage_prefix();
+    let prefix = vectorizer.passage_prefix();
     let mut done = 0;
     for batch in todo.chunks(crate::semantic::BATCH) {
         // (message, chunk number, byte range, prefixed chunk text) for every chunk.
         let mut chunks = vec![];
         for id in batch {
             let text: String = read.query_row([id], |r| r.get(0))?;
-            for (i, range) in embedder.chunks(&text)?.into_iter().enumerate() {
+            for (i, range) in vectorizer.chunks(&text)?.into_iter().enumerate() {
                 let passage = format!("{prefix}{}", &text[range.clone()]);
                 chunks.push((*id, i as i64, range, passage));
             }
@@ -877,7 +877,7 @@ pub(crate) fn embed_missing(
         let mut vectors = Vec::with_capacity(chunks.len());
         for group in chunks.chunks(crate::semantic::BATCH) {
             let refs: Vec<&str> = group.iter().map(|c| c.3.as_str()).collect();
-            vectors.extend(embedder.embed(&refs)?);
+            vectors.extend(vectorizer.embed(&refs)?);
         }
         conn.execute_batch("BEGIN")?;
         for ((id, i, range, _), v) in chunks.iter().zip(&vectors) {
@@ -887,7 +887,7 @@ pub(crate) fn embed_missing(
                 i,
                 range.start as i64,
                 range.end as i64,
-                embedder.id(),
+                vectorizer.id(),
                 scale,
                 q
             ];

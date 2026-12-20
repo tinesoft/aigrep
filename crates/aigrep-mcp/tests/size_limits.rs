@@ -168,7 +168,7 @@ async fn every_tool_at_its_maximum_limit_stays_within_the_size_limits() {
 /// aigrep-core's perf test).
 struct Hashed(String);
 
-impl aigrep_core::semantic::Embedder for Hashed {
+impl aigrep_core::semantic::Vectorizer for Hashed {
     fn id(&self) -> &str {
         &self.0
     }

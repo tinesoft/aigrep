@@ -5,7 +5,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use aigrep_core::semantic::{Embedder, SemanticModel};
+use aigrep_core::semantic::{SemanticModel, Vectorizer};
 use aigrep_core::{Aigrep, Error, MatchMode, Query, Role, Search};
 use common::Fixture;
 
@@ -313,7 +313,7 @@ struct Watching<'a> {
     given: std::cell::RefCell<Vec<String>>,
 }
 
-impl Embedder for Watching<'_> {
+impl Vectorizer for Watching<'_> {
     fn id(&self) -> &str {
         self.model.id()
     }
@@ -536,7 +536,7 @@ struct Interrupted<'a> {
     left: std::cell::Cell<usize>,
 }
 
-impl Embedder for Interrupted<'_> {
+impl Vectorizer for Interrupted<'_> {
     fn id(&self) -> &str {
         self.model.id()
     }

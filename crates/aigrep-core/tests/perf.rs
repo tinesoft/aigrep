@@ -21,7 +21,7 @@ mod common;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use aigrep_core::semantic::Embedder;
+use aigrep_core::semantic::Vectorizer;
 use aigrep_core::{Aigrep, Env, Grouping, MatchMode, Query, Sort};
 use chrono::{TimeZone, Utc};
 use common::synth;
@@ -130,7 +130,7 @@ fn semantic_model() -> (PathBuf, bool) {
 /// width, from a hash of the text.
 struct Hashed(String);
 
-impl Embedder for Hashed {
+impl Vectorizer for Hashed {
     fn id(&self) -> &str {
         &self.0
     }

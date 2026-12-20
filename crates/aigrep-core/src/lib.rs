@@ -24,7 +24,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
-use semantic::Embedder;
+use semantic::Vectorizer;
 
 pub use browse::{IndexStats, Transcript};
 pub use env::Env;
@@ -216,14 +216,14 @@ impl Aigrep {
         self.embed_missing_with(&*model, on_progress)
     }
 
-    /// [`Aigrep::embed_missing`] with any [`semantic::Embedder`] (one that wraps the model to
+    /// [`Aigrep::embed_missing`] with any [`semantic::Vectorizer`] (one that wraps the model to
     /// watch what it is given).
     pub fn embed_missing_with(
         &mut self,
-        embedder: &dyn semantic::Embedder,
+        vectorizer: &dyn semantic::Vectorizer,
         on_progress: &mut dyn FnMut(usize, usize),
     ) -> Result<usize> {
-        index::embed_missing(&self.index.conn, embedder, None, on_progress)
+        index::embed_missing(&self.index.conn, vectorizer, None, on_progress)
     }
 
     /// Embeds at most `max` of the messages without a vector, in one committed batch: the live

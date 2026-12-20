@@ -471,7 +471,7 @@ pub fn sha256(path: &Path) -> Result<String> {
 
 /// Turns texts into vectors. [`SemanticModel`] is the one aigrep uses; anything that wraps it
 /// (a test watching what the model is given) can stand in for it.
-pub trait Embedder {
+pub trait Vectorizer {
     /// The model id the vectors are tagged with.
     fn id(&self) -> &str;
     /// One L2-normalised vector per text, from its first tokens only (the model's limit). The
@@ -627,7 +627,7 @@ impl SemanticModel {
     }
 }
 
-impl Embedder for SemanticModel {
+impl Vectorizer for SemanticModel {
     fn id(&self) -> &str {
         &self.manifest.id
     }
