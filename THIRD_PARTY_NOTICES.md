@@ -62,3 +62,12 @@ naming its source revision and that change. The pinned revisions are in
   by Snowflake · Apache License 2.0
 - **multilingual**: [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small)
   by intfloat (Microsoft) · MIT License, Copyright (c) Microsoft Corporation
+
+## gemm-common
+
+<https://github.com/sarah-ek/gemm> · MIT License
+
+aigrep builds a patched copy of gemm-common 0.19.0 (a dependency of candle, which runs the
+Semantic models), in `vendor/gemm-common`: four `target_feature` attributes added so it builds for
+aarch64 Linux. `vendor/gemm-common/PATCHED.md` lists them; `vendor/gemm-common/LICENSE` holds its
+licence, Copyright (c) 2021 sarah.
