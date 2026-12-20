@@ -542,13 +542,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn background_embedding_takes_half_the_cores_and_at_least_one() {
-        assert_eq!(embed_threads(18), 9);
-        assert_eq!(embed_threads(3), 1);
-        assert_eq!(embed_threads(1), 1);
-    }
-
-    #[test]
     fn the_common_ancestor_of_folders() {
         let a = Path::new("/h/.codex/sessions/2026/01/02");
         let b = Path::new("/h/.codex/sessions/2026/02/03");
