@@ -488,6 +488,102 @@ fn a_query_matching_only_the_end_of_a_long_message_finds_it() {
     assert!(best.text[chunk].contains(TAIL));
 }
 
+#[test]
+fn semantic_coverage_is_the_share_of_user_and_agent_messages_with_a_vector() {
+    let fx = Fixture::new("cla");
+    let mut core = indexed(&fx);
+    assert_eq!(core.semantic_status().unwrap(), None, "off without a model");
+
+    core.install_semantic_model(&tiny_model()).unwrap();
+    let before = core.semantic_status().unwrap().expect("a model");
+    assert_eq!(before.model, "tiny-test");
+    assert_eq!(before.embedded, 0);
+    assert!(before.total > 0);
+    assert_eq!(before.coverage(), 0.0);
+    let model_bytes: u64 = aigrep_core::semantic::installed(&fx.env())
+        .unwrap()
+        .unwrap()
+        .files
+        .iter()
+        .map(|f| f.size)
+        .sum();
+    assert!(
+        before.bytes >= model_bytes,
+        "{} < {model_bytes}",
+        before.bytes
+    );
+
+    let embedded = core.embed_missing(&mut |_, _| {}).unwrap();
+    let after = core.semantic_status().unwrap().unwrap();
+    assert_eq!((after.embedded, after.total), (embedded, before.total));
+    assert_eq!(after.coverage(), 1.0);
+    assert!(after.bytes > before.bytes, "vectors take space too");
+}
+
+#[test]
+fn an_empty_index_is_fully_covered() {
+    let fx = Fixture::empty();
+    let mut core = indexed(&fx);
+    core.install_semantic_model(&tiny_model()).unwrap();
+    let status = core.semantic_status().unwrap().unwrap();
+    assert_eq!((status.embedded, status.total), (0, 0));
+    assert_eq!(status.coverage(), 1.0);
+}
+
+/// Wraps the real model and fails once it has embedded `left` batches: an interrupted run.
+struct Interrupted<'a> {
+    model: &'a SemanticModel,
+    left: std::cell::Cell<usize>,
+}
+
+impl Embedder for Interrupted<'_> {
+    fn id(&self) -> &str {
+        self.model.id()
+    }
+
+    fn embed(&self, texts: &[&str]) -> aigrep_core::Result<Vec<Vec<f32>>> {
+        if self.left.get() == 0 {
+            return Err(aigrep_core::Error::Semantic("interrupted".into()));
+        }
+        self.left.set(self.left.get() - 1);
+        self.model.embed(texts)
+    }
+
+    fn chunks(&self, text: &str) -> aigrep_core::Result<Vec<std::ops::Range<usize>>> {
+        self.model.chunks(text)
+    }
+
+    fn passage_prefix(&self) -> &str {
+        self.model.passage_prefix()
+    }
+}
+
+#[test]
+fn an_interrupted_run_keeps_its_batches_and_the_next_run_continues() {
+    let fx = Fixture::all();
+    let mut core = indexed(&fx);
+    core.install_semantic_model(&tiny_model()).unwrap();
+    let model = SemanticModel::installed(&fx.env()).unwrap().unwrap();
+    let total = core.semantic_status().unwrap().unwrap().total;
+    assert!(total > 32, "more than one batch: {total}");
+
+    let interrupted = Interrupted {
+        model: &model,
+        left: 1.into(),
+    };
+    let mut progress = vec![];
+    assert!(core
+        .embed_missing_with(&interrupted, &mut |done, todo| progress.push((done, todo)))
+        .is_err());
+    assert_eq!(progress, [(32, total)]);
+    let kept = core.semantic_status().unwrap().unwrap();
+    assert_eq!(kept.embedded, 32);
+    assert!(kept.coverage() > 0.0 && kept.coverage() < 1.0);
+
+    assert_eq!(core.embed_missing(&mut |_, _| {}).unwrap(), total - 32);
+    assert_eq!(core.semantic_status().unwrap().unwrap().coverage(), 1.0);
+}
+
 /// Regenerates `fixtures/semantic/tiny`: a 1-layer, 16-wide BERT with random weights stored as
 /// f16 safetensors, a WordPiece tokenizer over a small vocabulary, and its `aigrep-model.json`.
 /// Run with `cargo test -p aigrep-core --test semantic -- --ignored regenerate`.

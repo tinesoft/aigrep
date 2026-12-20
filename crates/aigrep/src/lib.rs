@@ -5,6 +5,7 @@ pub mod app;
 pub use aigrep_core::config;
 mod effects;
 mod headless;
+pub mod progress;
 pub mod theme;
 mod tui;
 pub mod ui;
@@ -204,7 +205,7 @@ fn search(cli: &Cli, text: &str) -> Result<(), Failure> {
     let mut core = open()?;
     if mode == MatchMode::Semantic {
         // Complete results: every message gets its vector first.
-        match core.embed_missing(&mut |_, _| {}) {
+        match progress::embed_missing(&mut core) {
             Err(e @ Error::SemanticOff) => return Err(Failure::InvalidQuery(e.to_string())),
             other => other?,
         };
@@ -250,10 +251,11 @@ fn init(shell: &str) -> Result<(), Failure> {
 }
 
 fn sources(json: bool) -> Result<(), Failure> {
-    let sources = open()?.sources()?;
+    let core = open()?;
+    let sources = core.sources()?;
     let mut out = io::stdout().lock();
     if json {
-        headless::print_sources_json(&sources, &mut out)?;
+        headless::print_sources_json(&sources, core.semantic_status()?.as_ref(), &mut out)?;
     } else {
         headless::print_sources(&sources, chrono::Utc::now(), &mut out)?;
     }
@@ -287,7 +289,7 @@ fn index_semantic(model: Option<&str>) -> Result<(), Failure> {
     let mut core = Aigrep::open(env())?;
     let manifest = core.install_semantic_model(&path)?;
     let summary = core.rescan(&mut |_| {})?;
-    let embedded = core.embed_missing(&mut |_, _| {})?;
+    let embedded = progress::embed_missing(&mut core)?;
     println!(
         "indexed · {} · semantic model {} · {embedded} messages embedded",
         describe(&summary),

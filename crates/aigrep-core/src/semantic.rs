@@ -169,6 +169,30 @@ pub struct ManifestFile {
     pub sha256: String,
 }
 
+/// What semantic search covers: the installed model, its Semantic coverage and its disk size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemanticStatus {
+    /// The installed model's id.
+    pub model: String,
+    /// User and agent messages of visible sessions with a vector from this model.
+    pub embedded: usize,
+    /// User and agent messages of visible sessions.
+    pub total: usize,
+    /// The model's files plus its vectors, in bytes.
+    pub bytes: u64,
+}
+
+impl SemanticStatus {
+    /// Semantic coverage, from 0 to 1: `embedded / total`, and 1 when there is nothing to embed.
+    pub fn coverage(&self) -> f64 {
+        if self.total == 0 {
+            1.0
+        } else {
+            self.embedded as f64 / self.total as f64
+        }
+    }
+}
+
 /// The installed model's manifest, or `None` when semantic search is off.
 pub fn installed(env: &Env) -> Result<Option<Manifest>> {
     Ok(installed_dir(env)?.map(|(_, manifest)| manifest))

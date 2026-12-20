@@ -815,6 +815,26 @@ fn insert(
 /// batches committed one by one, after deleting the vectors another model made. The text is the
 /// index's, so already redacted. Reports (done, total) after each batch; returns how many
 /// messages were embedded.
+/// (messages with a vector from `model`, messages that should have one, bytes of those
+/// vectors), over the user and agent messages of visible sessions.
+pub(crate) fn semantic_counts(conn: &Connection, model: &str) -> Result<(usize, usize, u64)> {
+    let (embedded, total): (i64, i64) = conn.query_row(
+        "SELECT COUNT(*) FILTER (WHERE EXISTS
+                    (SELECT 1 FROM vectors v WHERE v.message = m.id AND v.model = ?1)),
+                COUNT(*)
+         FROM messages m JOIN sessions s ON s.id = m.session
+         WHERE s.visible = 1 AND m.role IN ('user', 'agent')",
+        [model],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let bytes: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(LENGTH(vec)), 0) FROM vectors WHERE model = ?1",
+        [model],
+        |r| r.get(0),
+    )?;
+    Ok((embedded as usize, total as usize, bytes as u64))
+}
+
 pub(crate) fn embed_missing(
     conn: &Connection,
     embedder: &dyn crate::semantic::Embedder,

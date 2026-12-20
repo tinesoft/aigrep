@@ -3,7 +3,13 @@
 //! - every search finishes under 50 ms;
 //! - a warm start (opening an existing index and reading what the start screen shows) under
 //!   150 ms;
-//! - redaction throughput during indexing is measured and reported, with a floor.
+//! - redaction throughput during indexing is measured and reported, with a floor;
+//! - every semantic search, query embedding included, finishes under 200 ms (ADR 0005), and the
+//!   first run's embedding throughput is reported. It uses the real Semantic model when
+//!   `AIGREP_SEMANTIC_MODEL` names its file (a tar or a folder). Without it (CI), the tiny test
+//!   model embeds the Queries and every message gets a 384-wide vector made from a hash of its
+//!   text, so the scan reads as many bytes as with the real model, in seconds instead of the
+//!   minutes a model takes to embed the corpus.
 //!
 //! Timings only mean something in an optimised build, so this runs with
 //! `cargo test --release -p aigrep-core --test perf -- --nocapture` (a CI step does). Slow
@@ -15,12 +21,15 @@ mod common;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use aigrep_core::semantic::Embedder;
 use aigrep_core::{Aigrep, Env, Grouping, MatchMode, Query, Sort};
 use chrono::{TimeZone, Utc};
 use common::synth;
 use common::Fixture;
 
 const SEARCH_BUDGET: Duration = Duration::from_millis(50);
+/// A TUI semantic search runs on Enter, so it gets more (ADR 0005).
+const SEMANTIC_BUDGET: Duration = Duration::from_millis(200);
 const STARTUP_BUDGET: Duration = Duration::from_millis(150);
 /// Redaction must not be what makes indexing slow: MB of message text per second of
 /// `redact` time.
@@ -86,6 +95,66 @@ fn queries() -> Vec<(&'static str, Query)> {
         ("fuzzy", q("dedlok", MatchMode::Fuzzy)),
         ("fuzzy, 2 atoms", q("ratelim retr", MatchMode::Fuzzy)),
     ]
+}
+
+/// Semantic Queries, with and without facets and `-term`s.
+fn semantic_queries() -> Vec<(&'static str, Query)> {
+    let q = |text: &str| Query::new(text, MatchMode::Semantic);
+    vec![
+        (
+            "sentence",
+            q("why does the client keep failing with a rate limit error"),
+        ),
+        ("one word", q("deadlock")),
+        ("rare id", q(&synth::ticket(4242))),
+        (
+            "facets",
+            q("harness:cla role:user after:90d retry with backoff"),
+        ),
+        ("exclusion", q("connection refused -timeout")),
+    ]
+}
+
+/// The Semantic model the semantic case runs on: `AIGREP_SEMANTIC_MODEL`, else the tiny one.
+fn semantic_model() -> (PathBuf, bool) {
+    match std::env::var_os("AIGREP_SEMANTIC_MODEL") {
+        Some(path) => (PathBuf::from(path), true),
+        None => (
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/semantic/tiny"),
+            false,
+        ),
+    }
+}
+
+/// Stands in for the real model when embedding the corpus: a unit vector of the real model's
+/// width, from a hash of the text.
+struct Hashed(String);
+
+impl Embedder for Hashed {
+    fn id(&self) -> &str {
+        &self.0
+    }
+
+    fn embed(&self, texts: &[&str]) -> aigrep_core::Result<Vec<Vec<f32>>> {
+        Ok(texts
+            .iter()
+            .map(|text| {
+                let mut x = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+                    (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+                }) | 1;
+                let v: Vec<f32> = (0..384)
+                    .map(|_| {
+                        x ^= x << 13;
+                        x ^= x >> 7;
+                        x ^= x << 17;
+                        (x >> 40) as f32 / (1u64 << 24) as f32 - 0.5
+                    })
+                    .collect();
+                let norm = v.iter().map(|a| a * a).sum::<f32>().sqrt();
+                v.into_iter().map(|a| a / norm).collect()
+            })
+            .collect())
+    }
 }
 
 #[test]
@@ -195,4 +264,49 @@ fn the_5k_session_corpus_meets_the_budgets() {
         ms(startup)
     );
     assert!(over.is_empty(), "searches over the 50 ms budget: {over:?}");
+
+    // Semantic: the first run embeds every user and agent message, then searches.
+    let mut core = Aigrep::open(env.clone()).unwrap();
+    let (model, real) = semantic_model();
+    let id = core.install_semantic_model(&model).unwrap().id;
+    let at = Instant::now();
+    let embedded = if real {
+        core.embed_missing(&mut |_, _| {}).unwrap()
+    } else {
+        core.embed_missing_with(&Hashed(id.clone()), &mut |_, _| {})
+            .unwrap()
+    };
+    let embedding = at.elapsed();
+    let status = core.semantic_status().unwrap().unwrap();
+    assert_eq!(status.coverage(), 1.0);
+    eprintln!(
+        "semantic model {id}{} · embedded {embedded} messages in {:.1}s = {:.0} messages/s on {} \
+         threads · {:.1} MB with vectors",
+        if real {
+            ""
+        } else {
+            " (tiny, with hashed vectors)"
+        },
+        embedding.as_secs_f64(),
+        embedded as f64 / embedding.as_secs_f64(),
+        std::thread::available_parallelism().map_or(1, |n| n.get()),
+        status.bytes as f64 / 1e6
+    );
+    let core = Aigrep::open(env.clone()).unwrap();
+    let mut over = vec![];
+    for (name, query) in semantic_queries() {
+        let mut hits = 0;
+        let time = median(5, || {
+            hits = core.search_at(&query, now).unwrap().hit_count;
+        });
+        eprintln!("semantic {name:>15} {:7.1} ms · {hits} hits", ms(time));
+        assert!(hits > 0, "{name} found nothing");
+        if time.as_secs_f64() > SEMANTIC_BUDGET.as_secs_f64() * tolerance {
+            over.push(format!("{name} {:.1} ms", ms(time)));
+        }
+    }
+    assert!(
+        over.is_empty(),
+        "semantic searches over the 200 ms budget: {over:?}"
+    );
 }

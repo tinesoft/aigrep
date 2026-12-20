@@ -225,6 +225,21 @@ impl Aigrep {
         index::embed_missing(&self.index.conn, embedder, on_progress)
     }
 
+    /// The installed Semantic model, its Semantic coverage and disk size; `None` while semantic
+    /// search is off. Cheap enough for every start screen: it never loads the model.
+    pub fn semantic_status(&self) -> Result<Option<semantic::SemanticStatus>> {
+        let Some(manifest) = semantic::installed(&self.env)? else {
+            return Ok(None);
+        };
+        let (embedded, total, vectors) = index::semantic_counts(&self.index.conn, &manifest.id)?;
+        Ok(Some(semantic::SemanticStatus {
+            bytes: manifest.files.iter().map(|f| f.size).sum::<u64>() + vectors,
+            model: manifest.id,
+            embedded,
+            total,
+        }))
+    }
+
     /// Installs the Semantic model in `source` (a tar file or a folder) under
     /// [`Env::semantic_dir`], replacing any other; see [`semantic::install`].
     pub fn install_semantic_model(&mut self, source: &Path) -> Result<semantic::Manifest> {
