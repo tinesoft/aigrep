@@ -28,7 +28,7 @@ check the redirect to the asset host, the sha256 and the install.
   (`include_str!`, so `cargo package` ships it; the script's `manifestPath`, CONTRIBUTING and
   THIRD_PARTY_NOTICES point at the new path). `semantic::Pinned::builtin()` parses it;
   `builtin_threshold` now reads it, so the hand-kept `THRESHOLDS` table is gone.
-  `AIGREP_SEMANTIC_MODELS=<file>` replaces it (tests only: they serve tiny models locally).
+  `AIGREP_SEMANTIC_MODELS=<file>` replaces it (tests only: they serve tiny models locally; debug builds only, since review P4).
 - **Download** (`crates/aigrep/src/download.rs`, CLI crate only, so `aigrep-core` and `aigrep-mcp`
   have no HTTP client code path): `ureq` 3.6 with `rustls-no-provider` + `rustls-webpki-roots`,
   rustls 0.23 on **ring** (not aws-lc-rs: no heavier C build on the five release targets; rustls

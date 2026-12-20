@@ -168,7 +168,9 @@ tickets 03 and 05).
   run against the real English model behind an opt-in flag (it needs the download). It tunes the
   threshold and fusion constant, and guards against regressions.
 - Download: a local HTTP test server serves a model, a corrupt one (checksum fails, nothing kept) and
-  a redirect. No test reaches the internet.
+  a redirect. No test reaches the internet. The tests point aigrep at it with
+  `AIGREP_SEMANTIC_MODELS=<file>`, which replaces the pinned models; only debug builds read it, so
+  a release binary downloads nothing but what it pins.
 - No-network guard: a test runs every command except `index --semantic` with networking denied.
 - Perf: `crates/aigrep-core/tests/perf.rs` gains a semantic case (200 ms on the 5k corpus, including
   query embedding with the real model when present).

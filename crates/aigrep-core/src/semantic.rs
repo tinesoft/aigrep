@@ -205,7 +205,8 @@ impl Asset {
 const PINNED: &str = include_str!("../semantic-models.json");
 
 /// Replaces the pinned models with the ones in this JSON file, in the same format: only for
-/// tests, which serve the tiny model from a local HTTP server.
+/// tests, which serve the tiny model from a local HTTP server. Only debug builds read it, so a
+/// release binary downloads nothing but the models it pins (ADR 0004).
 pub const PINNED_OVERRIDE: &str = "AIGREP_SEMANTIC_MODELS";
 
 impl Pinned {
@@ -216,9 +217,10 @@ impl Pinned {
     }
 
     /// The pinned models as `env` sees them: the built-in ones, unless [`PINNED_OVERRIDE`] names
-    /// a file.
+    /// a file in a debug build.
     pub fn for_env(env: &Env) -> Result<Pinned> {
-        let Some(path) = env.var(PINNED_OVERRIDE) else {
+        let path = env.var(PINNED_OVERRIDE).filter(|_| cfg!(debug_assertions));
+        let Some(path) = path else {
             return Ok(Pinned::builtin().clone());
         };
         let text = fs::read_to_string(path)?;
