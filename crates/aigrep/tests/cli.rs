@@ -281,24 +281,6 @@ fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
 }
 
 #[test]
-fn index_semantic_without_a_model_file_says_only_a_local_file_works_yet() {
-    for args in [
-        &["index", "--semantic"][..],
-        &["index", "--semantic", "--semantic-model", "english"],
-    ] {
-        let (out, home) = aigrep_on_fixture(args);
-        assert_eq!(out.status.code(), Some(2), "{args:?}");
-        let stderr = String::from_utf8(out.stderr).unwrap();
-        assert!(
-            stderr.contains("only a local model file is supported yet")
-                && stderr.contains("aigrep index --semantic --semantic-model <path>"),
-            "{args:?}: {stderr}"
-        );
-        assert!(!home.path().join("semantic").exists(), "{args:?}");
-    }
-}
-
-#[test]
 fn mode_semantic_without_the_model_exits_2_with_the_enable_hint() {
     let (out, _home) = aigrep_on_fixture(&["--mode", "semantic", "rate limit"]);
     assert_eq!(out.status.code(), Some(2));
