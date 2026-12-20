@@ -147,6 +147,8 @@ tickets 03 and 05).
   --no-semantic`; `--rebuild` keeps semantic on and recomputes vectors without downloading. `--mode
   semantic` when the model is absent exits 2 with the enable hint. `--yes` skips the prompt for
   scripts; without a TTY and without `--yes`, it refuses rather than downloads.
+  When this aigrep pins a newer version of the installed model, `index` and `--mode semantic` say so
+  on stderr, naming `aigrep index --semantic`, which asks before it downloads (US7).
 - TUI: `tab` cycles `literal → regex → fuzzy → semantic` once enabled. Hit count reads `≤200 hits`
   in semantic mode. Status bar, Start screen Index block and Settings show model, coverage and disk
   size; the exact copy comes from the design ticket.
