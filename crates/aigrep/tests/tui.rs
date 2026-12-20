@@ -153,7 +153,9 @@ fn tab_cycles_the_match_mode_and_semantic_is_off() {
     assert_eq!(h.app.mode().name(), "fuzzy");
     h.click_text(" semantic ");
     assert_eq!(h.app.mode().name(), "fuzzy");
-    assert!(h.screen().contains("semantic search is coming in v1.1"));
+    assert!(h
+        .screen()
+        .contains("semantic search is off · enable with aigrep index --semantic"));
 }
 
 #[test]

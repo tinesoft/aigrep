@@ -8,7 +8,7 @@ expression: h.screen()
    │                                                                                                                            │   
    │   ⌕  retry                                                            literal  ·  regex  ·  fuzzy  ·  semantic  │ 6 hits   │   
    │                                                                                                                            │   
-   ╰─┤ / to type · facets: harness: role: after: project: ├───────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
+   ╰─┤ / to type · facets: harness: role: after: project: ├──────────────┤ semantic off · enable with aigrep index --semantic ├─╯   
                                                                                                                                     
    ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · o sort ├─╮   
    │  harness  ›  session  ›  hit                                                                              time  relevance  │   

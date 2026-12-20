@@ -126,7 +126,7 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
         }
     }
     c.put(mx, yb, '├', bc, None, false);
-    let sem = "semantic: coming in v1.1";
+    let sem = "semantic off · aigrep index --semantic";
     if bw >= 100 {
         let sx = bx + bw - 6 - width(sem);
         c.put(sx, yb, '┤', bc, None, false);

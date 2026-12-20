@@ -21,7 +21,7 @@ expression: screen
             │   ⌕   try  rate limit after:90d   or pick a suggestion below                                   enter ↵   │            
             │                                                                                                          │            
             │                                                                                                          │            
-            ╰──┤ literal · regex · fuzzy · semantic ├─────────────────────────────────────┤ semantic: coming in v1.1 ├─╯            
+            ╰──┤ literal · regex · fuzzy · semantic ├───────────────────────┤ semantic off · aigrep index --semantic ├─╯            
                                                                                                                                     
                          facets  harness:cla,cdx   role:user   after:30d   project:billing   -harness:cur                           
                                                                                                                                     

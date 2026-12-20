@@ -21,17 +21,26 @@ pub enum MatchMode {
     Regex,
     /// The free text is one nucleo fuzzy pattern.
     Fuzzy,
+    /// The free text is matched by meaning against user and agent messages (needs the Semantic
+    /// model); facets, `"…"` and `-term` parse as in literal mode.
+    Semantic,
 }
 
 impl MatchMode {
     /// Every mode, in `tab` order.
-    pub const ALL: &'static [MatchMode] = &[MatchMode::Literal, MatchMode::Regex, MatchMode::Fuzzy];
+    pub const ALL: &'static [MatchMode] = &[
+        MatchMode::Literal,
+        MatchMode::Regex,
+        MatchMode::Fuzzy,
+        MatchMode::Semantic,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             MatchMode::Literal => "literal",
             MatchMode::Regex => "regex",
             MatchMode::Fuzzy => "fuzzy",
+            MatchMode::Semantic => "semantic",
         }
     }
 

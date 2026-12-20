@@ -438,6 +438,8 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode, case: Case) -> Result<Opti
                 exact: false,
             }))
         }
+        // Matched by meaning, not by a matcher: see `search_semantic`.
+        MatchMode::Semantic => Ok(None),
     }
 }
 
@@ -560,22 +562,7 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
         Some(plan) => plan.excludes.clone(),
         None => literal_excludes(&query.text, &parsed, query.mode, query.case),
     };
-    let excluded = excluded_sessions(conn, &spans, &excludes)?;
-    let admission = Admission {
-        session: parsed
-            .facets
-            .iter()
-            .filter(|f| f.key != FacetKey::Role)
-            .collect(),
-        role: parsed
-            .facets
-            .iter()
-            .filter(|f| f.key == FacetKey::Role)
-            .collect(),
-        excluded,
-        subagents: query.subagents,
-        now,
-    };
+    let admission = Admission::new(conn, &spans, &parsed, &excludes, query, now)?;
     let mut sessions = Sessions::default();
     let Some(mut plan) = plan else {
         return browse(conn, &spans, &admission, &mut sessions, query, now);
@@ -596,14 +583,126 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
             query.max_hits,
         )?
     };
+    // Without bm25 scores (too many hits to score), sessions rank by hit count.
+    let best_hit = plan.best_hit && found.scored;
+    finish(
+        conn,
+        found,
+        sessions,
+        best_hit,
+        Some(&mut plan.matcher),
+        query,
+        now,
+    )
+}
+
+/// The free text a semantic query is matched by: its words and phrases, without facets and
+/// `-term`s, joined by spaces; `None` when there is none.
+pub(crate) fn semantic_text(query: &Query) -> Option<String> {
+    let parsed = parse(&query.text, query.mode);
+    let words: Vec<&str> = parsed
+        .free_text()
+        .map(|span| &query.text[span])
+        .filter(|t| !(t.starts_with('-') && t.len() > 1))
+        .map(unquote)
+        .filter(|t| !t.is_empty())
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+/// Similarity hits a semantic query keeps at most.
+const SEMANTIC_HITS: usize = 200;
+
+/// A semantic-mode query: the user and agent messages whose vector (from `model`) is most
+/// similar to `vector`, the embedded [`semantic_text`], ranked by similarity alone. Facets and
+/// `-term`s apply as in literal mode; without free text (`vector` is `None`) sessions are listed
+/// by recency.
+pub(crate) fn search_semantic(
+    conn: &Connection,
+    query: &Query,
+    vector: Option<&[f32]>,
+    model: &str,
+    now: DateTime<Utc>,
+) -> Result<Search> {
+    let parsed = query.parsed();
+    let spans = Spans::visible(conn)?;
+    let excludes = literal_terms(&query.text, &parsed, query.case).1;
+    let admission = Admission::new(conn, &spans, &parsed, &excludes, query, now)?;
+    let mut sessions = Sessions::default();
+    let Some(vector) = vector else {
+        return browse(conn, &spans, &admission, &mut sessions, query, now);
+    };
+    // The best chunk's similarity per message.
+    let mut best: HashMap<i64, (i64, f32)> = HashMap::new();
+    let mut admitted: HashMap<i64, bool> = HashMap::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT v.message, v.scale, v.vec, m.role FROM vectors v
+         JOIN messages m ON m.id = v.message WHERE v.model = ?1",
+    )?;
+    let mut rows = stmt.query([model])?;
+    while let Some(r) = rows.next()? {
+        let id: i64 = r.get(0)?;
+        let Some(session) = spans.session_of(id) else {
+            continue;
+        };
+        let role = Role::from_name(&r.get::<_, String>(3)?).unwrap_or(Role::Tool);
+        if !admission.role(role) {
+            continue;
+        }
+        let ok = match admitted.get(&session) {
+            Some(ok) => *ok,
+            None => {
+                let ok = admission.session(conn, &mut sessions, session)?;
+                admitted.insert(session, ok);
+                ok
+            }
+        };
+        if !ok {
+            continue;
+        }
+        let blob = r.get_ref(2)?.as_blob().map_err(rusqlite::Error::from)?;
+        let sim = crate::semantic::similarity(vector, r.get(1)?, blob);
+        let entry = best.entry(id).or_insert((session, f32::MIN));
+        entry.1 = entry.1.max(sim);
+    }
+    let mut ranked: Vec<(i64, (i64, f32))> = best.into_iter().collect();
+    ranked.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1).then(a.0.cmp(&b.0)));
+    ranked.truncate(SEMANTIC_HITS);
+    let mut found: HashMap<i64, Vec<Found>> = HashMap::new();
+    for (id, (session, score)) in ranked {
+        found.entry(session).or_default().push(Found {
+            id,
+            score,
+            matched: None,
+        });
+    }
+    for hits in found.values_mut() {
+        hits.sort_by_key(|f| f.id);
+    }
+    let found = Finds {
+        sessions: found,
+        partial: false,
+        scored: true,
+    };
+    finish(conn, found, sessions, true, None, query, now)
+}
+
+/// Ranks what a finder found and reads the text of the hits kept: every hit uncapped, else up
+/// to the budget in rank order. `matcher` finds each hit's ranges; without one they are empty.
+fn finish(
+    conn: &Connection,
+    found: Finds,
+    mut sessions: Sessions,
+    best_hit: bool,
+    mut matcher: Option<&mut Matcher>,
+    query: &Query,
+    now: DateTime<Utc>,
+) -> Result<Search> {
     let Finds {
         sessions: found,
         partial,
-        scored,
+        ..
     } = found;
-    // Without bm25 scores (too many hits to score), sessions rank by hit count.
-    let best_hit = plan.best_hit && scored;
-
     let mut ranked: Vec<(SessionHits, Vec<Found>)> = Vec::with_capacity(found.len());
     for (row, hits) in found {
         let summary = sessions.0.remove(&row).flatten().expect("admitted");
@@ -619,7 +718,6 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
     }
     rank(&mut ranked, query, now);
 
-    // Read the text of the hits kept: every hit uncapped, else up to the budget in rank order.
     let mut budget = query.max_hits.unwrap_or(usize::MAX);
     let per_session = if query.max_hits.is_some() {
         HITS_PER_SESSION
@@ -632,16 +730,17 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
         let keep = hits.len().min(per_session).min(budget);
         budget -= keep;
         for f in hits.drain(..).take(keep) {
-            let msg = match f.matched {
-                Some(msg) => msg,
-                None => {
+            let msg = match (f.matched, matcher.as_deref_mut()) {
+                (Some(msg), _) => msg,
+                (None, Some(matcher)) => {
                     let msg = read.query_row([f.id], Msg::from_row)?;
-                    match plan.matcher.find(&msg.text) {
+                    match matcher.find(&msg.text) {
                         Some((ranges, _)) => Msg { ranges, ..msg },
                         // The trigram index folds case a little differently from Rust.
                         None => continue,
                     }
                 }
+                (None, None) => read.query_row([f.id], Msg::from_row)?,
             };
             result.hits.push(HitMessage {
                 hit: Hit {
@@ -765,7 +864,33 @@ struct Admission<'a> {
     now: DateTime<Utc>,
 }
 
-impl Admission<'_> {
+impl<'a> Admission<'a> {
+    /// The query's facets, its `-term` exclusions and its subagent setting.
+    fn new(
+        conn: &Connection,
+        spans: &Spans,
+        parsed: &'a Parsed,
+        excludes: &[Term],
+        query: &Query,
+        now: DateTime<Utc>,
+    ) -> Result<Self> {
+        Ok(Admission {
+            session: parsed
+                .facets
+                .iter()
+                .filter(|f| f.key != FacetKey::Role)
+                .collect(),
+            role: parsed
+                .facets
+                .iter()
+                .filter(|f| f.key == FacetKey::Role)
+                .collect(),
+            excluded: excluded_sessions(conn, spans, excludes)?,
+            subagents: query.subagents,
+            now,
+        })
+    }
+
     fn role(&self, role: Role) -> bool {
         self.role
             .iter()

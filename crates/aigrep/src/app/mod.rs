@@ -56,6 +56,20 @@ use crate::ui::text::{ago_short, plural};
 /// The query run when the user searches with an empty box.
 pub const DEFAULT_QUERY: &str = "rate limit after:90d";
 
+/// The match modes `tab` and Settings step through. Semantic joins them in ticket 08; until then
+/// the TUI treats it as off.
+pub(crate) const TUI_MODES: &[MatchMode] =
+    &[MatchMode::Literal, MatchMode::Regex, MatchMode::Fuzzy];
+
+/// `mode`, or literal when the TUI can't run it (semantic, until ticket 08).
+pub(crate) fn tui_mode(mode: MatchMode) -> MatchMode {
+    if TUI_MODES.contains(&mode) {
+        mode
+    } else {
+        MatchMode::Literal
+    }
+}
+
 /// The prototype's `try` suggestions.
 const TRY: [(&str, MatchMode); 5] = [
     ("rate limit after:90d", MatchMode::Literal),
@@ -294,7 +308,7 @@ impl App {
     pub fn new(core: Aigrep, opts: AppOptions) -> Self {
         let config = Config::load(&opts.config_path);
         let (sort, grouping) = (config.ui.sort, config.ui.group_by);
-        let mode = config.search.mode;
+        let mode = tui_mode(config.search.mode);
         let stats = core.stats().unwrap_or_default();
         let indexed_at = opts.now.unwrap_or_else(Utc::now);
         let mut app = App {
@@ -355,7 +369,7 @@ impl App {
         match last {
             Some(s) => {
                 self.query = s.query;
-                self.mode = s.mode;
+                self.mode = tui_mode(s.mode);
                 self.focus = false;
             }
             None => self.focus = true,
@@ -828,7 +842,10 @@ impl App {
     }
 
     fn semantic_toast(&mut self) {
-        self.show_toast("semantic search is coming in v1.1", ToastKind::Warn);
+        self.show_toast(
+            "semantic search is off · enable with aigrep index --semantic",
+            ToastKind::Warn,
+        );
     }
 
     fn toggle_theme(&mut self) {
@@ -853,7 +870,7 @@ impl App {
     }
 
     fn set_mode(&mut self, mode: MatchMode) {
-        self.mode = mode;
+        self.mode = tui_mode(mode);
         self.sel = None;
         self.tree.sel = None;
         self.run();
@@ -863,7 +880,7 @@ impl App {
         self.set_mode(match self.mode {
             MatchMode::Literal => MatchMode::Regex,
             MatchMode::Regex => MatchMode::Fuzzy,
-            MatchMode::Fuzzy => MatchMode::Literal,
+            MatchMode::Fuzzy | MatchMode::Semantic => MatchMode::Literal,
         });
     }
 
@@ -884,7 +901,7 @@ impl App {
     /// Runs `q` and shows the results (the prototype's `search`).
     fn search(&mut self, q: &str, mode: MatchMode) {
         self.query = q.to_string();
-        self.mode = mode;
+        self.mode = tui_mode(mode);
         self.screen = Screen::Results;
         self.focus = false;
         self.sel = None;

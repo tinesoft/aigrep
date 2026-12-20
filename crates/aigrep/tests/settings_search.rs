@@ -183,3 +183,29 @@ fn the_split_date_counts_ignore_the_default_range() {
     };
     assert_eq!(date_line(After::Days30), date_line(After::Any));
 }
+
+#[test]
+fn while_semantic_search_is_off_a_saved_semantic_mode_starts_in_literal() {
+    let h = Harness::with_config(config(|c| c.search.mode = MatchMode::Semantic));
+    assert_eq!(h.app.mode(), MatchMode::Literal);
+}
+
+#[test]
+fn while_semantic_search_is_off_neither_tab_nor_settings_reach_it() {
+    let mut h = Harness::new();
+    h.search("rate limit");
+    let mut seen = vec![];
+    for _ in 0..4 {
+        h.key(KeyCode::Tab);
+        seen.push(h.app.mode());
+    }
+    assert!(!seen.contains(&MatchMode::Semantic), "{seen:?}");
+
+    h.key(KeyCode::Esc);
+    h.key(KeyCode::Char('s'));
+    select(&mut h, "match mode");
+    for _ in 0..4 {
+        h.key(KeyCode::Right);
+        assert!(!selected_row(&mut h).contains("semantic"), "{}", h.screen());
+    }
+}

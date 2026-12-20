@@ -1,6 +1,5 @@
 ---
 source: crates/aigrep/tests/tree.rs
-assertion_line: 184
 expression: panel(&mut h)
 ---
                        3/4  Tree   ◖ dark  ◆ teal   
@@ -9,7 +8,7 @@ expression: panel(&mut h)
                                                 │   
 al  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
                                                 │   
-──────────────────┤ semantic · coming in v1.1 ├─╯   
+tic off · enable with aigrep index --semantic ├─╯   
                                                     
  ╭─┤ Project ├──────────────────────────────────╮   
  │                                              │   

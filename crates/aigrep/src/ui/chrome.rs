@@ -170,8 +170,8 @@ pub fn query(c: &mut Canvas, app: &mut App) {
             false,
         );
     }
-    let sem = "semantic · coming in v1.1";
-    if w > 110 {
+    let sem = "semantic off · enable with aigrep index --semantic";
+    if w > 60 + width(sem) {
         c.inset(x + w - 3 - width(sem) - 3, y + h - 1, sem, p.faint, false);
     }
 }

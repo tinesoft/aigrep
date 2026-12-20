@@ -68,9 +68,13 @@ enum Command {
         /// Delete the index and rebuild it from scratch.
         #[arg(long)]
         rebuild: bool,
-        /// Build the semantic index (coming in v1.1).
+        /// Turn semantic search on: install the Semantic model and give every user and agent
+        /// message a vector.
         #[arg(long)]
         semantic: bool,
+        /// The Semantic model: a local model file (a tar, or a folder) for now.
+        #[arg(long, value_name = "PATH", requires = "semantic")]
+        semantic_model: Option<String>,
     },
     /// Print the shell hook that lets `enter` cd into a project when aigrep exits.
     /// Add `eval "$(aigrep init zsh)"` (bash alike), `aigrep init fish | source` or
@@ -92,6 +96,7 @@ enum Mode {
     Literal,
     Regex,
     Fuzzy,
+    Semantic,
 }
 
 impl From<Mode> for MatchMode {
@@ -100,6 +105,7 @@ impl From<Mode> for MatchMode {
             Mode::Literal => MatchMode::Literal,
             Mode::Regex => MatchMode::Regex,
             Mode::Fuzzy => MatchMode::Fuzzy,
+            Mode::Semantic => MatchMode::Semantic,
         }
     }
 }
@@ -112,10 +118,11 @@ pub fn run() -> ExitCode {
     let cli = Cli::parse();
     let outcome = if let Some(command) = &cli.command {
         match command {
-            Command::Index { semantic: true, .. } => {
-                println!("semantic search is coming in v1.1");
-                Ok(())
-            }
+            Command::Index {
+                semantic: true,
+                semantic_model,
+                ..
+            } => index_semantic(semantic_model.as_deref()),
             Command::Index { rebuild, .. } => index(*rebuild),
             Command::Init { shell } => init(shell),
             Command::Sources { json } => sources(*json),
@@ -194,7 +201,14 @@ fn search(cli: &Cli, text: &str) -> Result<(), Failure> {
             )));
         }
     }
-    let core = open()?;
+    let mut core = open()?;
+    if mode == MatchMode::Semantic {
+        // Complete results: every message gets its vector first.
+        match core.embed_missing(&mut |_, _| {}) {
+            Err(e @ Error::SemanticOff) => return Err(Failure::InvalidQuery(e.to_string())),
+            other => other?,
+        };
+    }
     let settings = config::Config::read(core.env());
     // Scripts get every hit; only the TUI needs the as-you-type cap.
     let query = Query::new(text, mode)
@@ -255,6 +269,30 @@ fn index(rebuild: bool) -> Result<(), Failure> {
         ("indexed", core.rescan(&mut |_| {})?)
     };
     println!("{verb} · {}", describe(&summary));
+    Ok(())
+}
+
+/// Until the download (ticket 05), what `index --semantic` says without a model file.
+const LOCAL_ONLY: &str = "only a local model file is supported yet: \
+    aigrep index --semantic --semantic-model <path>";
+
+/// `index --semantic`: installs the model file, brings the index up to date and embeds it.
+fn index_semantic(model: Option<&str>) -> Result<(), Failure> {
+    let path = match model {
+        None | Some("english" | "multilingual") => {
+            return Err(Failure::InvalidQuery(LOCAL_ONLY.into()))
+        }
+        Some(path) => env().cwd().join(path),
+    };
+    let mut core = Aigrep::open(env())?;
+    let manifest = core.install_semantic_model(&path)?;
+    let summary = core.rescan(&mut |_| {})?;
+    let embedded = core.embed_missing(&mut |_, _| {})?;
+    println!(
+        "indexed · {} · semantic model {} · {embedded} messages embedded",
+        describe(&summary),
+        manifest.id
+    );
     Ok(())
 }
 

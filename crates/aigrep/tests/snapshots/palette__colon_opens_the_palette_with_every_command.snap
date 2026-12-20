@@ -8,7 +8,7 @@ expression: screen
    │                                                                                                                            │   
    │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
    │                                                                                                                            │   
-   ╰─┤ / to type · facets: harnes╭─┤ Command Palette ├────────────────────────────────────────────╮ semantic · coming in v1.1 ├─╯   
+   ╰─┤ / to type · facets: harnes╭─┤ Command Palette ├────────────────────────────────────────────╮th aigrep index --semantic ├─╯   
                                  │                                                                │                                 
    ╭─┤ Results · grouped by harne│  › type to filter…                                17 commands  │────────┤ g group · o sort ├─╮   
    │  harness  ›  session  ›  hit│ ────────────────────────────────────────────────────────────── │            time  relevance  │   

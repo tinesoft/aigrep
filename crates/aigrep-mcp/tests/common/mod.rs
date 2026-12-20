@@ -323,7 +323,10 @@ fn fixture_root() -> PathBuf {
 fn fixture_codes() -> Vec<String> {
     let mut codes: Vec<String> = fs::read_dir(fixture_root())
         .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .map(|e| e.unwrap().path())
+        // Fixture homes only: `semantic` holds the test model, not a store.
+        .filter(|p| p.join("home").is_dir())
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
     codes.sort();
     codes

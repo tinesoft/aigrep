@@ -17,15 +17,18 @@ pub mod model;
 mod parse;
 mod query;
 mod redact;
+pub mod semantic;
 mod sources;
 
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
+use semantic::Embedder;
 
 pub use browse::{IndexStats, Transcript};
 pub use env::Env;
-pub use error::{Error, Result};
+pub use error::{Error, Result, SEMANTIC_OFF};
 pub use index::{IndexProgress, IndexState, RescanSummary, StoreProgress};
 pub use live::{IndexEvent, Indexer, LiveOptions, Trigger, Watching};
 pub use model::*;
@@ -42,6 +45,8 @@ pub struct Aigrep {
     env: Env,
     index: index::Index,
     adapters: &'static [&'static dyn adapters::Adapter],
+    /// The Semantic model, loaded by the first semantic search or embedding.
+    semantic: Mutex<Option<Arc<semantic::SemanticModel>>>,
 }
 
 impl Aigrep {
@@ -61,6 +66,7 @@ impl Aigrep {
             env,
             index,
             adapters,
+            semantic: Mutex::default(),
         })
     }
 
@@ -115,6 +121,7 @@ impl Aigrep {
             env: self.env.clone(),
             index: self.index.reader()?,
             adapters: self.adapters,
+            semantic: Mutex::default(),
         })
     }
 
@@ -145,7 +152,54 @@ impl Aigrep {
 
     /// [`Aigrep::search`] as if it were `now`: recency and `after:7d`-style facets use it.
     pub fn search_at(&self, query: &Query, now: DateTime<Utc>) -> Result<Search> {
-        query::search(&self.index.conn, query, now)
+        if query.mode != MatchMode::Semantic {
+            return query::search(&self.index.conn, query, now);
+        }
+        let model = self.semantic_model()?;
+        let vector = match query::semantic_text(query) {
+            Some(text) => model.embed(&[&text])?.pop(),
+            None => None,
+        };
+        query::search_semantic(&self.index.conn, query, vector.as_deref(), model.id(), now)
+    }
+
+    /// The installed Semantic model, loaded once; [`Error::SemanticOff`] without one.
+    fn semantic_model(&self) -> Result<Arc<semantic::SemanticModel>> {
+        let mut slot = self.semantic.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(model) = &*slot {
+            return Ok(model.clone());
+        }
+        let model =
+            Arc::new(semantic::SemanticModel::installed(&self.env)?.ok_or(Error::SemanticOff)?);
+        *slot = Some(model.clone());
+        Ok(model)
+    }
+
+    /// Gives every user and agent message without a vector one from the installed Semantic model
+    /// (dropping the vectors of any other model first). Reports (done, total) messages after
+    /// each committed batch; returns how many were embedded. [`Error::SemanticOff`] without a
+    /// model.
+    pub fn embed_missing(&mut self, on_progress: &mut dyn FnMut(usize, usize)) -> Result<usize> {
+        let model = self.semantic_model()?;
+        self.embed_missing_with(&*model, on_progress)
+    }
+
+    /// [`Aigrep::embed_missing`] with any [`semantic::Embedder`] (one that wraps the model to
+    /// watch what it is given).
+    pub fn embed_missing_with(
+        &mut self,
+        embedder: &dyn semantic::Embedder,
+        on_progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<usize> {
+        index::embed_missing(&self.index.conn, embedder, on_progress)
+    }
+
+    /// Installs the Semantic model in `source` (a tar file or a folder) under
+    /// [`Env::semantic_dir`], replacing any other; see [`semantic::install`].
+    pub fn install_semantic_model(&mut self, source: &Path) -> Result<semantic::Manifest> {
+        let manifest = semantic::install(&self.env, source)?;
+        *self.semantic.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        Ok(manifest)
     }
 
     /// Every hit `query` has in one session, uncapped, in message order: for a session listed

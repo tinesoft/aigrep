@@ -1,0 +1,8 @@
+{
+  "dims": 16,
+  "id": "tiny-test",
+  "max_tokens": 512,
+  "passage_prefix": "",
+  "pooling": "cls",
+  "query_prefix": ""
+}

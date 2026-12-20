@@ -1,4 +1,5 @@
-//! The SQLite index: sessions and redacted messages, with an FTS5 `trigram` table over them.
+//! The SQLite index: sessions and redacted messages, with an FTS5 `trigram` table over them, and
+//! the Semantic model's vectors of user and agent messages.
 //!
 //! The index mirrors the stores. A rescan re-reads only the store files whose rescan key
 //! (path, mtime, size) changed, rewrites only the sessions whose content hash changed, and removes
@@ -23,7 +24,7 @@ use crate::{Env, Result};
 
 /// Bump on any change to the schema or to what gets indexed (including the redaction ruleset):
 /// a mismatch deletes the index and rebuilds it. The index is never migrated.
-const SCHEMA_VERSION: i32 = 4;
+const SCHEMA_VERSION: i32 = 5;
 
 /// What `PRAGMA user_version` holds: the schema version and the redaction ruleset, so that a
 /// change to either rebuilds the index.
@@ -105,6 +106,16 @@ CREATE INDEX messages_session ON messages(session);
 CREATE VIRTUAL TABLE messages_fts USING fts5(
     text, content='messages', content_rowid='id', tokenize='trigram case_sensitive 0'
 );
+-- one int8 vector per chunk of a user or agent message (chunk 0 until long messages are split),
+-- tagged with the Semantic model that made it: value i is `vec[i] as i8 * scale`
+CREATE TABLE vectors (
+    message INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    chunk INTEGER NOT NULL,
+    model TEXT NOT NULL,
+    scale REAL NOT NULL,
+    vec BLOB NOT NULL,
+    PRIMARY KEY (message, chunk)
+) WITHOUT ROWID;
 ";
 
 /// Progress of a rescan, emitted once before the first file is read and after each commit.
@@ -796,6 +807,53 @@ fn insert(
             .execute(params![session, first, last])?;
     }
     Ok(())
+}
+
+/// Gives every user and agent message of the visible sessions a vector from `embedder`, in
+/// batches committed one by one, after deleting the vectors another model made. The text is the
+/// index's, so already redacted. Reports (done, total) after each batch; returns how many
+/// messages were embedded.
+pub(crate) fn embed_missing(
+    conn: &Connection,
+    embedder: &dyn crate::semantic::Embedder,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Result<usize> {
+    conn.execute("DELETE FROM vectors WHERE model != ?1", [embedder.id()])?;
+    let todo: Vec<i64> = conn
+        .prepare(
+            "SELECT m.id FROM messages m JOIN sessions s ON s.id = m.session
+             WHERE s.visible = 1 AND m.role IN ('user', 'agent')
+             AND NOT EXISTS (SELECT 1 FROM vectors v WHERE v.message = m.id)
+             ORDER BY m.id",
+        )?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut read = conn.prepare_cached("SELECT text FROM messages WHERE id = ?1")?;
+    let mut insert = conn.prepare_cached(
+        "INSERT OR REPLACE INTO vectors (message, chunk, model, scale, vec)
+         VALUES (?1, 0, ?2, ?3, ?4)",
+    )?;
+    let mut done = 0;
+    for batch in todo.chunks(crate::semantic::BATCH) {
+        let texts: Vec<String> = batch
+            .iter()
+            .map(|id| read.query_row([id], |r| r.get(0)))
+            .collect::<rusqlite::Result<_>>()?;
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let vectors = embedder.embed(&refs)?;
+        conn.execute_batch("BEGIN")?;
+        for (id, v) in batch.iter().zip(&vectors) {
+            let (scale, q) = crate::semantic::quantize(v);
+            if let Err(e) = insert.execute(params![id, embedder.id(), scale, q]) {
+                let _ = conn.execute_batch("ROLLBACK");
+                return Err(e.into());
+            }
+        }
+        conn.execute_batch("COMMIT")?;
+        done += batch.len();
+        on_progress(done, todo.len());
+    }
+    Ok(done)
 }
 
 fn cap(text: &str) -> &str {

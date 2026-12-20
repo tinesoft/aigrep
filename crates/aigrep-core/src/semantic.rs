@@ -1,0 +1,421 @@
+//! The Semantic model: installing it from a local file, loading it with candle, and turning text
+//! into vectors (ADR 0006).
+//!
+//! An installed model is a folder `<data dir>/semantic/<model id>/` holding `model.safetensors`
+//! (BERT weights), `config.json` (the Hugging Face model config), `tokenizer.json` (Hugging Face
+//! tokenizers format) and aigrep's `manifest.json`. Only one model is installed at a time.
+
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use candle_core::{DType, Device, IndexOp, Tensor, D};
+use candle_nn::VarBuilder;
+use candle_transformers::models::bert::{BertModel, Config as BertConfig};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tokenizers::{PaddingParams, PaddingStrategy, Tokenizer, TruncationParams};
+
+use crate::{Env, Error, Result};
+
+/// The weights, as Hugging Face names them.
+const WEIGHTS: &str = "model.safetensors";
+/// The Hugging Face model config.
+const CONFIG: &str = "config.json";
+/// The Hugging Face tokenizer.
+const TOKENIZER: &str = "tokenizer.json";
+/// What a packed model says about itself: [`ModelSpec`]. Optional in a local file.
+const SPEC: &str = "aigrep-model.json";
+/// aigrep's record of an installed model: [`Manifest`].
+const MANIFEST: &str = "manifest.json";
+
+/// The files a model needs, then the ones it may carry.
+const REQUIRED: [&str; 3] = [WEIGHTS, CONFIG, TOKENIZER];
+const OPTIONAL: [&str; 3] = [SPEC, "LICENSE", "NOTICE"];
+
+/// Tokens a model reads by default (both pinned models read 512).
+const MAX_TOKENS: usize = 512;
+
+/// Messages embedded per forward pass.
+pub(crate) const BATCH: usize = 32;
+
+/// How a model turns its token vectors into one vector per text.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pooling {
+    /// The `[CLS]` token's vector (snowflake-arctic-embed).
+    #[default]
+    Cls,
+    /// The mean over the text's tokens (multilingual-e5).
+    Mean,
+}
+
+/// What a packed model says about itself (`aigrep-model.json`). A local file without one gets
+/// the defaults: id `local`, `[CLS]` pooling, no prefixes, 512 tokens.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelSpec {
+    #[serde(default = "local_id")]
+    pub id: String,
+    /// The vector size; `None` takes the config's hidden size.
+    #[serde(default)]
+    pub dims: Option<usize>,
+    #[serde(default = "max_tokens")]
+    pub max_tokens: usize,
+    #[serde(default)]
+    pub pooling: Pooling,
+    /// Put before a Query's text (applied from ticket 12).
+    #[serde(default)]
+    pub query_prefix: String,
+    /// Put before a Message's text (applied from ticket 12).
+    #[serde(default)]
+    pub passage_prefix: String,
+}
+
+impl Default for ModelSpec {
+    fn default() -> Self {
+        ModelSpec {
+            id: local_id(),
+            dims: None,
+            max_tokens: MAX_TOKENS,
+            pooling: Pooling::default(),
+            query_prefix: String::new(),
+            passage_prefix: String::new(),
+        }
+    }
+}
+
+fn local_id() -> String {
+    "local".into()
+}
+
+fn max_tokens() -> usize {
+    MAX_TOKENS
+}
+
+/// aigrep's record of an installed Semantic model (`manifest.json` in its folder).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Manifest {
+    /// Tags every vector the model made: vectors of another model are never compared.
+    pub id: String,
+    pub dims: usize,
+    pub max_tokens: usize,
+    pub pooling: Pooling,
+    pub query_prefix: String,
+    pub passage_prefix: String,
+    /// The similarity a Message needs to be a Hit; `None` until it is tuned (ticket 06).
+    pub threshold: Option<f32>,
+    pub files: Vec<ManifestFile>,
+}
+
+/// One file of an installed model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ManifestFile {
+    pub name: String,
+    pub size: u64,
+    /// Lowercase hex.
+    pub sha256: String,
+}
+
+/// The installed model's manifest, or `None` when semantic search is off.
+pub fn installed(env: &Env) -> Result<Option<Manifest>> {
+    Ok(installed_dir(env)?.map(|(_, manifest)| manifest))
+}
+
+/// The installed model's folder and manifest.
+fn installed_dir(env: &Env) -> Result<Option<(PathBuf, Manifest)>> {
+    let root = env.semantic_dir();
+    let entries = match fs::read_dir(&root) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    for entry in entries {
+        let dir = entry?.path();
+        if is_staging(&dir) {
+            continue;
+        }
+        if let Ok(text) = fs::read_to_string(dir.join(MANIFEST)) {
+            if let Ok(manifest) = serde_json::from_str::<Manifest>(&text) {
+                return Ok(Some((dir, manifest)));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Installs the model in `source` (a tar file, or a folder, holding `model.safetensors`,
+/// `config.json`, `tokenizer.json` and optionally `aigrep-model.json`, `LICENSE`, `NOTICE`) as
+/// the one Semantic model, after checking that it loads and embeds. Nothing is kept when it
+/// doesn't; on success the model installed before is removed.
+pub fn install(env: &Env, source: &Path) -> Result<Manifest> {
+    let root = env.semantic_dir();
+    fs::create_dir_all(&root)?;
+    let staging = tempfile::Builder::new().prefix(STAGING).tempdir_in(&root)?;
+    if source.is_dir() {
+        for name in REQUIRED.iter().chain(&OPTIONAL) {
+            let from = source.join(name);
+            if from.is_file() {
+                fs::copy(&from, staging.path().join(name))?;
+            }
+        }
+    } else {
+        unpack(source, staging.path())?;
+    }
+    for name in REQUIRED {
+        if !staging.path().join(name).is_file() {
+            return Err(Error::Semantic(format!(
+                "{} holds no {name}",
+                source.display()
+            )));
+        }
+    }
+    let spec: ModelSpec = match fs::read_to_string(staging.path().join(SPEC)) {
+        Ok(text) => {
+            serde_json::from_str(&text).map_err(|e| Error::Semantic(format!("{SPEC}: {e}")))?
+        }
+        Err(_) => ModelSpec::default(),
+    };
+    if spec.id.is_empty()
+        || !spec
+            .id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        || spec.id.starts_with('.')
+    {
+        return Err(Error::Semantic(format!("bad model id `{}`", spec.id)));
+    }
+    let mut files = vec![];
+    for name in REQUIRED.iter().chain(&OPTIONAL) {
+        let path = staging.path().join(name);
+        if path.is_file() {
+            files.push(ManifestFile {
+                name: (*name).into(),
+                size: fs::metadata(&path)?.len(),
+                sha256: sha256(&path)?,
+            });
+        }
+    }
+    let mut manifest = Manifest {
+        id: spec.id.clone(),
+        dims: 0,
+        max_tokens: spec.max_tokens,
+        pooling: spec.pooling,
+        query_prefix: spec.query_prefix.clone(),
+        passage_prefix: spec.passage_prefix.clone(),
+        threshold: None,
+        files,
+    };
+    // The model must load and embed before it replaces anything.
+    let model = SemanticModel::load_from(staging.path(), manifest.clone())?;
+    let dims = model.embed(&["aigrep"])?[0].len();
+    if spec.dims.is_some_and(|d| d != dims) {
+        return Err(Error::Semantic(format!(
+            "{SPEC} says {} dimensions, the model gives {dims}",
+            spec.dims.unwrap_or_default()
+        )));
+    }
+    manifest.dims = dims;
+    drop(model);
+    fs::write(
+        staging.path().join(MANIFEST),
+        serde_json::to_string_pretty(&manifest).expect("a manifest serialises"),
+    )?;
+    remove(env)?;
+    fs::rename(staging.keep(), root.join(&manifest.id))?;
+    Ok(manifest)
+}
+
+/// Removes the installed model, if any (not its vectors: they go when another model embeds).
+fn remove(env: &Env) -> Result<()> {
+    while let Some((dir, _)) = installed_dir(env)? {
+        fs::remove_dir_all(dir)?;
+    }
+    Ok(())
+}
+
+/// Folders being installed start with this; they are never the installed model.
+const STAGING: &str = ".install-";
+
+fn is_staging(dir: &Path) -> bool {
+    dir.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with('.'))
+}
+
+/// Copies the known flat entries of the tar file at `source` into `into`; ignores the rest.
+fn unpack(source: &Path, into: &Path) -> Result<()> {
+    let file = fs::File::open(source)?;
+    let mut archive = tar::Archive::new(file);
+    let entries = archive
+        .entries()
+        .map_err(|e| Error::Semantic(format!("{}: {e}", source.display())))?;
+    for entry in entries {
+        let mut entry = entry.map_err(|e| Error::Semantic(format!("{}: {e}", source.display())))?;
+        let path = entry.path().map_err(|e| Error::Semantic(e.to_string()))?;
+        let name = path.to_string_lossy().trim_start_matches("./").to_owned();
+        if !entry.header().entry_type().is_file()
+            || !REQUIRED.iter().chain(&OPTIONAL).any(|n| *n == name)
+        {
+            continue;
+        }
+        let mut out = fs::File::create(into.join(&name))?;
+        std::io::copy(&mut entry, &mut out)?;
+    }
+    Ok(())
+}
+
+fn sha256(path: &Path) -> Result<String> {
+    let mut file = fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0; 1 << 16];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
+/// Turns texts into vectors. [`SemanticModel`] is the one aigrep uses; anything that wraps it
+/// (a test watching what the model is given) can stand in for it.
+pub trait Embedder {
+    /// The model id the vectors are tagged with.
+    fn id(&self) -> &str;
+    /// One L2-normalised vector per text, from its first tokens only (the model's limit).
+    fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>>;
+}
+
+/// A loaded Semantic model: BERT on candle's CPU backend, with its tokenizer.
+pub struct SemanticModel {
+    manifest: Manifest,
+    model: BertModel,
+    tokenizer: Tokenizer,
+}
+
+impl std::fmt::Debug for SemanticModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SemanticModel")
+            .field("manifest", &self.manifest)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SemanticModel {
+    /// Loads the installed model; `None` when semantic search is off.
+    pub fn installed(env: &Env) -> Result<Option<SemanticModel>> {
+        match installed_dir(env)? {
+            Some((dir, manifest)) => Ok(Some(SemanticModel::load_from(&dir, manifest)?)),
+            None => Ok(None),
+        }
+    }
+
+    fn load_from(dir: &Path, manifest: Manifest) -> Result<SemanticModel> {
+        let bad = |what: &str, e: &dyn std::fmt::Display| Error::Semantic(format!("{what}: {e}"));
+        let config: BertConfig = serde_json::from_str(&fs::read_to_string(dir.join(CONFIG))?)
+            .map_err(|e| bad(CONFIG, &e))?;
+        let weights = fs::read(dir.join(WEIGHTS))?;
+        let vb = VarBuilder::from_buffered_safetensors(weights, DType::F32, &Device::Cpu)
+            .map_err(|e| bad(WEIGHTS, &e))?;
+        let model = BertModel::load(vb, &config).map_err(|e| bad(WEIGHTS, &e))?;
+        let mut tokenizer =
+            Tokenizer::from_file(dir.join(TOKENIZER)).map_err(|e| bad(TOKENIZER, &e))?;
+        let max_length = manifest.max_tokens.min(config.max_position_embeddings);
+        tokenizer
+            .with_truncation(Some(TruncationParams {
+                max_length,
+                ..Default::default()
+            }))
+            .map_err(|e| bad(TOKENIZER, &e))?;
+        let pad_id = config.pad_token_id as u32;
+        let pad_token = tokenizer
+            .id_to_token(pad_id)
+            .unwrap_or_else(|| "[PAD]".into());
+        tokenizer.with_padding(Some(PaddingParams {
+            strategy: PaddingStrategy::BatchLongest,
+            pad_id,
+            pad_token,
+            ..Default::default()
+        }));
+        Ok(SemanticModel {
+            manifest,
+            model,
+            tokenizer,
+        })
+    }
+
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    fn forward(&self, texts: &[&str]) -> candle_core::Result<Vec<Vec<f32>>> {
+        let encodings = self
+            .tokenizer
+            .encode_batch(texts.to_vec(), true)
+            .map_err(candle_core::Error::msg)?;
+        let device = &self.model.device;
+        let ids: Vec<Tensor> = encodings
+            .iter()
+            .map(|e| Tensor::new(e.get_ids(), device))
+            .collect::<candle_core::Result<_>>()?;
+        let mask: Vec<Tensor> = encodings
+            .iter()
+            .map(|e| Tensor::new(e.get_attention_mask(), device))
+            .collect::<candle_core::Result<_>>()?;
+        let ids = Tensor::stack(&ids, 0)?;
+        let mask = Tensor::stack(&mask, 0)?;
+        let types = ids.zeros_like()?;
+        let out = self.model.forward(&ids, &types, Some(&mask))?;
+        let pooled = match self.manifest.pooling {
+            Pooling::Cls => out.i((.., 0))?,
+            Pooling::Mean => {
+                let mask = mask.to_dtype(DType::F32)?.unsqueeze(2)?;
+                let sum = out.broadcast_mul(&mask)?.sum(1)?;
+                sum.broadcast_div(&mask.sum(1)?)?
+            }
+        };
+        let norm = pooled.sqr()?.sum_keepdim(D::Minus1)?.sqrt()?;
+        pooled.broadcast_div(&norm)?.to_vec2()
+    }
+}
+
+impl Embedder for SemanticModel {
+    fn id(&self) -> &str {
+        &self.manifest.id
+    }
+
+    fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
+        if texts.is_empty() {
+            return Ok(vec![]);
+        }
+        self.forward(texts)
+            .map_err(|e| Error::Semantic(format!("embedding failed: {e}")))
+    }
+}
+
+/// An int8 vector: each value is `q * scale`.
+pub(crate) fn quantize(v: &[f32]) -> (f32, Vec<u8>) {
+    let max = v.iter().fold(0f32, |m, x| m.max(x.abs()));
+    let scale = if max > 0.0 { max / 127.0 } else { 1.0 };
+    let q = v
+        .iter()
+        .map(|x| (x / scale).round().clamp(-127.0, 127.0) as i8 as u8)
+        .collect();
+    (scale, q)
+}
+
+/// The dot product of a float vector with an int8 one: their cosine similarity, both being
+/// normalised.
+pub(crate) fn similarity(query: &[f32], scale: f32, q: &[u8]) -> f32 {
+    let dot: f32 = query
+        .iter()
+        .zip(q)
+        .map(|(a, &b)| a * f32::from(b as i8))
+        .sum();
+    dot * scale
+}

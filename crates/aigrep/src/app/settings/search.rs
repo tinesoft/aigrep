@@ -1,7 +1,6 @@
 //! Search: match mode, case, default date range, sessions per group.
 
 use aigrep_core::config::{After, Case, PerGroup};
-use aigrep_core::MatchMode;
 
 use super::{cycle, Setting, Value};
 
@@ -20,10 +19,10 @@ pub(super) const ROWS: &[Setting] = &[
         key: Some("search.mode"),
         label: "match mode",
         desc: "Mode a new query starts in. tab cycles literal → regex → fuzzy. Semantic search \
-               is coming in v1.1.",
+               is off: enable it with aigrep index --semantic.",
         value: |app| Value::choice(app.config.search.mode.name()),
         step: |app, d| {
-            app.config.search.mode = cycle(MatchMode::ALL, app.config.search.mode, d);
+            app.config.search.mode = cycle(crate::app::TUI_MODES, app.config.search.mode, d);
             app.set_mode(app.config.search.mode);
         },
     },

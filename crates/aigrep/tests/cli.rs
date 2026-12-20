@@ -309,12 +309,75 @@ fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
 }
 
 #[test]
-fn index_semantic_prints_the_v1_1_notice() {
+fn index_semantic_without_a_model_file_says_only_a_local_file_works_yet() {
+    for args in [
+        &["index", "--semantic"][..],
+        &["index", "--semantic", "--semantic-model", "english"],
+    ] {
+        let (out, home) = aigrep_on_fixture(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert!(
+            stderr.contains("only a local model file is supported yet")
+                && stderr.contains("aigrep index --semantic --semantic-model <path>"),
+            "{args:?}: {stderr}"
+        );
+        assert!(!home.path().join("semantic").exists(), "{args:?}");
+    }
+}
+
+#[test]
+fn mode_semantic_without_the_model_exits_2_with_the_enable_hint() {
+    let (out, _home) = aigrep_on_fixture(&["--mode", "semantic", "rate limit"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("semantic search is off · enable with aigrep index --semantic"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn index_semantic_with_a_local_model_file_makes_mode_semantic_answer_by_meaning() {
+    let model = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../aigrep-core/tests/fixtures/semantic/tiny");
     let aigrep_home = tempfile::TempDir::new().unwrap();
-    let (ok, stdout) = aigrep_in(aigrep_home.path(), &["index", "--semantic"]);
+    let (ok, stdout) = aigrep_in(
+        aigrep_home.path(),
+        &[
+            "index",
+            "--semantic",
+            "--semantic-model",
+            model.to_str().unwrap(),
+        ],
+    );
+    assert!(ok, "{stdout}");
+    assert!(stdout.contains("semantic model tiny-test"), "{stdout}");
+    assert!(aigrep_home
+        .path()
+        .join("semantic/tiny-test/manifest.json")
+        .is_file());
+
+    let why = "Why does the API client keep failing with a Rate Limit error?";
+    let (ok, stdout) = aigrep_in(aigrep_home.path(), &["--mode", "semantic", why, "--json"]);
+    assert!(ok, "{stdout}");
+    let best = stdout
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .max_by(|a, b| {
+            a["score"]
+                .as_f64()
+                .unwrap()
+                .total_cmp(&b["score"].as_f64().unwrap())
+        })
+        .expect("hits");
+    assert_eq!(best["text"], why);
+    assert_eq!(best["ranges"], serde_json::json!([]));
+
+    let (ok, stdout) = aigrep_in(aigrep_home.path(), &["--mode", "semantic", why]);
     assert!(ok);
-    assert_eq!(stdout, "semantic search is coming in v1.1\n");
-    assert!(!aigrep_home.path().join("index.db").exists());
+    assert!(stdout.contains(&format!("▸ {why}")), "{stdout}");
 }
 
 fn aigrep_init(shell: &str) -> std::process::Output {
