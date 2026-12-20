@@ -144,54 +144,34 @@ pub fn size(bytes: u64) -> String {
 /// once it's done.
 pub(crate) struct Progress {
     model: String,
-    terminal: bool,
+    line: crate::progress::StatusLine,
     start: std::time::Instant,
-    shown: Option<std::time::Instant>,
     last: (u64, u64),
 }
 
 impl Progress {
     pub(crate) fn new(model: &str) -> Self {
-        use std::io::IsTerminal;
         Progress {
             model: model.to_owned(),
-            terminal: io::stderr().is_terminal(),
+            line: crate::progress::StatusLine::new(None),
             start: std::time::Instant::now(),
-            shown: None,
             last: (0, 0),
         }
     }
 
     pub(crate) fn update(&mut self, done: u64, total: u64) {
         self.last = (done, total);
-        if !self.terminal
-            || self
-                .shown
-                .is_some_and(|at| at.elapsed() < Duration::from_millis(100))
-        {
-            return;
-        }
-        self.shown = Some(std::time::Instant::now());
-        let mut err = io::stderr().lock();
-        let _ = write!(
-            err,
-            "\r\x1b[2Kdownloading {} · {} of {}",
-            self.model,
-            size(done),
-            size(total)
-        );
-        let _ = err.flush();
+        let model = &self.model;
+        self.line.show(false, || {
+            format!("downloading {model} · {} of {}", size(done), size(total))
+        });
     }
 
     pub(crate) fn finish(&mut self) {
+        self.line.clear();
         let (done, total) = self.last;
-        let mut err = io::stderr().lock();
-        if self.terminal {
-            let _ = write!(err, "\r\x1b[2K");
-        }
         if total > 0 && done == total {
-            let _ = writeln!(
-                err,
+            eprintln!(
                 "downloaded {} · {} in {}s",
                 self.model,
                 size(done),

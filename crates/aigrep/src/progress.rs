@@ -15,43 +15,49 @@ const REDRAW_EVERY: Duration = Duration::from_millis(100);
 /// nothing to embed. Returns how many messages were embedded.
 pub(crate) fn embed_missing(core: &mut Aigrep) -> Result<usize, Error> {
     let total = core.semantic_status()?.map_or(0, |s| s.total);
-    let mut line = Line::new(io::stderr().is_terminal());
+    let start = Instant::now();
+    let mut line = StatusLine::new(Some(LINE_EVERY));
     let embedded = core.embed_missing(&mut |done, todo| {
-        line.update(total, done, todo);
+        line.show(done >= todo, || {
+            describe(total, done, todo, start.elapsed())
+        });
     })?;
     line.finish();
     Ok(embedded)
 }
 
-struct Line {
+/// A throttled status line on stderr: redrawn in place on a terminal; elsewhere a new line at
+/// most every `off_terminal`, or none until the caller's last word when that is `None`.
+pub(crate) struct StatusLine {
     terminal: bool,
-    start: Instant,
+    off_terminal: Option<Duration>,
     shown: Option<Instant>,
+    /// A line is drawn on the terminal without its newline.
     open: bool,
 }
 
-impl Line {
-    fn new(terminal: bool) -> Self {
-        Line {
-            terminal,
-            start: Instant::now(),
+impl StatusLine {
+    pub(crate) fn new(off_terminal: Option<Duration>) -> Self {
+        StatusLine {
+            terminal: io::stderr().is_terminal(),
+            off_terminal,
             shown: None,
             open: false,
         }
     }
 
-    fn update(&mut self, total: usize, done: usize, todo: usize) {
-        let every = if self.terminal {
-            REDRAW_EVERY
-        } else {
-            LINE_EVERY
+    /// Shows `text()`, unless the line was shown too recently; `last` always shows.
+    pub(crate) fn show(&mut self, last: bool, text: impl FnOnce() -> String) {
+        let every = match (self.terminal, self.off_terminal) {
+            (true, _) => REDRAW_EVERY,
+            (false, Some(every)) => every,
+            (false, None) => return,
         };
-        let last = done >= todo;
         if !last && self.shown.is_some_and(|at| at.elapsed() < every) {
             return;
         }
         self.shown = Some(Instant::now());
-        let text = describe(total, done, todo, self.start.elapsed());
+        let text = text();
         let mut err = io::stderr().lock();
         let _ = if self.terminal {
             self.open = true;
@@ -62,9 +68,18 @@ impl Line {
         let _ = err.flush();
     }
 
-    fn finish(&mut self) {
+    /// Ends the line drawn on the terminal, keeping it.
+    pub(crate) fn finish(&mut self) {
         if self.open {
             eprintln!();
+            self.open = false;
+        }
+    }
+
+    /// Erases the line drawn on the terminal.
+    pub(crate) fn clear(&mut self) {
+        if self.open {
+            eprint!("\r\x1b[2K");
             self.open = false;
         }
     }
