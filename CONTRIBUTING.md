@@ -184,6 +184,16 @@ stay untouched:
 AIGREP_HOME=$(mktemp -d) cargo run -p aigrep --bin aigrep
 ```
 
+That run still reads your real sessions. Changing `HOME` is not enough to keep them out: adapters
+also read store variables such as `CLAUDE_CONFIG_DIR` (set in the devcontainer), `CODEX_HOME` and
+`XDG_DATA_HOME`. To run on an empty machine, as the tests do, clear the environment and run the
+built binary (cargo itself needs the variables `env -i` drops):
+
+```sh
+cargo build -p aigrep && T=$(mktemp -d) && mkdir "$T/home" &&
+  env -i PATH="$PATH" TERM="$TERM" HOME="$T/home" AIGREP_HOME="$T/aigrep" dist/target/debug/aigrep
+```
+
 ---
 
 ## Linting
