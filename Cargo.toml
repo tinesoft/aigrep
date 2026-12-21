@@ -8,7 +8,7 @@ members = [
 exclude = ['vendor/gemm-common']
 
 [workspace.package]
-rust-version = '1.88'
+rust-version = '1.94'
 
 # Dev and test builds link every test binary against candle. With full debug info each link
 # needs about 1.2 GB, so a parallel `cargo test` gets the linker OOM-killed in the 11 GB
