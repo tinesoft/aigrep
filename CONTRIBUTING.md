@@ -303,3 +303,8 @@ revision, converts the weights to f16 and packs one tar per model with `config.j
 reproducible. `aigrep index --semantic --semantic-model <dir>/aigrep-semantic-english-v1.tar`
 uses a tar without uploading it. Moving to a new model or revision means a new generation tag
 (`semantic-models-v2`), so the files already published never change.
+
+To publish a generation, create its release and then check which release GitHub calls latest:
+`gh release create semantic-models-v2 --latest=false …` can still mark it latest. `install.sh`
+picks the newest `v*` tag, so installs are safe. If `gh api repos/tinesoft/aigrep/releases/latest
+-q .tag_name` doesn't print the current aigrep tag, run `gh release edit <that tag> --latest`.
