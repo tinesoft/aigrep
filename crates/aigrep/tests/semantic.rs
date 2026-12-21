@@ -191,9 +191,11 @@ fn settings_show_the_semantic_search_row() {
 #[test]
 fn the_watcher_embeds_new_messages_and_coverage_follows() {
     let mut h = Harness::live_semantic();
+    // Covered and watching: a session written before the watcher is live is never seen.
     assert!(
-        h.tick_until(20, |h| h.screen().contains("semantic · tiny-test ")),
-        "never fully covered:\n{}",
+        h.tick_until(20, |h| h.screen().contains("semantic · tiny-test ")
+            && h.app.watch() == aigrep::app::Watch::Live),
+        "never fully covered and watching:\n{}",
         h.screen()
     );
     let before = h.app.semantic().unwrap().total;
