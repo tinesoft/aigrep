@@ -1,6 +1,7 @@
 //! Live indexing in the TUI: the [`Indexer`]'s events drive the splash, the status bar's index
-//! meter and freshness, the Index block's `watching` line, and a debounced re-run of the current
-//! query through the App's own read connection.
+//! meter and freshness, the Index block's `watching` line, Semantic coverage as background
+//! embedding commits, and a debounced re-run of the current query through the App's own read
+//! connection.
 
 use std::time::{Duration, Instant};
 
@@ -124,6 +125,13 @@ impl App {
                 });
                 self.live.watching = w;
             }
+            IndexEvent::Embedded { .. } => {
+                self.semantic = self.core.semantic_status().ok().flatten();
+                // More Messages have a vector: a semantic search finds more.
+                if self.mode == aigrep_core::MatchMode::Semantic {
+                    self.live.dirty.get_or_insert_with(Instant::now);
+                }
+            }
         }
     }
 
@@ -149,6 +157,9 @@ impl App {
     /// Re-reads what the index changed: totals, the selected session's messages and the query.
     fn refresh(&mut self) {
         self.stats = self.core.stats().unwrap_or_default();
+        self.semantic = self.core.semantic_status().ok().flatten();
+        // `aigrep index --no-semantic` ran meanwhile: back to literal.
+        self.mode = self.runnable(self.mode);
         self.context = None;
         self.check_projects();
         self.run();

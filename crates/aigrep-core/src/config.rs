@@ -328,7 +328,7 @@ pub struct Actions {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredSearch {
     pub query: String,
-    /// `literal`, `regex` or `fuzzy` in the file; an unknown mode reads as literal.
+    /// `literal`, `regex`, `fuzzy` or `semantic` in the file; an unknown mode reads as literal.
     #[serde(default, deserialize_with = "mode_or_literal")]
     pub mode: MatchMode,
     /// RFC 3339; set on recent searches.
@@ -728,7 +728,7 @@ mod tests {
         let path = path_in(dir.path());
         fs::write(
             &path,
-            "[[saved]]\nquery = \"a\"\nmode = \"semantic\"\n\n[[saved]]\nquery = \"b\"\nmode = \"regex\"\n",
+            "[[saved]]\nquery = \"a\"\nmode = \"telepathic\"\n\n[[saved]]\nquery = \"b\"\nmode = \"regex\"\n",
         )
         .unwrap();
         let modes: Vec<MatchMode> = Config::load(&path).saved.iter().map(|s| s.mode).collect();

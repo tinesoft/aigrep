@@ -23,7 +23,11 @@ use aigrep_core::adapters::{self, Adapter};
 use aigrep_core::Env;
 use rmcp::handler::server::router::prompt::PromptRouter;
 use rmcp::handler::server::router::tool::ToolRouter;
-use rmcp::{prompt_handler, tool_handler, ServerHandler};
+use rmcp::model::{
+    CacheScope, ListToolsResult, PaginatedRequestParams, ProtocolVersion, ResultType,
+};
+use rmcp::service::RequestContext;
+use rmcp::{prompt_handler, tool_handler, ErrorData, RoleServer, ServerHandler};
 use tokio::task::JoinHandle;
 
 use index::Index;
@@ -70,4 +74,26 @@ impl Server {
                     Read-only: it never resumes a session or writes to a store."
 )]
 #[prompt_handler(router = self.prompt_router)]
-impl ServerHandler for Server {}
+impl ServerHandler for Server {
+    /// What `#[tool_handler]` would list, except that the `search_sessions` description
+    /// follows whether the Semantic model is installed (checked at startup and on refresh).
+    async fn list_tools(
+        &self,
+        request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        rmcp::handler::server::common::reject_cursor(request.as_ref())?;
+        let cache_hints = context
+            .protocol_version()
+            .is_some_and(|version| version >= ProtocolVersion::V_2026_07_28);
+        Ok(ListToolsResult {
+            result_type: Some(ResultType::COMPLETE),
+            tools: tools::list(&self.tool_router, self.index.semantic()),
+            meta: None,
+            next_cursor: None,
+            // Never cached: the description changes when semantic search is turned on or off.
+            ttl_ms: cache_hints.then_some(0),
+            cache_scope: cache_hints.then_some(CacheScope::Public),
+        })
+    }
+}

@@ -107,8 +107,20 @@ across t matches both.
 _Avoid_: Date filter, date range
 
 **Match mode**:
-How free text matches: literal, regex or fuzzy (semantic is planned).
+How free text matches: literal, regex, fuzzy, or semantic, which matches messages by meaning even
+when they share no words with the query (off until a Semantic model is installed).
 _Avoid_: Search type
+
+**Semantic model**:
+The file that lets aigrep match by meaning: English-only by default, or multilingual. aigrep fetches it
+only when the user asks and confirms; without it, semantic mode is off. Not the AI model a session ran
+on, which the `model:` facet filters.
+_Avoid_: Model (alone), embedder, embedding model
+
+**Semantic coverage**:
+The share of user and agent messages in the index that semantic mode can already match; below 100%
+while aigrep catches up on new or past messages.
+_Avoid_: Progress, embedding status
 
 **Hit**:
 One message that matches the query.

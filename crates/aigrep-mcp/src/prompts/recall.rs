@@ -30,20 +30,25 @@ impl Server {
     ) -> Result<GetPromptResult, ErrorData> {
         Ok(GetPromptResult::new(vec![PromptMessage::new_text(
             Role::User,
-            instructions(&args),
+            instructions(&args, self.index.semantic()),
         )])
         .with_description(format!("Recall past sessions on: {}", args.topic)))
     }
 }
 
-/// The four steps of the spec, with the `search_sessions` arguments spelled out.
-fn instructions(args: &RecallArgs) -> String {
+/// The four steps of the spec, with the `search_sessions` arguments spelled out. With the
+/// Semantic model (`semantic`), the first search is by meaning: its Hits include the literal
+/// ones, so it replaces the literal search, and fuzzy stays the fallback.
+fn instructions(args: &RecallArgs, semantic: bool) -> String {
     let mut search = json!({ "text": args.topic });
     if let Some(project) = &args.project {
         search["project"] = json!(project);
     }
     let mut fuzzy = search.clone();
     fuzzy["mode"] = json!("fuzzy");
+    if semantic {
+        search["mode"] = json!("semantic");
+    }
     format!(
         "Recall what my past AI coding sessions did about: {topic}\n\
          \n\

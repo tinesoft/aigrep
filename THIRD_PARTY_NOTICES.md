@@ -48,3 +48,26 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Semantic models
+
+Semantic search (`aigrep index --semantic`) uses one of two Semantic models. Neither is part of
+aigrep's binaries or packages: aigrep downloads the one you choose from its `semantic-models-v1`
+GitHub release, after you confirm. Each download is converted to f16 by
+`tools/scripts/semantic-models.mjs` and carries the model's full licence (`LICENSE`) and a `NOTICE`
+naming its source revision and that change. The pinned revisions are in
+`crates/aigrep-core/semantic-models.json`.
+
+- **english**: [snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs)
+  by Snowflake · Apache License 2.0
+- **multilingual**: [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small)
+  by intfloat (Microsoft) · MIT License, Copyright (c) Microsoft Corporation
+
+## gemm-common
+
+<https://github.com/sarah-ek/gemm> · MIT License
+
+aigrep builds a patched copy of gemm-common 0.19.0 (a dependency of candle, which runs the
+Semantic models), in `vendor/gemm-common`: four `target_feature` attributes added so it builds for
+aarch64 Linux. `vendor/gemm-common/PATCHED.md` lists them; `vendor/gemm-common/LICENSE` holds its
+licence, Copyright (c) 2021 sarah.

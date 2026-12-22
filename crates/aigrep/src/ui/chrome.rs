@@ -10,7 +10,7 @@ use super::canvas::{clip, width, Canvas, Rect32};
 use super::text;
 use crate::app::{App, Click, Modal, Outcome, Screen, SplitFocus, ToastKind};
 use crate::theme::ThemeMode;
-use crate::ui::text::{count, plural, thousands};
+use crate::ui::text::{count, coverage_pct, plural, thousands};
 
 /// `(◉)╲`, the inline mark.
 fn inline_mark(c: &mut Canvas, x: i32, y: i32) {
@@ -75,12 +75,24 @@ pub fn header(c: &mut Canvas, app: &mut App) {
 /// How to run aigrep with no install: the npm package (its one bin is `aigrep`).
 const NPX_LABEL: &str = "npx @aigrep/cli";
 
-pub const MODES: [(&str, Option<MatchMode>); 4] = [
-    ("literal", Some(MatchMode::Literal)),
-    ("regex", Some(MatchMode::Regex)),
-    ("fuzzy", Some(MatchMode::Fuzzy)),
-    ("semantic", None),
+pub const MODES: [MatchMode; 4] = [
+    MatchMode::Literal,
+    MatchMode::Regex,
+    MatchMode::Fuzzy,
+    MatchMode::Semantic,
 ];
+
+/// A mode chip's colour and click: semantic is faint, and says how to enable it, while off.
+pub fn mode_chip(app: &App, mode: MatchMode) -> (Color, Click) {
+    let p = app.palette();
+    if mode == MatchMode::Semantic && app.semantic().is_none() {
+        (p.faint, Click::Semantic)
+    } else if mode == app.mode() {
+        (p.accent, Click::Mode(mode))
+    } else {
+        (p.dim, Click::Mode(mode))
+    }
+}
 
 /// The 5-row query box under the header.
 pub fn query(c: &mut Canvas, app: &mut App) {
@@ -100,12 +112,23 @@ pub fn query(c: &mut Canvas, app: &mut App) {
     c.text(x + 4, qy, "⌕", p.accent, Some(panel), true);
 
     let err = matches!(app.outcome(), Outcome::Error(_));
+    let sem_mode = app.mode() == MatchMode::Semantic;
+    // Semantic: at most 200 Hits by similarity, and "partial" while coverage is below 100%.
     let hc = match app.outcome() {
         Outcome::Error(_) => "error".to_string(),
+        Outcome::Hits(r) if sem_mode && r.hit_count >= aigrep_core::SEMANTIC_HITS => {
+            format!("≤{}", aigrep_core::SEMANTIC_HITS)
+        }
+        Outcome::Hits(r) if sem_mode => thousands(r.hit_count),
         Outcome::Hits(r) => count(r.hit_count, r.partial),
         Outcome::Empty => "0".into(),
     };
-    let hits_w = width(&hc) + 5;
+    let part = if !err && app.semantic_partial() {
+        " · partial"
+    } else {
+        ""
+    };
+    let hits_w = width(&hc) + 5 + width(part);
     let hx = x + w - 5 - hits_w + 1;
     c.text(
         hx,
@@ -116,18 +139,17 @@ pub fn query(c: &mut Canvas, app: &mut App) {
         true,
     );
     c.text(hx + width(&hc) + 1, qy, "hits", p.dim, Some(panel), false);
-    let mw: i32 = MODES.iter().map(|(m, _)| width(m) + 2).sum::<i32>() + 3 * 3;
+    if !part.is_empty() {
+        c.text(hx + width(&hc) + 5, qy, part, p.warn, Some(panel), false);
+    }
+    let mw: i32 = MODES.iter().map(|m| width(m.name()) + 2).sum::<i32>() + 3 * 3;
     let mut mx = hx - 3 - mw;
-    for (i, (name, mode)) in MODES.iter().enumerate() {
-        let on = *mode == Some(app.mode());
-        let fg = match mode {
-            None => p.faint,
-            Some(_) if on => p.accent,
-            Some(_) => p.dim,
-        };
+    for (i, mode) in MODES.iter().enumerate() {
+        let name = mode.name();
+        let on = *mode == app.mode();
+        let (fg, click) = mode_chip(app, *mode);
         let bg = if on { p.sel } else { panel };
         c.text(mx, qy, &format!(" {name} "), fg, Some(bg), on);
-        let click = mode.map_or(Click::Semantic, Click::Mode);
         app.hits.reg(mx, qy, width(name) + 2, 1, click);
         mx += width(name) + 2;
         if i < 3 {
@@ -153,6 +175,14 @@ pub fn query(c: &mut Canvas, app: &mut App) {
     if let Outcome::Error(e) = app.outcome() {
         let e = e.clone();
         c.inset(x + 2, y + h - 1, &e, p.bad, false);
+    } else if foc && sem_mode {
+        c.inset(
+            x + 2,
+            y + h - 1,
+            "enter search (or pause) · tab mode · ctrl-u clear · esc leave",
+            p.dim,
+            false,
+        );
     } else if foc {
         c.inset(
             x + 2,
@@ -170,9 +200,19 @@ pub fn query(c: &mut Canvas, app: &mut App) {
             false,
         );
     }
-    let sem = "semantic · coming in v1.1";
-    if w > 110 {
-        c.inset(x + w - 3 - width(sem) - 3, y + h - 1, sem, p.faint, false);
+    let (sem, col) = match app.semantic() {
+        None => (
+            "semantic off · enable with aigrep index --semantic".to_string(),
+            p.faint,
+        ),
+        Some(s) if s.is_catching_up() => (
+            format!("semantic · {} · {}% covered", s.model, coverage_pct(s)),
+            p.warn,
+        ),
+        Some(s) => (format!("semantic · {}", s.model), p.faint),
+    };
+    if w > 60 + width(&sem) {
+        c.inset(x + w - 3 - width(&sem) - 3, y + h - 1, &sem, col, false);
     }
 }
 
@@ -628,6 +668,21 @@ pub fn status(c: &mut Canvas, app: &mut App) {
         (fraction * 100.0).floor() as u32,
         aigrep_core::format::ago(app.now(), app.indexed_at)
     );
+    if let Some(s) = app.semantic().filter(|s| s.is_catching_up()) {
+        // Semantic coverage while catching up: a shorter index bar makes room.
+        let pct = format!("{}% · ", (fraction * 100.0).floor() as u32);
+        let sem = format!("semantic {}%", coverage_pct(s));
+        if x + 13 + width(&pct) + width(&sem) >= rx - 1 {
+            return;
+        }
+        c.text(x, y, "index", p.dim, panel, false);
+        x += 6;
+        c.bar(x, y, fraction, 6, p.accent, panel);
+        x += 7;
+        x += c.text(x, y, &pct, p.dim, panel, false);
+        c.text(x, y, &sem, p.warn, panel, false);
+        return;
+    }
     if x + 19 + width(&fresh) >= rx - 1 {
         return;
     }

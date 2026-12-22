@@ -56,7 +56,7 @@ impl App {
     /// A click on a saved or recent search: runs it in the current layout.
     pub(crate) fn load_query(&mut self, s: &StoredSearch) {
         self.query = s.query.clone();
-        self.mode = s.mode;
+        self.mode = self.runnable(s.mode);
         self.focus = false;
         self.sel = None;
         self.split.sel = 0;

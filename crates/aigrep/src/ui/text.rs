@@ -185,6 +185,12 @@ pub fn plural(n: usize, word: &str) -> String {
     format!("{} {word}{}", thousands(n), if n == 1 { "" } else { "s" })
 }
 
+/// Semantic coverage as a whole percentage, rounded down: 100% only once every Message has a
+/// vector.
+pub fn coverage_pct(s: &aigrep_core::semantic::SemanticStatus) -> u32 {
+    (s.coverage() * 100.0).floor() as u32
+}
+
 /// A result count: `4,812`, or `≥4,812` when the search was `partial` (a lower bound).
 pub fn count(n: usize, partial: bool) -> String {
     if partial {

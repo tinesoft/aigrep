@@ -25,10 +25,10 @@ aigrep uses a **devcontainer** for a consistent, reproducible environment.
 2. Open it in VS Code and click **Reopen in Container** when prompted (or run
    `Dev Containers: Reopen in Container` from the command palette).
 3. The post-create script (`.devcontainer/post-create.sh`) installs the pnpm dependencies.
-4. The container has Rust 1.96.0, Node 24 and pnpm. The crates themselves build with Rust 1.88
+4. The container has Rust 1.96.0, Node 24 and pnpm. The crates themselves build with Rust 1.94
    or newer (`[workspace.package] rust-version` in the root `Cargo.toml`), which CI's "Minimum
    Rust version" job checks. Resolver 3 keeps `cargo update` on dependency versions that support
-   it; to check locally, `cargo +1.88 check --workspace --all-targets`.
+   it; to check locally, `cargo +1.94 check --workspace --all-targets`.
 
 Without the devcontainer: install Rust (stable), Node 24 and pnpm 10, then run `pnpm install` once
 so the git hooks work. `pnpm install` also sets `merge.ff` and `pull.ff` to `only`.
@@ -51,7 +51,7 @@ no tests, no merge-commit guard) and says nothing. Give each worktree its own in
 | `docs/design`             | The design: `Main.dc.html` (TUI prototype), `Logos.dc.html`, `plan.md`         |
 | `docs/adr`, `GLOSSARY.md` | Decisions and the domain vocabulary (harness, store, session, hit, …)          |
 | `assets`                  | Icons and README images (generated, see below)                                 |
-| `tools/scripts`           | Release packaging, npm publishing, icon and README media export, history check |
+| `tools/scripts`           | Release and Semantic model packaging, npm publish, media export, history check |
 
 ---
 
@@ -145,6 +145,7 @@ pnpm nx test aigrep --no-fail-fast                        # one crate, every fai
 pnpm nx test aigrep --test=tui --args=start_screen        # one test file, filtered by name
 pnpm nx test mcp-npm                                      # the npm launchers (vitest)
 pnpm nx inspect mcp-npm                                   # the MCP Inspector UI on a release aigrep-mcp
+node --test 'tools/scripts/**/*.test.mjs'                 # the Node scripts in tools/scripts
 ```
 
 `pnpm nx inspect mcp-npm` serves your real `~/.aigrep`. `pnpm smoke:npm` packs the npm packages,
@@ -181,6 +182,16 @@ stay untouched:
 
 ```sh
 AIGREP_HOME=$(mktemp -d) cargo run -p aigrep --bin aigrep
+```
+
+That run still reads your real sessions. Changing `HOME` is not enough to keep them out: adapters
+also read store variables such as `CLAUDE_CONFIG_DIR` (set in the devcontainer), `CODEX_HOME` and
+`XDG_DATA_HOME`. To run on an empty machine, as the tests do, clear the environment and run the
+built binary (cargo itself needs the variables `env -i` drops):
+
+```sh
+cargo build -p aigrep && T=$(mktemp -d) && mkdir "$T/home" &&
+  env -i PATH="$PATH" TERM="$TERM" HOME="$T/home" AIGREP_HOME="$T/aigrep" dist/target/debug/aigrep
 ```
 
 ---
@@ -283,3 +294,27 @@ opened to rebase-merge.
 
 The very first release (1.0.0) only runs by hand: **Actions → Release → Run workflow** with
 `first_release` ticked. See `tools/scripts/check-release.sh`.
+
+### Semantic model assets
+
+The Semantic models aren't released with aigrep: they live under their own GitHub release tag,
+`semantic-models-v1`, so a model isn't uploaded again with every aigrep release (ADR 0004).
+`crates/aigrep-core/semantic-models.json` pins each model's Hugging Face revision and source sha256 and
+records the asset aigrep downloads. To rebuild the assets:
+
+```sh
+node tools/scripts/semantic-models.mjs --out <dir>          # check: same bytes as the manifest
+node tools/scripts/semantic-models.mjs --out <dir> --write  # record new sizes and sha256
+```
+
+The script downloads the pinned files (about 560 MB), checks the licence in each README at that
+revision, converts the weights to f16 and packs one tar per model with `config.json`,
+`tokenizer.json`, `aigrep-model.json`, `LICENSE` and `NOTICE`. The output is byte-for-byte
+reproducible. `aigrep index --semantic --semantic-model <dir>/aigrep-semantic-english-v1.tar`
+uses a tar without uploading it. Moving to a new model or revision means a new generation tag
+(`semantic-models-v2`), so the files already published never change.
+
+To publish a generation, create its release and then check which release GitHub calls latest:
+`gh release create semantic-models-v2 --latest=false …` can still mark it latest. `install.sh`
+picks the newest `v*` tag, so installs are safe. If `gh api repos/tinesoft/aigrep/releases/latest
+-q .tag_name` doesn't print the current aigrep tag, run `gh release edit <that tag> --latest`.

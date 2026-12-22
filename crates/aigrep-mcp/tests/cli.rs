@@ -86,3 +86,64 @@ fn stdout_carries_only_protocol_frames() {
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
+
+/// The MCP server never uses the network (ADR 0004): it answers with networking denied (a new
+/// network namespace, Linux only), semantic search included, and never downloads the model.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_server_answers_with_networking_denied_and_never_downloads() {
+    let sandbox = Command::new("unshare").args(["-rn", "true"]).output();
+    if !sandbox.is_ok_and(|o| o.status.success()) {
+        eprintln!("skipped: `unshare -rn` can't make a network namespace here");
+        return;
+    }
+    let home = TempDir::new().unwrap();
+    let aigrep_home = TempDir::new().unwrap();
+    let mut child = Command::new("unshare")
+        .args(["-rn", env!("CARGO_BIN_EXE_aigrep-mcp")])
+        // Only these variables: no real harness store leaks in.
+        .env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("HOME", home.path())
+        .env("AIGREP_HOME", aigrep_home.path())
+        .env("TZ", "UTC")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for f in [
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#,
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search_sessions","arguments":{"query":"rate limit"}}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_sessions","arguments":{"query":"rate limit","mode":"semantic"}}}"#,
+    ] {
+        writeln!(stdin, "{f}").unwrap();
+    }
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut out = String::new();
+    for _ in 0..3 {
+        stdout.read_line(&mut out).unwrap();
+    }
+    drop(stdin);
+    child.wait().unwrap();
+    let frames: Vec<serde_json::Value> = out
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let by_id = |id: i64| {
+        frames
+            .iter()
+            .find(|f| f["id"] == id)
+            .unwrap_or_else(|| panic!("no answer to {id}: {out}"))
+    };
+    assert_eq!(by_id(2)["result"]["isError"], false, "{out}");
+    let semantic = &by_id(3)["result"];
+    assert_eq!(semantic["isError"], true, "{out}");
+    assert!(
+        semantic.to_string().contains("aigrep index --semantic"),
+        "{out}"
+    );
+    assert!(!aigrep_home.path().join("semantic").exists());
+}

@@ -8,6 +8,9 @@
 #[path = "../../aigrep-core/tests/common/synth.rs"]
 mod synth;
 
+#[path = "../../aigrep-core/tests/common/hashed.rs"]
+mod hashed;
+
 mod common;
 
 use std::path::PathBuf;
@@ -15,6 +18,7 @@ use std::path::PathBuf;
 use aigrep_core::Env;
 use aigrep_mcp::Server;
 use common::{text_of, TestClock};
+use hashed::Hashed;
 use rmcp::model::{
     CallToolRequestParams, CallToolResult, ClientCapabilities, ClientConfig, Implementation,
 };
@@ -29,6 +33,7 @@ const MAX_TOTAL: usize = 150_000;
 /// A client connected to a server on the perf corpus, its index up to date.
 struct Corpus {
     client: RunningService<RoleClient, ClientConfig>,
+    env: Env,
     _tmp: TempDir,
 }
 
@@ -46,7 +51,7 @@ impl Corpus {
             home.join(".local/share"),
             [("AIGREP_HOME".to_string(), index.display().to_string())],
         );
-        let server = Server::new(env, TestClock::new());
+        let server = Server::new(env.clone(), TestClock::new());
         let (server_io, client_io) = tokio::io::duplex(1 << 22);
         let serving = server.clone();
         tokio::spawn(async move {
@@ -62,7 +67,11 @@ impl Corpus {
         .await
         .unwrap();
         server.start_background_rescan().await.unwrap();
-        Corpus { client, _tmp: tmp }
+        Corpus {
+            client,
+            env,
+            _tmp: tmp,
+        }
     }
 
     async fn call(&self, name: &str, args: Value) -> CallToolResult {
@@ -133,4 +142,28 @@ async fn every_tool_at_its_maximum_limit_stays_within_the_size_limits() {
         &corpus.call("search_sessions", args).await,
     );
     assert_eq!(out["sessions"].as_array().unwrap().len(), 50, "a full page");
+
+    // The same page by meaning: every Hit also carries its similarity. The tiny test model
+    // embeds the Query; the Messages get hashed vectors, so embedding 5k Sessions stays quick
+    // (the server finds none missing).
+    let mut core = aigrep_core::Aigrep::open(corpus.env.clone()).unwrap();
+    let tiny = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../aigrep-core/tests/fixtures/semantic/tiny");
+    let id = core.install_semantic_model(&tiny).unwrap().id;
+    core.embed_missing_with(&Hashed(id), &mut |_, _| {})
+        .unwrap();
+    let args = json!({ "text": "the", "mode": "semantic", "limit": 50, "hitsPerSession": 10 });
+    let out = assert_within_limits(
+        "search_sessions semantic",
+        &corpus.call("search_sessions", args).await,
+    );
+    assert_eq!(out["sessions"].as_array().unwrap().len(), 50, "a full page");
+    assert!(
+        out["sessions"][0]["hits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["similarity"].is_number()),
+        "{out:#}"
+    );
 }

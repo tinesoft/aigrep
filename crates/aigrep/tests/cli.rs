@@ -22,6 +22,70 @@ fn help_names_the_binary() {
     assert_eq!(usage_bin, Some("aigrep"), "usage line was {usage:?}");
 }
 
+#[test]
+fn help_describes_semantic_search_as_shipped() {
+    let bin = env!("CARGO_BIN_EXE_aigrep");
+    let top = run(bin, "--help");
+    let out = Command::new(bin)
+        .args(["index", "--help"])
+        .output()
+        .unwrap();
+    let index = String::from_utf8(out.stdout).unwrap();
+    assert!(top.contains("semantic"), "{top}");
+    for flag in ["--semantic", "--semantic-model", "--yes", "--no-semantic"] {
+        assert!(index.contains(flag), "{index}");
+    }
+    for help in [&top, &index] {
+        assert!(!help.contains("v1.1") && !help.contains("coming"), "{help}");
+    }
+}
+
+/// Runs `aigrep <args>` with `HOME` at `home` and the index in `aigrep_home`, with no harness
+/// store variable leaking in from the machine.
+fn aigrep_at(
+    home: &std::path::Path,
+    aigrep_home: &std::path::Path,
+    args: &[&str],
+) -> std::process::Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_aigrep"));
+    command
+        .args(args)
+        .env("HOME", home)
+        .env("AIGREP_HOME", aigrep_home)
+        .env("TZ", "UTC");
+    for var in [
+        "CLAUDE_CONFIG_DIR",
+        "CODEX_HOME",
+        "XDG_DATA_HOME",
+        "OPENCODE_DB",
+        "XDG_CONFIG_HOME",
+        "APPDATA",
+        "VSCODE_APPDATA",
+        "VSCODE_PORTABLE",
+        "VIBE_HOME",
+        "CONTINUE_GLOBAL_DIR",
+        "FACTORY_HOME",
+        "FLATPAK_XDG_DATA_HOME",
+        "LOCALAPPDATA",
+        "GOOSE_PATH_ROOT",
+        "DEVIN_SESSIONS_DIR",
+        "DEVIN_DATA_DIR",
+        "CLINE_DIR",
+        "CLINE_DATA_DIR",
+        "CLINE_SESSION_DATA_DIR",
+        "KILO_DB",
+        "COPILOT_HOME",
+        "XDG_STATE_HOME",
+        "GROK_HOME",
+        "QWEN_HOME",
+        "QWEN_RUNTIME_DIR",
+        "KIRO_HOME",
+    ] {
+        command.env_remove(var);
+    }
+    command.output().expect("binary runs")
+}
+
 /// Runs `aigrep <args>` over the Claude Code fixture home, with the index in a temp `AIGREP_HOME`.
 fn aigrep_on_fixture(args: &[&str]) -> (std::process::Output, tempfile::TempDir) {
     aigrep_on_fixture_with("", args)
@@ -38,44 +102,7 @@ fn aigrep_on_fixture_with(
     if !config.is_empty() {
         std::fs::write(aigrep_home.path().join("config.toml"), config).unwrap();
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_aigrep"))
-        .args(args)
-        .env("HOME", &home)
-        .env("AIGREP_HOME", aigrep_home.path())
-        .env("TZ", "UTC")
-        .env_remove("CLAUDE_CONFIG_DIR")
-        .env_remove("CODEX_HOME")
-        .env_remove("XDG_DATA_HOME")
-        .env_remove("OPENCODE_DB")
-        .env_remove("XDG_CONFIG_HOME")
-        .env_remove("APPDATA")
-        .env_remove("VSCODE_APPDATA")
-        .env_remove("VSCODE_PORTABLE")
-        .env_remove("VIBE_HOME")
-        .env_remove("CONTINUE_GLOBAL_DIR")
-        .env_remove("FACTORY_HOME")
-        .env_remove("FLATPAK_XDG_DATA_HOME")
-        .env_remove("LOCALAPPDATA")
-        .env_remove("APPDATA")
-        .env_remove("GOOSE_PATH_ROOT")
-        .env_remove("DEVIN_SESSIONS_DIR")
-        .env_remove("DEVIN_DATA_DIR")
-        .env_remove("XDG_CONFIG_HOME")
-        .env_remove("VSCODE_APPDATA")
-        .env_remove("VSCODE_PORTABLE")
-        .env_remove("CLINE_DIR")
-        .env_remove("CLINE_DATA_DIR")
-        .env_remove("CLINE_SESSION_DATA_DIR")
-        .env_remove("KILO_DB")
-        .env_remove("COPILOT_HOME")
-        .env_remove("XDG_STATE_HOME")
-        .env_remove("GROK_HOME")
-        .env_remove("QWEN_HOME")
-        .env_remove("QWEN_RUNTIME_DIR")
-        .env_remove("KIRO_HOME")
-        .env_remove("LOCALAPPDATA")
-        .output()
-        .expect("binary runs");
+    let out = aigrep_at(&home, aigrep_home.path(), args);
     (out, aigrep_home)
 }
 
@@ -238,44 +265,7 @@ fn mcp_is_a_search_query_not_a_subcommand() {
 fn aigrep_in(aigrep_home: &std::path::Path, args: &[&str]) -> (bool, String) {
     let home = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../aigrep-core/tests/fixtures/cla/home");
-    let out = Command::new(env!("CARGO_BIN_EXE_aigrep"))
-        .args(args)
-        .env("HOME", &home)
-        .env("AIGREP_HOME", aigrep_home)
-        .env("TZ", "UTC")
-        .env_remove("CLAUDE_CONFIG_DIR")
-        .env_remove("CODEX_HOME")
-        .env_remove("XDG_DATA_HOME")
-        .env_remove("OPENCODE_DB")
-        .env_remove("XDG_CONFIG_HOME")
-        .env_remove("APPDATA")
-        .env_remove("VSCODE_APPDATA")
-        .env_remove("VSCODE_PORTABLE")
-        .env_remove("VIBE_HOME")
-        .env_remove("CONTINUE_GLOBAL_DIR")
-        .env_remove("FACTORY_HOME")
-        .env_remove("FLATPAK_XDG_DATA_HOME")
-        .env_remove("LOCALAPPDATA")
-        .env_remove("APPDATA")
-        .env_remove("GOOSE_PATH_ROOT")
-        .env_remove("DEVIN_SESSIONS_DIR")
-        .env_remove("DEVIN_DATA_DIR")
-        .env_remove("XDG_CONFIG_HOME")
-        .env_remove("VSCODE_APPDATA")
-        .env_remove("VSCODE_PORTABLE")
-        .env_remove("CLINE_DIR")
-        .env_remove("CLINE_DATA_DIR")
-        .env_remove("CLINE_SESSION_DATA_DIR")
-        .env_remove("KILO_DB")
-        .env_remove("COPILOT_HOME")
-        .env_remove("XDG_STATE_HOME")
-        .env_remove("GROK_HOME")
-        .env_remove("QWEN_HOME")
-        .env_remove("QWEN_RUNTIME_DIR")
-        .env_remove("KIRO_HOME")
-        .env_remove("LOCALAPPDATA")
-        .output()
-        .expect("binary runs");
+    let out = aigrep_at(&home, aigrep_home, args);
     (out.status.success(), String::from_utf8(out.stdout).unwrap())
 }
 
@@ -309,12 +299,211 @@ fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
 }
 
 #[test]
-fn index_semantic_prints_the_v1_1_notice() {
+fn mode_semantic_without_the_model_exits_2_with_the_enable_hint() {
+    let (out, _home) = aigrep_on_fixture(&["--mode", "semantic", "rate limit"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("semantic search is off · enable with aigrep index --semantic"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn index_semantic_with_a_local_model_file_makes_mode_semantic_answer_by_meaning() {
+    let model = tiny_model();
     let aigrep_home = tempfile::TempDir::new().unwrap();
-    let (ok, stdout) = aigrep_in(aigrep_home.path(), &["index", "--semantic"]);
+    let (ok, stdout) = aigrep_in(
+        aigrep_home.path(),
+        &[
+            "index",
+            "--semantic",
+            "--semantic-model",
+            model.to_str().unwrap(),
+        ],
+    );
+    assert!(ok, "{stdout}");
+    assert!(stdout.contains("semantic model tiny-test"), "{stdout}");
+    assert!(aigrep_home
+        .path()
+        .join("semantic/tiny-test/manifest.json")
+        .is_file());
+
+    let why = "Why does the API client keep failing with a Rate Limit error?";
+    let (ok, stdout) = aigrep_in(aigrep_home.path(), &["--mode", "semantic", why, "--json"]);
+    assert!(ok, "{stdout}");
+    let lines: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    // Every Hit carries its similarity (0–1); the closest is the Query's own text.
+    assert!(
+        lines.iter().all(|l| l["similarity"].is_number()),
+        "{stdout}"
+    );
+    let best = lines
+        .iter()
+        .max_by(|a, b| {
+            a["similarity"]
+                .as_f64()
+                .unwrap()
+                .total_cmp(&b["similarity"].as_f64().unwrap())
+        })
+        .expect("hits");
+    assert_eq!(best["text"], why);
+    assert!(best["similarity"].as_f64().unwrap() > 0.98);
+    // It holds the words too: its ranges cover them. A Hit by meaning alone has none.
+    assert_ne!(best["ranges"], serde_json::json!([]));
+    assert!(lines
+        .iter()
+        .any(|l| l["text"] != why && l["ranges"] == serde_json::json!([])));
+
+    let (ok, stdout) = aigrep_in(aigrep_home.path(), &["--mode", "semantic", why]);
     assert!(ok);
-    assert_eq!(stdout, "semantic search is coming in v1.1\n");
-    assert!(!aigrep_home.path().join("index.db").exists());
+    assert!(stdout.contains(&format!("▸ {why}")), "{stdout}");
+}
+
+/// The tiny test Semantic model, as a folder.
+fn tiny_model() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../aigrep-core/tests/fixtures/semantic/tiny")
+}
+
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let dest = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &dest);
+        } else {
+            std::fs::copy(entry.path(), dest).unwrap();
+        }
+    }
+}
+
+const WHY: &str = "Why does the API client keep failing with a Rate Limit error?";
+
+#[test]
+fn index_semantic_reports_semantic_coverage_on_stderr() {
+    let (out, _home) = aigrep_on_fixture(&[
+        "index",
+        "--semantic",
+        "--semantic-model",
+        tiny_model().to_str().unwrap(),
+    ]);
+    assert!(out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert_eq!(stdout.lines().count(), 1, "{stdout}");
+    assert!(stdout.starts_with("indexed · "), "{stdout}");
+    let last = stderr.lines().last().unwrap_or_default();
+    assert!(
+        last.starts_with("embedding · 100% semantic coverage · ") && last.contains(" messages"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_headless_semantic_search_embeds_new_messages_before_it_answers() {
+    let home = tempfile::TempDir::new().unwrap();
+    copy_tree(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../aigrep-core/tests/fixtures/cla/home"),
+        home.path(),
+    );
+    // The session holding WHY arrives after the first `index --semantic`.
+    let session = home
+        .path()
+        .join(".claude/projects/-tmp-demo/11111111-1111-4111-8111-111111111111.jsonl");
+    let held = home.path().join("held.jsonl");
+    std::fs::rename(&session, &held).unwrap();
+    let aigrep_home = tempfile::TempDir::new().unwrap();
+    let model = tiny_model();
+    let out = aigrep_at(
+        home.path(),
+        aigrep_home.path(),
+        &[
+            "index",
+            "--semantic",
+            "--semantic-model",
+            model.to_str().unwrap(),
+        ],
+    );
+    assert!(out.status.success());
+    std::fs::rename(&held, &session).unwrap();
+
+    let out = aigrep_at(
+        home.path(),
+        aigrep_home.path(),
+        &["--mode", "semantic", WHY, "--json"],
+    );
+    assert!(out.status.success());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("embedding · 100% semantic coverage · "),
+        "{stderr}"
+    );
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let best = stdout
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).expect("stdout holds only JSON"))
+        .max_by(|a, b| {
+            a["score"]
+                .as_f64()
+                .unwrap()
+                .total_cmp(&b["score"].as_f64().unwrap())
+        })
+        .expect("hits");
+    assert_eq!(best["text"], WHY);
+
+    // Nothing left to embed: nothing on stderr.
+    let out = aigrep_at(
+        home.path(),
+        aigrep_home.path(),
+        &["--mode", "semantic", WHY, "--json"],
+    );
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8(out.stderr).unwrap(), "");
+}
+
+#[test]
+fn sources_json_gives_the_semantic_model_coverage_and_bytes_or_null() {
+    let lines = |stdout: String| -> Vec<serde_json::Value> {
+        stdout
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    };
+    let aigrep_home = tempfile::TempDir::new().unwrap();
+    let (ok, stdout) = aigrep_in(aigrep_home.path(), &["sources", "--json"]);
+    assert!(ok);
+    assert!(lines(stdout)
+        .iter()
+        .all(|l| l["semantic"] == serde_json::Value::Null));
+
+    let model = tiny_model();
+    let (ok, _) = aigrep_in(
+        aigrep_home.path(),
+        &[
+            "index",
+            "--semantic",
+            "--semantic-model",
+            model.to_str().unwrap(),
+        ],
+    );
+    assert!(ok);
+    let (ok, stdout) = aigrep_in(aigrep_home.path(), &["sources", "--json"]);
+    assert!(ok);
+    let lines = lines(stdout);
+    assert_eq!(lines.len(), aigrep_core::adapters::registry().len());
+    for line in &lines {
+        let semantic = &line["semantic"];
+        assert_eq!(semantic["model"], "tiny-test", "{line}");
+        assert_eq!(semantic["coverage"], 1.0, "{line}");
+        assert!(semantic["bytes"].as_u64().unwrap() > 27_000, "{line}");
+    }
 }
 
 fn aigrep_init(shell: &str) -> std::process::Output {

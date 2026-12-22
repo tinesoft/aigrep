@@ -17,22 +17,25 @@ pub mod model;
 mod parse;
 mod query;
 mod redact;
+pub mod semantic;
 mod sources;
 
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
+use semantic::Vectorizer;
 
 pub use browse::{IndexStats, Transcript};
 pub use env::Env;
-pub use error::{Error, Result};
+pub use error::{Error, Result, SEMANTIC_OFF};
 pub use index::{IndexProgress, IndexState, RescanSummary, StoreProgress};
 pub use live::{IndexEvent, Indexer, LiveOptions, Trigger, Watching};
 pub use model::*;
 pub use parse::{time_of, tokenize, MatchMode, Token, TokenKind};
 pub use query::{
     Grouping, HitMessage, ProjectInfo, Query, Search, SessionGroup, SessionHits, SessionSummary,
-    Sort, HITS_PER_SESSION,
+    Sort, HITS_PER_SESSION, SEMANTIC_HITS,
 };
 pub use redact::{redact, secrets, MARK as REDACTION_MARK};
 pub use sources::{note, reads, table as sources_table, Source, Status as SourceStatus};
@@ -42,6 +45,9 @@ pub struct Aigrep {
     env: Env,
     index: index::Index,
     adapters: &'static [&'static dyn adapters::Adapter],
+    /// The Semantic model, loaded by the first semantic search or embedding. Shared with every
+    /// [`Aigrep::reader`], so the TUI and its background indexer hold one copy.
+    semantic: Arc<Mutex<Option<Arc<semantic::SemanticModel>>>>,
 }
 
 impl Aigrep {
@@ -61,6 +67,7 @@ impl Aigrep {
             env,
             index,
             adapters,
+            semantic: Arc::default(),
         })
     }
 
@@ -115,6 +122,7 @@ impl Aigrep {
             env: self.env.clone(),
             index: self.index.reader()?,
             adapters: self.adapters,
+            semantic: self.semantic.clone(),
         })
     }
 
@@ -145,13 +153,163 @@ impl Aigrep {
 
     /// [`Aigrep::search`] as if it were `now`: recency and `after:7d`-style facets use it.
     pub fn search_at(&self, query: &Query, now: DateTime<Utc>) -> Result<Search> {
-        query::search(&self.index.conn, query, now)
+        if query.mode != MatchMode::Semantic {
+            return query::search(&self.index.conn, query, now);
+        }
+        let model = self.semantic_model()?;
+        self.search_semantic(&model, query, model.manifest().tuning(), now)
+    }
+
+    /// A semantic search with a [`semantic::Tuning`] of its own instead of the model's: how the
+    /// eval set (`tests/semantic_eval.rs`) tunes the threshold and the fusion constant.
+    #[doc(hidden)]
+    pub fn search_tuned(
+        &self,
+        query: &Query,
+        tuning: semantic::Tuning,
+        now: DateTime<Utc>,
+    ) -> Result<Search> {
+        let model = self.semantic_model()?;
+        self.search_semantic(&model, query, tuning, now)
+    }
+
+    fn search_semantic(
+        &self,
+        model: &semantic::SemanticModel,
+        query: &Query,
+        tuning: semantic::Tuning,
+        now: DateTime<Utc>,
+    ) -> Result<Search> {
+        // The free text is embedded once per Query.
+        let vector = match query::semantic_text(query) {
+            Some(text) => Some(model.embed_query(&text)?),
+            None => None,
+        };
+        query::search_semantic(
+            &self.index.conn,
+            query,
+            vector.as_deref(),
+            model.id(),
+            tuning,
+            now,
+        )
+    }
+
+    /// The installed Semantic model, loaded once; [`Error::SemanticOff`] without one.
+    fn semantic_model(&self) -> Result<Arc<semantic::SemanticModel>> {
+        let mut slot = self.semantic.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(model) = &*slot {
+            return Ok(model.clone());
+        }
+        let model =
+            Arc::new(semantic::SemanticModel::installed(&self.env)?.ok_or(Error::SemanticOff)?);
+        *slot = Some(model.clone());
+        Ok(model)
+    }
+
+    /// Gives every user and agent message without a vector one from the installed Semantic model
+    /// (dropping the vectors of any other model first). Reports (done, total) messages after
+    /// each committed batch; returns how many were embedded. [`Error::SemanticOff`] without a
+    /// model.
+    pub fn embed_missing(&mut self, on_progress: &mut dyn FnMut(usize, usize)) -> Result<usize> {
+        let model = self.semantic_model()?;
+        self.embed_missing_with(&*model, on_progress)
+    }
+
+    /// [`Aigrep::embed_missing`] with any [`semantic::Vectorizer`] (one that wraps the model to
+    /// watch what it is given).
+    pub fn embed_missing_with(
+        &mut self,
+        vectorizer: &dyn semantic::Vectorizer,
+        on_progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<usize> {
+        index::embed_missing(&self.index.conn, vectorizer, None, on_progress)
+    }
+
+    /// Embeds at most `max` of the messages without a vector, in one committed batch: the live
+    /// indexer's step between commands. Returns how many it embedded (0 once every message has
+    /// one). [`Error::SemanticOff`] without a model.
+    pub(crate) fn embed_next(&mut self, max: usize) -> Result<usize> {
+        let model = self.semantic_model()?;
+        index::embed_missing(&self.index.conn, &*model, Some(max), &mut |_, _| {})
+    }
+
+    /// The installed Semantic model, its Semantic coverage and disk size; `None` while semantic
+    /// search is off. Cheap enough for every start screen: it never loads the model.
+    pub fn semantic_status(&self) -> Result<Option<semantic::SemanticStatus>> {
+        let Some(manifest) = semantic::installed(&self.env)? else {
+            return Ok(None);
+        };
+        let (embedded, total, vectors) = index::semantic_counts(&self.index.conn, &manifest.id)?;
+        Ok(Some(semantic::SemanticStatus {
+            bytes: manifest.files.iter().map(|f| f.size).sum::<u64>() + vectors,
+            model: manifest.id,
+            embedded,
+            total,
+        }))
+    }
+
+    /// Installs the Semantic model in `source` (a tar file or a folder) under
+    /// [`Env::semantic_dir`], replacing any other; see [`semantic::install`].
+    /// Every vector goes unless the model installed before had the very same files: vectors of
+    /// two models (or two versions of one) can't be compared.
+    pub fn install_semantic_model(&mut self, source: &Path) -> Result<semantic::Manifest> {
+        self.install_checked(source, None)
+    }
+
+    /// [`Aigrep::install_semantic_model`] for a pinned model's download: refused, keeping the
+    /// model installed before, when `source` holds a model whose id isn't `id`.
+    pub fn install_semantic_model_as(
+        &mut self,
+        source: &Path,
+        id: &str,
+    ) -> Result<semantic::Manifest> {
+        self.install_checked(source, Some(id))
+    }
+
+    fn install_checked(&mut self, source: &Path, id: Option<&str>) -> Result<semantic::Manifest> {
+        let before = semantic::installed(&self.env)?;
+        let manifest = match id {
+            Some(id) => semantic::install_as(&self.env, source, id)?,
+            None => semantic::install(&self.env, source)?,
+        };
+        *self.semantic.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        if before.is_none_or(|b| b.id != manifest.id || b.files != manifest.files) {
+            index::delete_vectors(&self.index.conn)?;
+        }
+        Ok(manifest)
+    }
+
+    /// Turns semantic search off: deletes the Semantic model and every vector. Returns what
+    /// was there, `None` when semantic search was already off.
+    pub fn remove_semantic_model(&mut self) -> Result<Option<semantic::SemanticStatus>> {
+        let status = self.semantic_status()?;
+        *self.semantic.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        index::delete_vectors(&self.index.conn)?;
+        semantic::remove_all(&self.env)?;
+        Ok(status)
     }
 
     /// Every hit `query` has in one session, uncapped, in message order: for a session listed
-    /// past the query's hit budget (its `hits` empty), once it is opened.
+    /// past the query's hit budget (its `hits` empty), once it is opened. In semantic mode, its
+    /// Hits by meaning and by words; [`Error::SemanticOff`] without a Semantic model.
     pub fn session_hits(&self, key: &SessionKey, query: &Query) -> Result<Vec<HitMessage>> {
-        query::session_hits(&self.index.conn, key, query)
+        if query.mode != MatchMode::Semantic {
+            return query::session_hits(&self.index.conn, key, query);
+        }
+        let model = self.semantic_model()?;
+        let vector = match query::semantic_text(query) {
+            Some(text) => Some(model.embed_query(&text)?),
+            None => None,
+        };
+        query::session_hits_semantic(
+            &self.index.conn,
+            key,
+            query,
+            vector.as_deref(),
+            model.id(),
+            model.manifest().threshold(),
+        )
     }
 
     /// Visible sessions with a message that touched `path`, newest first. A relative path

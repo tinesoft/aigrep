@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::TestServer;
+use common::{Fixture, TestServer};
 use rmcp::model::{GetPromptRequestParams, GetPromptResult};
 use serde_json::{json, Value};
 
@@ -75,6 +75,32 @@ async fn recall_tells_the_agent_to_search_read_summarise_and_hand_back_resume_co
     let text = render(&r);
     assert!(!text.contains("project"), "{text}");
     insta::assert_snapshot!(text);
+}
+
+#[tokio::test]
+async fn with_the_semantic_model_recall_searches_by_meaning_before_trying_fuzzy() {
+    let fx = Fixture::of(&["cla"]);
+    fx.install_semantic_model();
+    let h = TestServer::on(fx).await;
+    let r = get_recall(&h, json!({ "topic": "retry backoff" })).await;
+
+    let text = render(&r);
+    let semantic = text
+        .find(r#"{"mode":"semantic","text":"retry backoff"}"#)
+        .expect(&text);
+    let fuzzy = text
+        .find(r#"{"mode":"fuzzy","text":"retry backoff"}"#)
+        .expect(&text);
+    assert!(semantic < fuzzy, "{text}");
+    insta::assert_snapshot!(text);
+}
+
+#[tokio::test]
+async fn without_the_semantic_model_recall_never_mentions_it() {
+    let h = TestServer::start().await;
+    let r = get_recall(&h, json!({ "topic": "retry backoff" })).await;
+
+    assert!(!render(&r).contains("semantic"));
 }
 
 #[tokio::test]

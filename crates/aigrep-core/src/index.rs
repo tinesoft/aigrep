@@ -1,4 +1,5 @@
-//! The SQLite index: sessions and redacted messages, with an FTS5 `trigram` table over them.
+//! The SQLite index: sessions and redacted messages, with an FTS5 `trigram` table over them, and
+//! the Semantic model's vectors of user and agent messages.
 //!
 //! The index mirrors the stores. A rescan re-reads only the store files whose rescan key
 //! (path, mtime, size) changed, rewrites only the sessions whose content hash changed, and removes
@@ -23,7 +24,7 @@ use crate::{Env, Result};
 
 /// Bump on any change to the schema or to what gets indexed (including the redaction ruleset):
 /// a mismatch deletes the index and rebuilds it. The index is never migrated.
-const SCHEMA_VERSION: i32 = 4;
+const SCHEMA_VERSION: i32 = 6;
 
 /// What `PRAGMA user_version` holds: the schema version and the redaction ruleset, so that a
 /// change to either rebuilds the index.
@@ -105,6 +106,18 @@ CREATE INDEX messages_session ON messages(session);
 CREATE VIRTUAL TABLE messages_fts USING fts5(
     text, content='messages', content_rowid='id', tokenize='trigram case_sensitive 0'
 );
+-- one int8 vector per chunk of a user or agent message (chunk 0 until long messages are split),
+-- tagged with the Semantic model that made it: value i is `vec[i] as i8 * scale`
+CREATE TABLE vectors (
+    message INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    chunk INTEGER NOT NULL,
+    start INTEGER NOT NULL,
+    end INTEGER NOT NULL,
+    model TEXT NOT NULL,
+    scale REAL NOT NULL,
+    vec BLOB NOT NULL,
+    PRIMARY KEY (message, chunk)
+) WITHOUT ROWID;
 ";
 
 /// Progress of a rescan, emitted once before the first file is read and after each commit.
@@ -796,6 +809,98 @@ fn insert(
             .execute(params![session, first, last])?;
     }
     Ok(())
+}
+
+/// (messages with a vector from `model`, messages that should have one, bytes of those
+/// vectors), over the user and agent messages of visible sessions.
+pub(crate) fn semantic_counts(conn: &Connection, model: &str) -> Result<(usize, usize, u64)> {
+    let (embedded, total): (i64, i64) = conn.query_row(
+        "SELECT COUNT(*) FILTER (WHERE EXISTS
+                    (SELECT 1 FROM vectors v WHERE v.message = m.id AND v.model = ?1)),
+                COUNT(*)
+         FROM messages m JOIN sessions s ON s.id = m.session
+         WHERE s.visible = 1 AND m.role IN ('user', 'agent')",
+        [model],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let bytes: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(LENGTH(vec)), 0) FROM vectors WHERE model = ?1",
+        [model],
+        |r| r.get(0),
+    )?;
+    Ok((embedded as usize, total as usize, bytes as u64))
+}
+
+/// Deletes every vector, of every model.
+pub(crate) fn delete_vectors(conn: &Connection) -> Result<()> {
+    conn.execute("DELETE FROM vectors", [])?;
+    Ok(())
+}
+
+/// Gives every user and agent message of the visible sessions a vector from `vectorizer`, in
+/// batches committed one by one, after deleting the vectors another model made. The text is the
+/// index's, so already redacted. Reports (done, total) after each batch; returns how many
+/// messages were embedded.
+pub(crate) fn embed_missing(
+    conn: &Connection,
+    vectorizer: &dyn crate::semantic::Vectorizer,
+    limit: Option<usize>,
+    on_progress: &mut dyn FnMut(usize, usize),
+) -> Result<usize> {
+    conn.execute("DELETE FROM vectors WHERE model != ?1", [vectorizer.id()])?;
+    let todo: Vec<i64> = conn
+        .prepare(
+            "SELECT m.id FROM messages m JOIN sessions s ON s.id = m.session
+             WHERE s.visible = 1 AND m.role IN ('user', 'agent')
+             AND NOT EXISTS (SELECT 1 FROM vectors v WHERE v.message = m.id)
+             ORDER BY m.id LIMIT ?1",
+        )?
+        .query_map([limit.map_or(-1, |n| n as i64)], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut read = conn.prepare_cached("SELECT text FROM messages WHERE id = ?1")?;
+    let mut insert = conn.prepare_cached(
+        "INSERT OR REPLACE INTO vectors (message, chunk, start, end, model, scale, vec)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    )?;
+    let prefix = vectorizer.passage_prefix();
+    let mut done = 0;
+    for batch in todo.chunks(crate::semantic::BATCH) {
+        // (message, chunk number, byte range, prefixed chunk text) for every chunk.
+        let mut chunks = vec![];
+        for id in batch {
+            let text: String = read.query_row([id], |r| r.get(0))?;
+            for (i, range) in vectorizer.chunks(&text)?.into_iter().enumerate() {
+                let passage = format!("{prefix}{}", &text[range.clone()]);
+                chunks.push((*id, i as i64, range, passage));
+            }
+        }
+        let mut vectors = Vec::with_capacity(chunks.len());
+        for group in chunks.chunks(crate::semantic::BATCH) {
+            let refs: Vec<&str> = group.iter().map(|c| c.3.as_str()).collect();
+            vectors.extend(vectorizer.embed(&refs)?);
+        }
+        conn.execute_batch("BEGIN")?;
+        for ((id, i, range, _), v) in chunks.iter().zip(&vectors) {
+            let (scale, q) = crate::semantic::quantize(v);
+            let row = params![
+                id,
+                i,
+                range.start as i64,
+                range.end as i64,
+                vectorizer.id(),
+                scale,
+                q
+            ];
+            if let Err(e) = insert.execute(row) {
+                let _ = conn.execute_batch("ROLLBACK");
+                return Err(e.into());
+            }
+        }
+        conn.execute_batch("COMMIT")?;
+        done += batch.len();
+        on_progress(done, todo.len());
+    }
+    Ok(done)
 }
 
 fn cap(text: &str) -> &str {

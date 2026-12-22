@@ -186,3 +186,19 @@ fn a_date_facet_value_resolves_to_a_time_as_the_search_reads_it() {
     );
     assert_eq!(time_of("soon", now), None);
 }
+
+#[test]
+fn semantic_is_the_fourth_match_mode_in_tab_order() {
+    let names: Vec<&str> = MatchMode::ALL.iter().map(|m| m.name()).collect();
+    assert_eq!(names, ["literal", "regex", "fuzzy", "semantic"]);
+    assert_eq!(MatchMode::from_name("semantic"), Some(MatchMode::Semantic));
+}
+
+#[test]
+fn semantic_mode_parses_facets_and_quotes_as_literal_mode_does() {
+    let text = "\"auth token\" expired -jwt role:user";
+    assert_eq!(
+        kinds(text, MatchMode::Semantic),
+        kinds(text, MatchMode::Literal)
+    );
+}

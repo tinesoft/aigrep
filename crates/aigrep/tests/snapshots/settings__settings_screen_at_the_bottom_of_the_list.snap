@@ -24,19 +24,19 @@ expression: screen
    │   watch stores live             [✓] on                                   │  │  after = "any"                               │   
    │   include subagent sessions     [✓] on                                   │  │  per_group = 3                               │   
    │   index location                set by AIGREP_HOME                       │  │                                              │   
-   │   harness sources               open  S                                  │  │  [index]                                     │   
-   │                                                                          │  │  watch = true                                │   
-   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │  subagents = true                            │   
-   │   redact secrets in previews    [✓] on                                   │  │  location = "data"                           │   
-   │   allow R to reveal             [✓] on                                   │  │                                              │   
-   │   remember searches             [✓] on                                   │  │  [privacy]                                   │   
-   │                                                                          │  │  redact = true                               │   
-   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  allow_reveal = true                         │   
-   │   editor (e)                    $EDITOR                                  │  │  history = true                              │   
-   │   new pane (w)                  auto                                     │  │                                              │   
-   │ ▸ enter does                  ◂ cd on exit ▸                             │  │  [actions]                                   │   
-   │   shell hook                    not installed                            │  │  pane = "auto"                               │   
-   │                                                                          │  │  on_enter = "cd"                             │   
+   │   semantic search               off · aigrep index --semantic            │  │  [index]                                     │   
+   │   harness sources               open  S                                  │  │  watch = true                                │   
+   │                                                                          │  │  subagents = true                            │   
+   │  ▍ Privacy ────────────────────────────────────────────────────────────  │  │  location = "data"                           │   
+   │   redact secrets in previews    [✓] on                                   │  │                                              │   
+   │   allow R to reveal             [✓] on                                   │  │  [privacy]                                   │   
+   │   remember searches             [✓] on                                   │  │  redact = true                               │   
+   │                                                                          │  │  allow_reveal = true                         │   
+   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  history = true                              │   
+   │   editor (e)                    $EDITOR                                  │  │                                              │   
+   │   new pane (w)                  auto                                     │  │  [actions]                                   │   
+   │ ▸ enter does                  ◂ cd on exit ▸                             │  │  pane = "auto"                               │   
+   │   shell hook                    not installed                            │  │  on_enter = "cd"                             │   
    ╰──────────────────────────────────────────────────────────────────────────╯  ╰──────────────────────────────────────────────╯   
                                                                                                                                     
    ↑↓ setting  ·  ←→ change value  ·  enter toggle  ·  esc back  ·  t theme      1–4 layout   : commands   ⚙ s settings    ? help   

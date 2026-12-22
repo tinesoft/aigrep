@@ -4,14 +4,16 @@
 //!
 //! Refresh rules: a call rescans only if the last rescan finished [`FRESH`] ago or more (or
 //! joins the one running), waits for it at most [`WAIT`], then answers from the Index as it
-//! stands. No file watcher runs.
+//! stands. No file watcher runs. Each refresh also checks whether the Semantic model is
+//! installed (see [`Index::semantic`]).
 
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use aigrep_core::adapters::Adapter;
-use aigrep_core::{Aigrep, Env};
+use aigrep_core::{semantic, Aigrep, Env};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rmcp::ErrorData;
 use schemars::JsonSchema;
@@ -49,6 +51,8 @@ pub(crate) struct Index {
     status: Mutex<Status>,
     /// Whether a rescan is running; calls wait on it turning false.
     running: watch::Sender<bool>,
+    /// Whether the Semantic model is installed, as last checked: at startup and on refresh.
+    semantic: AtomicBool,
 }
 
 /// The two facades on the Index, opened on first use.
@@ -67,14 +71,30 @@ struct Status {
 
 impl Index {
     pub fn new(env: Env, adapters: &'static [&'static dyn Adapter], clock: Arc<dyn Clock>) -> Self {
-        Index {
+        let index = Index {
             env,
             adapters,
             clock,
             opened: Mutex::new(None),
             status: Mutex::new(Status::default()),
             running: watch::Sender::new(false),
-        }
+            semantic: AtomicBool::new(false),
+        };
+        index.check_semantic();
+        index
+    }
+
+    /// Whether the Semantic model was installed when last checked (at startup and on every
+    /// refresh): what the `search_sessions` description and the recall prompt offer.
+    pub fn semantic(&self) -> bool {
+        self.semantic.load(Ordering::Relaxed)
+    }
+
+    /// Checks whether the Semantic model is installed: a folder listing and one small file,
+    /// never the model itself. A model that can't be read counts as absent.
+    fn check_semantic(&self) {
+        let installed = matches!(semantic::installed(&self.env), Ok(Some(_)));
+        self.semantic.store(installed, Ordering::Relaxed);
     }
 
     /// Starts one incremental rescan in the background, unless one is running. A failure goes
@@ -115,6 +135,7 @@ impl Index {
     /// The refresh rules: start a rescan unless the last one is fresh (or join the one
     /// running), then wait for it at most [`WAIT`].
     async fn refresh(self: &Arc<Self>) {
+        self.check_semantic();
         let finished_at = self.status.lock().unwrap().finished_at;
         if finished_at.is_none_or(|t| self.clock.now() - t >= FRESH) {
             drop(self.start_rescan());
@@ -141,6 +162,29 @@ impl Index {
         .map_err(|e| ErrorData::internal_error(e.to_string(), None))?
         .map_err(|e| ErrorData::internal_error(format!("aigrep: {e}"), None))?;
         Ok((self.envelope(), answer))
+    }
+
+    /// Refreshes the Index by the refresh rules, then gives every user and agent Message
+    /// without a vector one from the Semantic model, as a headless semantic search does first.
+    /// `false` when no Semantic model is installed: nothing is downloaded.
+    pub async fn embed_missing(self: &Arc<Self>) -> Result<bool, ErrorData> {
+        self.refresh().await;
+        let index = Arc::clone(self);
+        let embedded = tokio::task::spawn_blocking(move || {
+            let opened = index.opened()?;
+            let mut writer = opened.writer.lock().unwrap_or_else(PoisonError::into_inner);
+            writer.embed_missing(&mut |_, _| {})
+        })
+        .await
+        .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+        match embedded {
+            Ok(_) => Ok(true),
+            Err(aigrep_core::Error::SemanticOff) => {
+                self.semantic.store(false, Ordering::Relaxed);
+                Ok(false)
+            }
+            Err(e) => Err(ErrorData::internal_error(format!("aigrep: {e}"), None)),
+        }
     }
 
     /// The clock's "now".

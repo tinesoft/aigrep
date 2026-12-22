@@ -5,11 +5,27 @@ members = [
     'crates/aigrep',
     'crates/aigrep-mcp',
 ]
+exclude = ['vendor/gemm-common']
 
 [workspace.package]
-rust-version = '1.88'
+rust-version = '1.94'
+
+# Dev and test builds link every test binary against candle. With full debug info each link
+# needs about 1.2 GB, so a parallel `cargo test` gets the linker OOM-killed in the 11 GB
+# devcontainer (a signal-9 link error, not a failing test). Line tables keep backtraces useful.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 [profile.release]
 lto = true
 strip = true
 codegen-units = 1
+
+# gemm-common 0.19.0 (under candle) doesn't build for aarch64 Linux: four f16 inline-asm helpers in
+# src/simd.rs lack `#[target_feature(enable = "fp16")]`, so LLVM rejects their `.8h` instructions.
+# vendor/gemm-common is 0.19.0 with only those four attributes added. Drop it once upstream fixes it.
+[patch.crates-io]
+gemm-common = { path = 'vendor/gemm-common' }

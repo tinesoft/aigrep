@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub mod hashed;
 pub mod synth;
 
 use aigrep_core::Env;
@@ -87,7 +88,10 @@ pub fn fixture_codes() -> Vec<String> {
     let mut codes: Vec<String> =
         fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures"))
             .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .map(|e| e.unwrap().path())
+            // Fixture homes only: `semantic` holds the test model, not a store.
+            .filter(|p| p.join("home").is_dir())
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
     codes.sort();
     codes

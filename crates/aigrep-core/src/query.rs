@@ -438,6 +438,8 @@ fn plan(text: &str, parsed: &Parsed, mode: MatchMode, case: Case) -> Result<Opti
                 exact: false,
             }))
         }
+        // Matched by meaning, not by a matcher: see `search_semantic`.
+        MatchMode::Semantic => Ok(None),
     }
 }
 
@@ -560,22 +562,7 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
         Some(plan) => plan.excludes.clone(),
         None => literal_excludes(&query.text, &parsed, query.mode, query.case),
     };
-    let excluded = excluded_sessions(conn, &spans, &excludes)?;
-    let admission = Admission {
-        session: parsed
-            .facets
-            .iter()
-            .filter(|f| f.key != FacetKey::Role)
-            .collect(),
-        role: parsed
-            .facets
-            .iter()
-            .filter(|f| f.key == FacetKey::Role)
-            .collect(),
-        excluded,
-        subagents: query.subagents,
-        now,
-    };
+    let admission = Admission::new(conn, &spans, &parsed, &excludes, query, now)?;
     let mut sessions = Sessions::default();
     let Some(mut plan) = plan else {
         return browse(conn, &spans, &admission, &mut sessions, query, now);
@@ -596,14 +583,221 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
             query.max_hits,
         )?
     };
+    // Without bm25 scores (too many hits to score), sessions rank by hit count.
+    let best_hit = plan.best_hit && found.scored;
+    finish(
+        conn,
+        found,
+        sessions,
+        best_hit,
+        Some(&mut plan.matcher),
+        query,
+        now,
+    )
+}
+
+/// The free text a semantic query is matched by: its words and phrases, without facets and
+/// `-term`s, joined by spaces; `None` when there is none.
+pub(crate) fn semantic_text(query: &Query) -> Option<String> {
+    let parsed = parse(&query.text, query.mode);
+    let words: Vec<&str> = parsed
+        .free_text()
+        .map(|span| &query.text[span])
+        .filter(|t| !(t.starts_with('-') && t.len() > 1))
+        .map(unquote)
+        .filter(|t| !t.is_empty())
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+/// Similarity hits a semantic query keeps at most.
+pub const SEMANTIC_HITS: usize = 200;
+
+/// A semantic-mode query. A Hit is a message whose similarity to `vector` (the embedded
+/// [`semantic_text`], compared with the vectors of `model`) is above `tuning.threshold`, at most
+/// [`SEMANTIC_HITS`] of them by similarity, or a message matching the free text as a literal
+/// Query would. Hits are scored by reciprocal-rank fusion of their similarity and bm25 ranks
+/// (`tuning.k`, [`crate::semantic::RRF_K`] by default). Facets and `-term`s apply as in literal mode; without free text (`vector` is
+/// `None`) sessions are listed by recency.
+pub(crate) fn search_semantic(
+    conn: &Connection,
+    query: &Query,
+    vector: Option<&[f32]>,
+    model: &str,
+    tuning: crate::semantic::Tuning,
+    now: DateTime<Utc>,
+) -> Result<Search> {
+    let crate::semantic::Tuning { threshold, k } = tuning;
+    let parsed = query.parsed();
+    let spans = Spans::visible(conn)?;
+    let mut literal = plan(&query.text, &parsed, MatchMode::Literal, query.case)?;
+    let excludes = literal_terms(&query.text, &parsed, query.case).1;
+    let admission = Admission::new(conn, &spans, &parsed, &excludes, query, now)?;
+    let mut sessions = Sessions::default();
+    let Some(vector) = vector else {
+        return browse(conn, &spans, &admission, &mut sessions, query, now);
+    };
+    // Per message: its session, and its best chunk's similarity and byte range.
+    let mut best: HashMap<i64, (i64, f32, Range<usize>)> = HashMap::new();
+    let mut admitted: HashMap<i64, bool> = HashMap::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT v.message, v.scale, v.vec, m.role, v.start, v.end FROM vectors v
+         JOIN messages m ON m.id = v.message WHERE v.model = ?1",
+    )?;
+    let mut rows = stmt.query([model])?;
+    while let Some(r) = rows.next()? {
+        let id: i64 = r.get(0)?;
+        let Some(session) = spans.session_of(id) else {
+            continue;
+        };
+        let role = Role::from_name(&r.get::<_, String>(3)?).unwrap_or(Role::Tool);
+        if !admission.role(role) {
+            continue;
+        }
+        let ok = match admitted.get(&session) {
+            Some(ok) => *ok,
+            None => {
+                let ok = admission.session(conn, &mut sessions, session)?;
+                admitted.insert(session, ok);
+                ok
+            }
+        };
+        if !ok {
+            continue;
+        }
+        let blob = r.get_ref(2)?.as_blob().map_err(rusqlite::Error::from)?;
+        let sim = crate::semantic::similarity(vector, r.get(1)?, blob);
+        if best.get(&id).is_none_or(|(_, s, _)| sim > *s) {
+            let range = r.get::<_, i64>(4)? as usize..r.get::<_, i64>(5)? as usize;
+            best.insert(id, (session, sim, range));
+        }
+    }
+
+    // Hits by meaning, best first.
+    let mut by_meaning: Vec<(i64, f32)> = best
+        .iter()
+        .filter(|(_, (_, sim, _))| threshold.is_none_or(|t| *sim > t))
+        .map(|(id, (_, sim, _))| (*id, *sim))
+        .collect();
+    by_meaning.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    by_meaning.truncate(SEMANTIC_HITS);
+
+    // Hits by words, as literal mode finds them.
+    let mut partial = false;
+    let mut by_words: Vec<(i64, Found)> = vec![];
+    let mut bm25 = vec![];
+    if let Some(plan) = literal.as_mut() {
+        let finds = if plan.exact {
+            let expr = plan
+                .fts
+                .clone()
+                .expect("an exact plan has an FTS expression");
+            find_exact(conn, &spans, &admission, &mut sessions, &expr)?
+        } else {
+            find_verified(
+                conn,
+                &spans,
+                &admission,
+                &mut sessions,
+                plan,
+                query.max_hits,
+            )?
+        };
+        partial = finds.partial;
+        let scored = plan.best_hit && finds.scored;
+        for (session, hits) in finds.sessions {
+            for hit in hits {
+                // Unscored matches tie.
+                bm25.push((hit.id, if scored { hit.score } else { 0.0 }));
+                by_words.push((session, hit));
+            }
+        }
+    }
+    bm25.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+
+    let mut fused: HashMap<i64, (i64, Found)> = HashMap::new();
+    for (session, mut hit) in by_words {
+        hit.chunk = None;
+        fused.insert(hit.id, (session, hit));
+    }
+    for (rank, (id, _)) in by_meaning.iter().enumerate() {
+        let session = best[id].0;
+        let (_, hit) = fused.entry(*id).or_insert_with(|| {
+            (
+                session,
+                Found {
+                    id: *id,
+                    score: 0.0,
+                    matched: None,
+                    chunk: None,
+                    similarity: None,
+                    by_meaning: false,
+                },
+            )
+        });
+        hit.by_meaning = true;
+        hit.score = 1.0 / (k + rank as f32 + 1.0);
+    }
+    for (id, rank) in fractional_ranks(&bm25) {
+        if let Some((_, hit)) = fused.get_mut(&id) {
+            if !hit.by_meaning {
+                hit.score = 0.0;
+            }
+            hit.score += 1.0 / (k + rank);
+        }
+    }
+    let mut found: HashMap<i64, Vec<Found>> = HashMap::new();
+    for (id, (session, mut hit)) in fused {
+        if let Some((_, sim, range)) = best.get(&id) {
+            hit.similarity = Some(sim.clamp(0.0, 1.0));
+            hit.chunk = Some(range.clone());
+        }
+        found.entry(session).or_default().push(hit);
+    }
+    for hits in found.values_mut() {
+        hits.sort_by_key(|f| f.id);
+    }
+    let mut matcher = literal.map(|plan| plan.matcher);
+    let found = Finds {
+        sessions: found,
+        partial,
+        scored: true,
+    };
+    finish(conn, found, sessions, true, matcher.as_mut(), query, now)
+}
+
+/// 1-based ranks of `(id, score)` sorted best first, tied scores sharing their average rank.
+fn fractional_ranks(sorted: &[(i64, f32)]) -> Vec<(i64, f32)> {
+    let mut out = Vec::with_capacity(sorted.len());
+    let mut at = 0;
+    while at < sorted.len() {
+        let tied = sorted[at..]
+            .iter()
+            .take_while(|(_, s)| *s == sorted[at].1)
+            .count();
+        let rank = at as f32 + (tied as f32 + 1.0) / 2.0;
+        out.extend(sorted[at..at + tied].iter().map(|(id, _)| (*id, rank)));
+        at += tied;
+    }
+    out
+}
+
+/// Ranks what a finder found and reads the text of the hits kept: every hit uncapped, else up
+/// to the budget in rank order. `matcher` finds each hit's ranges; without one they are empty.
+fn finish(
+    conn: &Connection,
+    found: Finds,
+    mut sessions: Sessions,
+    best_hit: bool,
+    mut matcher: Option<&mut Matcher>,
+    query: &Query,
+    now: DateTime<Utc>,
+) -> Result<Search> {
     let Finds {
         sessions: found,
         partial,
-        scored,
+        ..
     } = found;
-    // Without bm25 scores (too many hits to score), sessions rank by hit count.
-    let best_hit = plan.best_hit && scored;
-
     let mut ranked: Vec<(SessionHits, Vec<Found>)> = Vec::with_capacity(found.len());
     for (row, hits) in found {
         let summary = sessions.0.remove(&row).flatten().expect("admitted");
@@ -619,7 +813,6 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
     }
     rank(&mut ranked, query, now);
 
-    // Read the text of the hits kept: every hit uncapped, else up to the budget in rank order.
     let mut budget = query.max_hits.unwrap_or(usize::MAX);
     let per_session = if query.max_hits.is_some() {
         HITS_PER_SESSION
@@ -632,16 +825,31 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
         let keep = hits.len().min(per_session).min(budget);
         budget -= keep;
         for f in hits.drain(..).take(keep) {
-            let msg = match f.matched {
-                Some(msg) => msg,
-                None => {
+            let msg = match (f.matched, matcher.as_deref_mut()) {
+                (Some(msg), _) => msg,
+                (None, Some(matcher)) => {
                     let msg = read.query_row([f.id], Msg::from_row)?;
-                    match plan.matcher.find(&msg.text) {
+                    match matcher.find(&msg.text) {
                         Some((ranges, _)) => Msg { ranges, ..msg },
+                        None if f.by_meaning => msg,
                         // The trigram index folds case a little differently from Rust.
                         None => continue,
                     }
                 }
+                (None, None) => read.query_row([f.id], Msg::from_row)?,
+            };
+            // A Hit by meaning alone shows its best chunk; literal ranges point into the whole
+            // text (the reader highlights them there), so a Hit that has some keeps it whole.
+            let cut = match &f.chunk {
+                Some(chunk) if msg.ranges.is_empty() => msg.text.get(chunk.clone()),
+                _ => None,
+            };
+            let msg = match cut {
+                Some(cut) if cut.len() < msg.text.len() => Msg {
+                    text: cut.to_owned(),
+                    ..msg
+                },
+                _ => msg,
             };
             result.hits.push(HitMessage {
                 hit: Hit {
@@ -649,6 +857,8 @@ pub(crate) fn search(conn: &Connection, query: &Query, now: DateTime<Utc>) -> Re
                     msg_idx: msg.idx,
                     ranges: msg.ranges,
                     score: f.score,
+                    best_chunk: f.chunk,
+                    similarity: f.similarity,
                 },
                 role: msg.role,
                 ts: msg.ts,
@@ -674,22 +884,10 @@ pub(crate) fn session_hits(
     let Some(mut plan) = plan(&query.text, &parsed, query.mode, query.case)? else {
         return Ok(vec![]);
     };
-    let Some((first, last)) = conn
-        .prepare_cached(
-            "SELECT msg_first, msg_last FROM sessions WHERE harness = ?1 AND sid = ?2 AND visible = 1",
-        )?
-        .query_row(rusqlite::params![key.harness.code(), key.id], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
-        })
-        .optional()?
-    else {
+    let Some((first, last)) = message_span(conn, key)? else {
         return Ok(vec![]);
     };
-    let roles: Vec<&Facet> = parsed
-        .facets
-        .iter()
-        .filter(|f| f.key == FacetKey::Role)
-        .collect();
+    let roles = role_facets(&parsed);
     let mut stmt = conn.prepare_cached(
         "SELECT idx, role, ts, model, text FROM messages WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
     )?;
@@ -697,10 +895,7 @@ pub(crate) fn session_hits(
     let mut out = vec![];
     while let Some(r) = rows.next()? {
         let msg = Msg::from_row(r)?;
-        if !roles
-            .iter()
-            .all(|f| f.values.contains(&FacetValue::Role(msg.role)) != f.negated)
-        {
+        if !role_admits(&roles, msg.role) {
             continue;
         }
         if let Some((ranges, score)) = plan.matcher.find(&msg.text) {
@@ -710,6 +905,8 @@ pub(crate) fn session_hits(
                     msg_idx: msg.idx,
                     ranges,
                     score,
+                    best_chunk: None,
+                    similarity: None,
                 },
                 role: msg.role,
                 ts: msg.ts,
@@ -717,6 +914,114 @@ pub(crate) fn session_hits(
                 text: msg.text,
             });
         }
+    }
+    Ok(out)
+}
+
+/// The first and last message ids of the visible session `key`; `None` when it isn't indexed.
+fn message_span(conn: &Connection, key: &SessionKey) -> Result<Option<(i64, i64)>> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT msg_first, msg_last FROM sessions WHERE harness = ?1 AND sid = ?2 AND visible = 1",
+        )?
+        .query_row(rusqlite::params![key.harness.code(), key.id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })
+        .optional()?)
+}
+
+/// The query's `role:` facets.
+fn role_facets(parsed: &Parsed) -> Vec<&Facet> {
+    parsed
+        .facets
+        .iter()
+        .filter(|f| f.key == FacetKey::Role)
+        .collect()
+}
+
+/// Whether every `role:` facet admits `role`.
+fn role_admits(roles: &[&Facet], role: Role) -> bool {
+    roles
+        .iter()
+        .all(|f| f.values.contains(&FacetValue::Role(role)) != f.negated)
+}
+
+/// [`session_hits`] for a semantic query: every message of the session that is a Hit by meaning
+/// (similarity to `vector` above `threshold`, with the vectors of `model`) or matches the free
+/// text as a literal Query would, in message order, as [`search_semantic`] shows them. Not capped
+/// at [`SEMANTIC_HITS`]: that cap ranks messages across sessions. Empty without free text.
+pub(crate) fn session_hits_semantic(
+    conn: &Connection,
+    key: &SessionKey,
+    query: &Query,
+    vector: Option<&[f32]>,
+    model: &str,
+    threshold: Option<f32>,
+) -> Result<Vec<HitMessage>> {
+    let Some(vector) = vector else {
+        return Ok(vec![]);
+    };
+    let parsed = query.parsed();
+    let mut literal = plan(&query.text, &parsed, MatchMode::Literal, query.case)?;
+    let Some((first, last)) = message_span(conn, key)? else {
+        return Ok(vec![]);
+    };
+    // Per message: its best chunk's similarity and byte range.
+    let mut best: HashMap<i64, (f32, Range<usize>)> = HashMap::new();
+    let mut stmt = conn.prepare_cached(
+        "SELECT message, scale, vec, start, end FROM vectors
+         WHERE model = ?1 AND message BETWEEN ?2 AND ?3",
+    )?;
+    let mut rows = stmt.query(rusqlite::params![model, first, last])?;
+    while let Some(r) = rows.next()? {
+        let id: i64 = r.get(0)?;
+        let blob = r.get_ref(2)?.as_blob().map_err(rusqlite::Error::from)?;
+        let sim = crate::semantic::similarity(vector, r.get(1)?, blob);
+        if best.get(&id).is_none_or(|(s, _)| sim > *s) {
+            let range = r.get::<_, i64>(3)? as usize..r.get::<_, i64>(4)? as usize;
+            best.insert(id, (sim, range));
+        }
+    }
+    let roles = role_facets(&parsed);
+    let mut stmt = conn.prepare_cached(
+        "SELECT idx, role, ts, model, text, id FROM messages WHERE id BETWEEN ?1 AND ?2 ORDER BY id",
+    )?;
+    let mut rows = stmt.query([first, last])?;
+    let mut out = vec![];
+    while let Some(r) = rows.next()? {
+        let msg = Msg::from_row(r)?;
+        let id: i64 = r.get(5)?;
+        if !role_admits(&roles, msg.role) {
+            continue;
+        }
+        let found = literal.as_mut().and_then(|p| p.matcher.find(&msg.text));
+        let close = best.get(&id);
+        let by_meaning = close.is_some_and(|(sim, _)| threshold.is_none_or(|t| *sim > t));
+        let ranges = match found {
+            Some((ranges, _)) => ranges,
+            None if by_meaning => vec![],
+            None => continue,
+        };
+        let chunk = close.map(|(_, range)| range.clone());
+        // As in a search: a Hit by meaning alone shows its best chunk.
+        let text = match &chunk {
+            Some(chunk) if ranges.is_empty() => msg.text.get(chunk.clone()).map(str::to_owned),
+            _ => None,
+        };
+        out.push(HitMessage {
+            hit: Hit {
+                session: key.clone(),
+                msg_idx: msg.idx,
+                ranges,
+                score: close.map_or(0.0, |(sim, _)| *sim),
+                best_chunk: chunk,
+                similarity: close.map(|(sim, _)| sim.clamp(0.0, 1.0)),
+            },
+            role: msg.role,
+            ts: msg.ts,
+            model: msg.model,
+            text: text.unwrap_or(msg.text),
+        });
     }
     Ok(out)
 }
@@ -765,7 +1070,33 @@ struct Admission<'a> {
     now: DateTime<Utc>,
 }
 
-impl Admission<'_> {
+impl<'a> Admission<'a> {
+    /// The query's facets, its `-term` exclusions and its subagent setting.
+    fn new(
+        conn: &Connection,
+        spans: &Spans,
+        parsed: &'a Parsed,
+        excludes: &[Term],
+        query: &Query,
+        now: DateTime<Utc>,
+    ) -> Result<Self> {
+        Ok(Admission {
+            session: parsed
+                .facets
+                .iter()
+                .filter(|f| f.key != FacetKey::Role)
+                .collect(),
+            role: parsed
+                .facets
+                .iter()
+                .filter(|f| f.key == FacetKey::Role)
+                .collect(),
+            excluded: excluded_sessions(conn, spans, excludes)?,
+            subagents: query.subagents,
+            now,
+        })
+    }
+
     fn role(&self, role: Role) -> bool {
         self.role
             .iter()
@@ -905,6 +1236,9 @@ fn find_exact(
                 id,
                 score: 1.0,
                 matched: None,
+                chunk: None,
+                similarity: None,
+                by_meaning: false,
             });
         }
     }
@@ -1015,6 +1349,9 @@ fn find_verified(
                     id,
                     score: bm25.unwrap_or(score),
                     matched: Some(Msg { ranges, ..msg }),
+                    chunk: None,
+                    similarity: None,
+                    by_meaning: false,
                 });
             }
         };
@@ -1053,6 +1390,12 @@ struct Found {
     id: i64,
     score: f32,
     matched: Option<Msg>,
+    /// The byte range of the best chunk (semantic mode).
+    chunk: Option<Range<usize>>,
+    /// The best chunk's similarity, clamped to 0–1 (semantic mode).
+    similarity: Option<f32>,
+    /// A Hit by meaning (semantic mode): kept without ranges when it doesn't match literally.
+    by_meaning: bool,
 }
 
 /// A message as a hit shows it.

@@ -1,0 +1,45 @@
+---
+source: crates/aigrep/tests/semantic.rs
+assertion_line: 154
+expression: screen
+---
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 14 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ search ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │                                                                                                                            │   
+   │   ⌕  throttle requests per key                             literal  ·  regex  ·  fuzzy  ·  semantic  │ 35 hits · partial   │   
+   │                                                                                                                            │   
+   ╰─┤ / to type · facets: harness: role: after: project: ├──────────────────────────────┤ semantic · tiny-test · 97% covered ├─╯   
+                                                                                                                                    
+   ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · o sort ├─╮   
+   │  harness  ›  session  ›  hit                                                                              time  relevance  │   
+   │  ▾  aid  Aider ◐ Open-source / other                                                                 13 hits · 4 sessions  │   
+   │    ▾ 2026-10-20 08:05  ~/code/clients/acme/notes                                                         ▒▒▒▒▒▒▒▒  2 hits  │   
+   │▌       ▸  summarise the meeting notes in notes.md                                                         —      ▰▰▰▰▰▰▰▰  │   
+   │        ◇  Three decisions: ship Friday, freeze the API, hire a tester.                                    —      ▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026-11-07 18:00  ~/code/shop                                                                       ▒▒▒▒▒▒▒▒  2 hits  │   
+   │        ▸  add a test for the coupon rounding                                                              —      ▰▰▰▰▰▰▱▱  │   
+   │        ◇  Added `test_coupon_rounding` to tests/test_app.py.                                              —      ▰▰▰▰▰▰▱▱  │   
+   │    ▾ 2026-11-02 09:15  ~/code/shop                                                                       ▒▒▒▒▒▒▒▒  4 hits  │   
+   │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
+   │  ▍ context ±3 ·  aid  ~/code/clients/acme/notes · ▒▒▒▒▒▒▒▒ · msg 2/3                                    v open transcript  │   
+   │    —     ⚙  /home/dev/.local/bin/aider --model deepseek/deepseek-chat  ▸                                                   │   
+   │▌   —     ▸  summarise the meeting notes in notes.md                                                                        │   
+   │    —     ◇  Three decisions: ship Friday, freeze the API, hire a tester.                                                   │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+   ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
+   │                            │  │                                  │  │  $ npx @aigrep/cli "retry" --harness cla --json      │   
+   │   aid  ███████████      13 │  │  sessions  14 in 5 stores        │  │    same hits as JSON                                 │   
+   │   cdx  ████████░░░      10 │  │  on disk   22 KB · index ▒▒ KB   │  │  $ npx @aigrep/cli --file src/auth.rs                │   
+   │   cla  ████████░░░       9 │  │  updated   now · incremental     │  │    every session that touched it                     │   
+   │   opc  ███░░░░░░░░       3 │  │  watching  off · rescan on start │  │  $ npx @aigrep/mcp                                   │   
+   │                            │  │  semantic  ⠋ tiny-test · 97%     │  │    serve the index to agents                         │   
+   ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   / search  ·  ↑↓ move  ·  h/l fold  ·  g group  ·  o sort  ·  enter cd         1–4 layout   : commands   ⚙ s settings    ? help   
+                                                                                                                                    
+   ⌕ 35 hits   ≣ 13 sessions   ◫ 7 projects   ◉ 4/19 harnesses    index ██████ 100% · semantic 97%       read-only · redaction on

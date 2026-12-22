@@ -4,10 +4,10 @@
 use aigrep_core::MatchMode;
 
 use super::canvas::{width, Canvas, Rect32};
-use super::chrome::MODES;
+use super::chrome::{mode_chip, MODES};
 use super::text;
 use crate::app::{App, Click, Outcome, SuggestionColumn, DEFAULT_QUERY};
-use crate::ui::text::plural;
+use crate::ui::text::{coverage_pct, plural};
 
 /// The lens logo (`lensArt()`).
 pub const LENS: [&str; 5] = [
@@ -109,16 +109,12 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
     let mut mx = bx + 3;
     c.put(mx, yb, '┤', bc, None, false);
     mx += 1;
-    for (i, (name, mode)) in MODES.iter().enumerate() {
-        let on = *mode == Some(app.mode());
-        let fg = match mode {
-            None => p.faint,
-            Some(_) if on => p.accent,
-            Some(_) => p.dim,
-        };
+    for (i, mode) in MODES.iter().enumerate() {
+        let name = mode.name();
+        let on = *mode == app.mode();
+        let (fg, click) = mode_chip(app, *mode);
         let bg = if on { p.sel } else { panel };
         mx += c.text(mx, yb, &format!(" {name} "), fg, Some(bg), on);
-        let click = mode.map_or(Click::Semantic, Click::Mode);
         app.hits
             .reg(mx - width(name) - 2, yb, width(name) + 2, 1, click);
         if i < 3 {
@@ -126,11 +122,20 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
         }
     }
     c.put(mx, yb, '├', bc, None, false);
-    let sem = "semantic: coming in v1.1";
+    let (sem, col) = match app.semantic() {
+        None => (
+            "semantic off · aigrep index --semantic".to_string(),
+            p.faint,
+        ),
+        Some(s) if s.is_catching_up() => {
+            (format!("semantic · {}% covered", coverage_pct(s)), p.warn)
+        }
+        Some(s) => (format!("semantic · {}", s.model), p.faint),
+    };
     if bw >= 100 {
-        let sx = bx + bw - 6 - width(sem);
+        let sx = bx + bw - 6 - width(&sem);
         c.put(sx, yb, '┤', bc, None, false);
-        c.text(sx + 1, yb, &format!(" {sem} "), p.faint, Some(panel), false);
+        c.text(sx + 1, yb, &format!(" {sem} "), col, Some(panel), false);
         c.put(bx + bw - 3, yb, '├', bc, None, false);
     }
 

@@ -35,7 +35,12 @@ Every Session is named by a **session reference**, `"<harness code>:<session id>
 ### `search_sessions`
 
 - `text`, with `mode`: `literal` (the default: every term in one Message, `"…"` for a phrase,
-  `-term` to drop Sessions), `regex` or `fuzzy`. Empty or absent lists Sessions without Hits.
+  `-term` to drop Sessions), `regex`, `fuzzy` or `semantic` (by meaning, blended with word
+  matching). Empty or absent lists Sessions without Hits.
+- `semantic` works once you have run `aigrep index --semantic`; the tool's description offers it
+  only then. Without it, the tool asks the AI coding tool to ask you to run that command: the server
+  never downloads the model. A semantic search first embeds any new Messages, and each Hit gives
+  its `similarity` (0–1).
 - Filters, all combined with AND: `harness` (codes, as `list_sources` gives them), `role`
   (`user`, `agent`, `tool`, `shell`, `diff`, `code`), `after` and `before` (`12h`, `7d`, `2w`, or a
   date), `project` (a path, or `"."` for the repo the server runs in), `branch`, `model`. With
@@ -86,7 +91,8 @@ No input. The same data as `aigrep sources --json`.
 `recall` takes a `topic` and an optional `project` (`"."` for the current one). It tells the AI coding tool
 to:
 
-1. search with `search_sessions` (again with `mode: fuzzy` if nothing is found);
+1. search with `search_sessions`, by meaning (`mode: semantic`) once semantic search is enabled
+   (again with `mode: fuzzy` if nothing is found);
 2. read the top 1–3 Sessions around their Hits with `read_session`;
 3. summarise what was tried and decided, citing each Session's reference and date;
 4. end with each Session's `resume` command, for you to run. It never runs one itself.

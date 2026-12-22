@@ -8,7 +8,7 @@ expression: screen
    │                                                                                                                            │   
    │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
    │                                                                                                                            │   
-   ╰─┤ / to type · facets: harness: role: after: project: ├───────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
+   ╰─┤ / to type · facets: harness: role: after: project: ├──────────────┤ semantic off · enable with aigrep index --semantic ├─╯   
                                                                                                                                     
    ╭─┤ Results · grouped by project · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · o sort ├─╮   
    │  project  ›  session  ›  hit                                                                              time  relevance  │   

@@ -96,6 +96,7 @@ const SCREENS = [
   {g:'Screens', id:'splash',   l:'Indexing splash'},
   {g:'Screens', id:'sources',  l:'Sources'},
   {g:'Screens', id:'settings', l:'Settings'},
+  {g:'Screens', id:'semantic', l:'Semantic search · catching up'},
   {g:'Screens', id:'reader',   l:'Transcript reader'},
   {g:'Modals',  id:'resume',   l:'Resume confirm'},
   {g:'Modals',  id:'orphan',   l:'Orphaned project'},
@@ -251,7 +252,7 @@ class Component extends DCLogic {
     this.state = {
       theme: props.theme==='light'?'light':'dark', accent: ACCENTS[props.accent]?props.accent:'teal',
       view, prevView: typeof view==='number'?view:1,
-      query: view==='home' ? '' : DEFAULT_Q, mode:'literal', qFocus:view==='home',
+      query: view==='home' ? '' : DEFAULT_Q, mode:'literal', sem:'off', qFocus:view==='home',
       group:'harness', sort:'relevance', fold:{}, more:{},
       sel:-1, sug:-1, splitSel:0, splitFocus:'hits', facetSel:1, treeSel:3, tOpen:{}, tlDay:1, tlBlk:0, srcSel:0,
       rid:null, rHit:0, rScroll:null,
@@ -280,6 +281,7 @@ class Component extends DCLogic {
     const o = {
       start:{view:'home', query:'', prevView:1}, results:res, split:{view:2, prevView:2}, tree:{view:3, prevView:3},
       timeline:{view:4, prevView:4}, splash:{view:'splash', prevView:1, scanPct:this.still?64:0}, sources:{view:'sources', prevView:1}, settings:{view:'settings', prevView:1, setSel:1}, reader:rd,
+      semantic:{view:1, prevView:1, mode:'semantic', sem:'catching', query:'throttle requests per key'},
       resume:Object.assign({},res,M('resume')), orphan:Object.assign({},res,M('orphan')), export:Object.assign({},rd,M('export'),{exSel:0}),
       reveal:Object.assign({},rd,M('reveal'),{rHit:5}), init:Object.assign({},res,M('init')), help:Object.assign({},res,M('help')), quit:Object.assign({},res,M('quit')),
       'light-indigo':Object.assign({},res,{theme:'light', accent:'indigo'}), 'light-amber':{view:4, prevView:4, theme:'light', accent:'amber'},
@@ -467,13 +469,19 @@ class Component extends DCLogic {
     if(Q.def) return null;
     if(this.state.mode==='regex') return new RegExp(Q.re.source,'gi');
     if(this.state.mode==='fuzzy') return false;
+    if(this.state.mode==='semantic'){ const ws = this.semWords(Q); return ws.length ? new RegExp(ws.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'gi') : false; }
     return new RegExp(Q.text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi');
   }
   msgText(m){ return [m.x].concat(m.lines||[], m.code||[], m.out||[]).join('\n'); }
+  semWords(Q){ return Q.text.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length>=3 && !['the','and','for','per','with','from','that','this'].includes(w)); }
   msgMatch(m,Q){
     const all = this.msgText(m);
+    // semantic: only user and agent messages carry a meaning vector
+    if(this.state.mode==='semantic' && m.r!=='user' && m.r!=='agent') return false;
     if(Q.def) return all.indexOf('[[')>=0;
     const pl = this.plain(all);
+    // prototype stand-in for "close in meaning": shares any content word with the query
+    if(this.state.mode==='semantic'){ const s = pl.toLowerCase(); return this.semWords(Q).some(w => s.indexOf(w)>=0); }
     if(this.state.mode==='regex') return Q.re.test(pl);
     if(this.state.mode==='fuzzy'){ const q = Q.text.toLowerCase().replace(/\s+/g,''); const s = pl.toLowerCase(); let j = 0; for(let i=0;i<s.length&&j<q.length;i++) if(s[i]===q[j]) j++; return j===q.length; }
     return pl.toLowerCase().indexOf(Q.text.toLowerCase())>=0;
@@ -668,18 +676,22 @@ class Component extends DCLogic {
     const qy = y+2;
     this.text(x+4,qy,'⌕',C('accent'),P,true);
     // right side: modes + hit count
-    const R = this.results(); const hc = R.err ? 'error' : this.fmtN(R.tot.hits);
-    const hitsW = hc.length+5;
+    const R = this.results(), semMode = st.mode==='semantic';
+    // semantic: at most 200 hits by similarity, and "partial" while coverage is below 100%
+    const hc = R.err ? 'error' : semMode && R.tot.hits>=200 ? '≤200' : this.fmtN(R.tot.hits);
+    const part = semMode && st.sem==='catching' ? ' · partial' : '';
+    const hitsW = hc.length+5+part.length;
     const hx = x+w-5-hitsW+1;
     this.text(hx,qy,hc,R.err?C('bad'):C('accent'),P,true); this.text(hx+hc.length+1,qy,'hits',C('dim'),P);
+    if(part) this.text(hx+hc.length+5,qy,part,C('warn'),P);
     const modes = ['literal','regex','fuzzy','semantic'];
     let mw = modes.reduce((a,m)=>a+m.length+2,0)+3*3;
     let mx = hx-3-mw;
     modes.forEach((m,i) => {
-      const on = st.mode===m, sem = m==='semantic';
+      const on = st.mode===m, off = m==='semantic' && st.sem==='off';
       const bg = on ? C('sel') : P;
-      this.text(mx,qy,' '+m+' ', sem ? C('faint') : on ? C('accent') : C('dim'), bg, on);
-      this.reg(mx,qy,m.length+2,1,()=> sem ? this.toast('semantic search is coming in v1.1','warn') : this.setState({mode:m}));
+      this.text(mx,qy,' '+m+' ', off ? C('faint') : on ? C('accent') : C('dim'), bg, on);
+      this.reg(mx,qy,m.length+2,1,()=> off ? this.semOffToast() : this.setState({mode:m}));
       mx += m.length+2;
       if(i<3){ this.text(mx+1,qy,'·',C('faint'),P); mx += 3; }
     });
@@ -702,10 +714,11 @@ class Component extends DCLogic {
     if(foc && (this.still || this.tick%8<5)) this.put(qx,qy,' ',P,C('accent'));
     // bottom insets
     if(R.err) this.inset(x+2,y+h-1,R.err,C('bad'));
+    else if(foc && semMode) this.inset(x+2,y+h-1,'enter search (or pause) · tab mode · ctrl-u clear · esc leave',C('dim'));
     else if(foc) this.inset(x+2,y+h-1,'enter run · tab mode · ctrl-u clear · esc leave',C('dim'));
     else this.inset(x+2,y+h-1,'/ to type · facets: harness: role: after: project:',C('faint'));
-    const sem = 'semantic · coming in v1.1';
-    this.inset(x+w-3-sem.length-3,y+h-1,sem,C('faint'));
+    const sem = st.sem==='off' ? 'semantic off · enable with aigrep index --semantic' : st.sem==='catching' ? 'semantic · english · 82% covered' : 'semantic · english';
+    this.inset(x+w-3-sem.length-3,y+h-1,sem,st.sem==='catching'?C('warn'):C('faint'));
   }
   drawHints(){
     const C = k=>this.C(k), st = this.state, y = 37, c = this.cur();
@@ -771,8 +784,14 @@ class Component extends DCLogic {
       this.reg(x0,y,x-x0-2,1,()=> go==='sources' ? this.openSources() : this.setState({view:go,prevView:go})); });
     x += 1;
     this.text(x,y,'index',C('dim'),P); x += 6;
-    this.bar(x,y,.97,12,C('accent'),P); x += 13;
-    this.text(x,y,'97% · 2m ago',C('dim'),P);
+    if(st.sem==='catching'){
+      // semantic coverage while catching up: a shorter index bar makes room
+      this.bar(x,y,.97,6,C('accent'),P); x += 7;
+      x += this.text(x,y,'97% · ',C('dim'),P); this.text(x,y,'semantic 82%',C('warn'),P);
+    } else {
+      this.bar(x,y,.97,12,C('accent'),P); x += 13;
+      this.text(x,y,'97% · 2m ago',C('dim'),P);
+    }
     const rev = st.revealed;
     const rt = rev ? 'redaction off' : 'redaction on';
     const rx = this.rtext(COLS-4,y,rt,rev?C('warn'):C('faint'),P,rev);
@@ -857,14 +876,14 @@ class Component extends DCLogic {
     // modes on the bottom border
     let mx = bx+3; this.put(mx,by+bh-1,'┤',bc); mx += 1;
     ['literal','regex','fuzzy','semantic'].forEach((m,i) => {
-      const on = st.mode===m, sem = m==='semantic';
-      mx += this.text(mx,by+bh-1,' '+m+' ', sem?C('faint'):on?C('accent'):C('dim'), on?C('sel'):P, on);
-      this.reg(mx-m.length-2,by+bh-1,m.length+2,1,()=> sem ? this.toast('semantic search is coming in v1.1','warn') : this.setState({mode:m}));
+      const on = st.mode===m, off = m==='semantic' && st.sem==='off';
+      mx += this.text(mx,by+bh-1,' '+m+' ', off?C('faint'):on?C('accent'):C('dim'), on?C('sel'):P, on);
+      this.reg(mx-m.length-2,by+bh-1,m.length+2,1,()=> off ? this.semOffToast() : this.setState({mode:m}));
       if(i<3) mx += this.text(mx,by+bh-1,'·',C('faint'),P);
     });
     this.put(mx,by+bh-1,'├',bc);
-    const sem = 'semantic: coming in v1.1';
-    this.put(bx+bw-6-sem.length,by+bh-1,'┤',bc); this.text(bx+bw-5-sem.length,by+bh-1,' '+sem+' ',C('faint'),P); this.put(bx+bw-3,by+bh-1,'├',bc);
+    const sem = st.sem==='off' ? 'semantic off · aigrep index --semantic' : st.sem==='catching' ? 'semantic · 82% covered' : 'semantic · english';
+    this.put(bx+bw-6-sem.length,by+bh-1,'┤',bc); this.text(bx+bw-5-sem.length,by+bh-1,' '+sem+' ',st.sem==='catching'?C('warn'):C('faint'),P); this.put(bx+bw-3,by+bh-1,'├',bc);
     // facet cheat line
     const fy = by+bh+1;
     const facts = ['harness:cla,cdx','role:user','after:30d','project:billing','-harness:cur'];
@@ -1009,8 +1028,9 @@ class Component extends DCLogic {
     const sp = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(this.tick/2)%10];
     // values get w2-15 = 21 cols. Other states, all within that: updated 'now · incremental' (not 'just now');
     // watching 'polling every 30s' (warn), 'off · rescan on start' (faint).
-    [['sessions','4,812 in 15 stores'],['on disk','1.9 GB · index 84 MB'],['updated','2m ago · incremental'],['watching',sp+' 15 stores live'],['semantic','off']].forEach(([k,v],i) => {
-      this.text(x2+3,y0+2+i,k,C('dim')); this.text(x2+13,y0+2+i,v,k==='semantic'?C('faint'):k==='watching'?C('good'):C('fg')); });
+    [['sessions','4,812 in 15 stores'],['on disk','1.9 GB · index 84 MB'],['updated','2m ago · incremental'],['watching',sp+' 15 stores live'],['semantic',{off:'off', catching:sp+' english · 82%', on:'english · 77 MB'}[st.sem]]].forEach(([k,v],i) => {
+      const sc = st.sem==='off' ? C('faint') : st.sem==='catching' ? C('warn') : C('fg');
+      this.text(x2+3,y0+2+i,k,C('dim')); this.text(x2+13,y0+2+i,v,k==='semantic'?sc:k==='watching'?C('good'):C('fg')); });
     const x3 = x2+w2+2;
     this.box(x3,y0,w3,bh,'Same thing, headless',C('border'),{titleFg:C('fg')});
     const cmds = [['npx @aigrep/cli "retry" --harness cla --json','same hits as JSON'],['npx @aigrep/cli --file src/auth.rs','every session that touched it'],['npx @aigrep/mcp','serve the index to agents']];
@@ -1561,7 +1581,7 @@ class Component extends DCLogic {
       en('group','group results by','Default grouping for the Results layout. g cycles it for the current session.',['harness','project','day','none'],st.group,v=>this.setState({group:v, sel:-1})),
       en('sort','sort sessions by','Default order of sessions inside each group. o cycles it for the current session.',['relevance','newest','oldest'],st.sort,v=>this.setState({sort:v})),
       {t:'sec',label:'Search'},
-      en('mode','match mode','Mode a new query starts in. tab cycles literal → regex → fuzzy. Semantic search is coming in v1.1.',['literal','regex','fuzzy'],st.mode,v=>this.setState({mode:v})),
+      en('mode','match mode','Mode a new query starts in. tab cycles literal → regex → fuzzy → semantic. Semantic is offered once enabled; while it is off, a saved semantic starts in literal.',st.sem==='off'?['literal','regex','fuzzy']:['literal','regex','fuzzy','semantic'],st.mode,v=>this.setState({mode:v})),
       en('case','case','Smart: case-insensitive unless the query has a capital letter.',['smart','ignore','exact'],c.caseMode,v=>set({caseMode:v})),
       en('range','default date range','Adds an after: facet to every new query. Facets you type always win.',['any time','90 days','30 days','7 days'],c.range,v=>set({range:v})),
       en('per','sessions per group','How many sessions each Results group shows before "… more sessions". l loads 5 more.',[3,5,10],c.per,v=>set({per:v})),
@@ -1569,6 +1589,9 @@ class Component extends DCLogic {
       bool('watch','watch stores live','Re-index as harnesses write new sessions. Off: aigrep rescans on every launch instead.',c.watch,v=>set({watch:v})),
       bool('sub','include subagent sessions','Show sessions a harness starts on its own inside another session. They stay in the index and resume through their parent.',c.sub,v=>set({sub:v})),
       en('idx','index location','Where the search index lives: the platform data dir (~/.local/share/aigrep on Linux) or cache dir (~/.cache/aigrep), to keep it out of backups. Applies at the next launch; AIGREP_HOME overrides it. Transcripts are never copied.',['data dir','cache dir'],c.idx,v=>{ set({idx:v}); this.toast('index moves at next launch','info'); }),
+      {t:'row',key:'sem',label:'semantic search',desc:'Matches messages by meaning. Turn it on with aigrep index --semantic (english, 46 MB; --semantic-model multilingual, 250 MB) and off with --no-semantic. Shows the model, coverage and disk space.',
+        disp:{off:'off · aigrep index --semantic', catching:'english · 82% covered', on:'english · 77 MB'}[st.sem], ok:st.sem==='off'?false:st.sem==='on'?true:undefined,
+        cyc:d=>{ const o = ['off','catching','on'], n = o[(o.indexOf(st.sem)+(d||1)+3)%3]; this.setState({sem:n, mode: n==='off'&&st.mode==='semantic' ? 'literal' : st.mode}); this.toast('demo only · aigrep turns this on and off from the command line','info'); }},
       {t:'row',key:'sources',label:'harness sources',desc:'Which harness stores are found, their paths and adapter warnings. Opens the Sources screen.',disp:'open  S',cyc:()=>this.openSources()},
       {t:'sec',label:'Privacy'},
       bool('redact','redact secrets in previews','API keys, tokens and passwords show as sk-…████. Off shows them in the Reader, after a confirmation. Result previews stay redacted: the index never stores secrets.',!st.revealed,v=>this.setState({revealed:!v}),true),
@@ -1839,7 +1862,8 @@ class Component extends DCLogic {
       if(left){ handled(); return this.setState({tlBlk:Math.max(0, st.tlBlk-1)}); }
     }
   }
-  cycleMode(){ const o = ['literal','regex','fuzzy']; const n = o[(o.indexOf(this.state.mode)+1)%3]; this.setState({mode:n}); }
+  cycleMode(){ const o = this.state.sem==='off' ? ['literal','regex','fuzzy'] : ['literal','regex','fuzzy','semantic']; const n = o[(o.indexOf(this.state.mode)+1)%o.length]; this.setState({mode:n}); }
+  semOffToast(){ this.toast('semantic search is off · enable with aigrep index --semantic','warn'); }
   // hand pointer over anything clickable (full-screen regions such as a modal backdrop don't count)
   setCursor(c){ const term = this.root && this.root.querySelector('[data-aig-term]'); if(term && term.style.cursor!==c) term.style.cursor = c; }
   onMove(e){

@@ -112,6 +112,15 @@ impl Env {
         })
     }
 
+    /// Where the Semantic model lives: `AIGREP_HOME/semantic`, else the `aigrep/semantic` folder
+    /// of the platform data dir, even when the index is in the cache dir (a large download the OS
+    /// mustn't delete on its own).
+    pub fn semantic_dir(&self) -> PathBuf {
+        self.aigrep_home()
+            .unwrap_or_else(|| self.data_dir.join("aigrep"))
+            .join("semantic")
+    }
+
     /// A path as the user wrote it: `~` and `~/…` are the home, a relative path is under the
     /// home, an absolute path stays as it is.
     pub fn expand(&self, value: &str) -> PathBuf {

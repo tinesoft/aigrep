@@ -8,7 +8,7 @@ expression: screen
    │                                                                                                                            │   
    │   ⌕  zebra crossing                                                   literal  ·  regex  ·  fuzzy  ·  semantic  │ 0 hits   │   
    │                                                                                                                            │   
-   ╰─┤ / to type · facets: harness: role: after: project: ├───────────────────────────────────────┤ semantic · coming in v1.1 ├─╯   
+   ╰─┤ / to type · facets: harness: role: after: project: ├──────────────┤ semantic off · enable with aigrep index --semantic ├─╯   
                                                                                                                                     
    ╭─┤ Results · grouped by harness · relevance ↓ ├────────────────────────────────────────────────────────┤ g group · o sort ├─╮   
    │  harness  ›  session  ›  hit                                                                              time  relevance  │   

@@ -1,9 +1,12 @@
-//! Index: watch stores live, include subagent sessions, index location, harness sources.
+//! Index: watch stores live, include subagent sessions, index location, semantic search,
+//! harness sources.
 
 use aigrep_core::config::IndexLocation;
+use aigrep_core::format::bytes;
 
 use super::{cycle, Setting, Tone, Value};
 use crate::app::{App, ToastKind};
+use crate::ui::text::coverage_pct;
 
 /// The toast for a changed index location.
 const MOVES: &str = "index moves at next launch";
@@ -59,6 +62,34 @@ pub(super) const ROWS: &[Setting] = &[
                 // Back to the index in use: nothing moves.
                 app.toast = None;
             }
+        },
+    },
+    Setting {
+        key: None,
+        label: "semantic search",
+        desc: "Matches messages by meaning. Turn it on with aigrep index --semantic (english, \
+               46 MB; --semantic-model multilingual, 250 MB) and off with --no-semantic. Shows \
+               the model, coverage and disk space.",
+        value: |app| match app.semantic() {
+            None => Value {
+                text: "off · aigrep index --semantic".into(),
+                tone: Tone::Off,
+            },
+            Some(s) if s.is_catching_up() => Value::choice(format!(
+                "{} · {}% covered",
+                s.model,
+                coverage_pct(s)
+            )),
+            Some(s) => Value {
+                text: format!("{} · {}", s.model, bytes(s.bytes)),
+                tone: Tone::On,
+            },
+        },
+        step: |app, _| {
+            app.show_toast(
+                "aigrep turns this on and off from the command line",
+                ToastKind::Info,
+            )
         },
     },
     Setting {

@@ -33,7 +33,8 @@ of the 19 supported harnesses on the machine into one local, redacted index. The
   block, or export the session to Markdown;
 - do the same searches headlessly, as plain text or JSON lines, for scripts.
 
-aig is read-only (it never writes to a harness store), local-only (no network), and redacts secrets
+aig is read-only (it never writes to a harness store), local-only (no network, except the model download
+that enables semantic search, on explicit request), and redacts secrets
 everywhere it shows or writes text unless the user asks to reveal one.
 
 ## User Stories
@@ -84,7 +85,8 @@ everywhere it shows or writes text unless the user asks to reveal one.
 22. As a user, I want an invalid regex to show `error` in the hit count and mark the query box, so
     that I know why nothing matched.
 23. As a user, I want the semantic mode shown but disabled, with a toast explaining it comes in
-    v1.1, so that I know it's planned.
+    v1.1, so that I know it's planned. (Shipped in v1.1: the toast now gives the enable hint; see
+    [the semantic search spec](../semantic-search/spec.md).)
 24. As a user, I want results ranked by relevance, with recent sessions preferred on near-ties, so
     that the best and freshest match comes first.
 25. As a user, I want to sort by relevance, newest or oldest, so that I can browse chronologically.
@@ -190,7 +192,9 @@ everywhere it shows or writes text unless the user asks to reveal one.
     sessions.
 68. As a user, I want SQLite stores read from a snapshot copy, so that a running editor is never
     locked or modified.
-69. As a user, I want aig never to touch the network, so that my sessions stay on my machine.
+69. As a user, I want aig never to touch the network, except when I run `aigrep index --semantic` and
+    confirm the model download, so that my sessions stay on my machine
+    ([ADR 0004](../../docs/adr/0004-semantic-search-downloads-its-model-on-explicit-request.md)).
 70. As a user, I want API keys, tokens and other secrets redacted before they reach the index and
     everywhere they're shown or written, so that nothing leaks into screenshots, exports or JSON.
 71. As a user, I want to reveal a secret deliberately (with a warning modal), re-read from the
@@ -245,7 +249,8 @@ everywhere it shows or writes text unless the user asks to reveal one.
 89. As a scripter, I want `aig sources [--json]` to list harnesses and their status, so that I can
     check coverage.
 90. As a user, I want `aig mcp` and `aig index --semantic` to say they come in v1.1, so that I'm not
-    confused by a missing command.
+    confused by a missing command. (Both shipped in v1.1: see
+    [the semantic search spec](../semantic-search/spec.md) and [the MCP server spec](../mcp-server/spec.md).)
 
 ### Configuration
 
@@ -419,7 +424,8 @@ The binary only uses `aigrep-core` through one facade, opened on an `Env`:
   branch, models, times, role, redacted text, ranges, relevance).
 - Invalid tokens exit 2. `init <shell>` prints the wrapper, and an unsupported shell exits non-zero.
   `index [--rebuild]` runs one rescan and exits. `sources [--json]`. `mcp` and `index --semantic`
-  print a v1.1 notice.
+  print a v1.1 notice (replaced in v1.1 by [the semantic search spec](../semantic-search/spec.md)
+  and [the MCP server spec](../mcp-server/spec.md)).
 - The CLI never prints the TUI's exit summary and never watches.
 
 ### Configuration and locations
@@ -487,7 +493,9 @@ on private functions, SQL or intermediate structs. Tests should survive a rewrit
 ## Out of Scope
 
 - Shared crates with aikill (ruled out by ADR 0001). Code is copied instead.
-- Semantic search (`aig index --semantic`) and `aig mcp`: v1.1. v1 only stubs them.
+- Semantic search (`aig index --semantic`) and `aig mcp`: v1.1. v1 only stubs them. Both shipped in
+  v1.1, as specified in [the semantic search spec](../semantic-search/spec.md) and
+  [the MCP server spec](../mcp-server/spec.md).
 - Archive mode (keeping sessions after their harness deletes them): a v1.1 candidate.
 - A `--path` filter in aikill: belongs to the aikill repo. The orphan modal offers plain
   `npx aikill`.
@@ -496,7 +504,8 @@ on private functions, SQL or intermediate structs. Tests should survive a rewrit
   sessions.
 - Reading stores across WSL and Windows: each aig reads only the OS it runs on.
 - Decrypting encrypted stores.
-- Any network access, and any write to a harness store.
+- Any network access other than the opt-in model download (ADR 0004), and any write to a harness
+  store.
 
 ## Further Notes
 

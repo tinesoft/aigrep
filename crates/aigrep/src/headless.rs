@@ -2,6 +2,7 @@
 
 use std::io::{self, Write};
 
+use aigrep_core::semantic::SemanticStatus;
 use aigrep_core::{HarnessId, HitMessage, Search, SessionKind, SessionSummary, Source};
 use chrono::{DateTime, Local, Utc};
 use serde_json::{json, Value};
@@ -42,8 +43,9 @@ pub fn print_results(results: &Search, out: &mut impl Write) -> io::Result<()> {
     )
 }
 
-/// One JSON line per hit, with the session's fields.
-pub fn print_json(results: &Search, out: &mut impl Write) -> io::Result<()> {
+/// One JSON line per hit, with the session's fields. A `semantic` search adds each hit's
+/// `similarity` (0–1, `null` for a message matched only by its words that has no vector).
+pub fn print_json(results: &Search, semantic: bool, out: &mut impl Write) -> io::Result<()> {
     for group in &results.groups {
         for s in &group.sessions {
             for hit in &s.hits {
@@ -58,6 +60,9 @@ pub fn print_json(results: &Search, out: &mut impl Write) -> io::Result<()> {
                     hit.hit.ranges.iter().map(|r| [r.start, r.end]).collect();
                 fields.insert("ranges".into(), json!(ranges));
                 fields.insert("score".into(), json!(hit.hit.score));
+                if semantic {
+                    fields.insert("similarity".into(), json!(hit.hit.similarity));
+                }
                 fields.insert("relevance".into(), json!(s.relevance));
                 writeln!(out, "{line}")?;
             }
@@ -184,10 +189,27 @@ pub fn print_sources(
     out.write_all(aigrep_core::sources_table(sources, now).as_bytes())
 }
 
-/// One JSON line per harness.
-pub fn print_sources_json(sources: &[Source], out: &mut impl Write) -> io::Result<()> {
+/// One JSON line per harness, each with the index-wide `semantic` object (`null` while semantic
+/// search is off).
+pub fn print_sources_json(
+    sources: &[Source],
+    semantic: Option<&SemanticStatus>,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    let semantic = semantic.map(|s| {
+        json!({
+            "model": s.model,
+            // A share from 0 to 1, to 4 decimals.
+            "coverage": (s.coverage() * 1e4).round() / 1e4,
+            "bytes": s.bytes,
+        })
+    });
     for s in sources {
-        writeln!(out, "{}", s.to_json())?;
+        let mut line = s.to_json();
+        line.as_object_mut()
+            .expect("an object")
+            .insert("semantic".into(), json!(semantic));
+        writeln!(out, "{line}")?;
     }
     Ok(())
 }

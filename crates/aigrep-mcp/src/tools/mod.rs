@@ -7,7 +7,7 @@ mod search_sessions;
 mod sessions_for_file;
 
 use rmcp::handler::server::router::tool::ToolRouter;
-use rmcp::model::{CallToolResult, ContentBlock, ToolAnnotations};
+use rmcp::model::{CallToolResult, ContentBlock, Tool, ToolAnnotations};
 use rmcp::ErrorData;
 use serde::Serialize;
 
@@ -24,6 +24,18 @@ pub(crate) fn router() -> ToolRouter<Server> {
         route.attr.annotations = Some(read_only());
     }
     router
+}
+
+/// Every tool as `tools/list` gives it: `search_sessions` offers semantic mode only while the
+/// Semantic model is installed (`semantic`).
+pub(crate) fn list(router: &ToolRouter<Server>, semantic: bool) -> Vec<Tool> {
+    let mut tools = router.list_all();
+    for tool in &mut tools {
+        if tool.name == "search_sessions" {
+            tool.description = Some(search_sessions::description(semantic).into());
+        }
+    }
+    tools
 }
 
 /// What every tool is: read-only, not destructive, idempotent, and closed-world (it reads only

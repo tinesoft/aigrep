@@ -68,10 +68,12 @@ need curl
 
 if [ -z "$VERSION" ]; then
     info "Fetching latest release..."
-    # POSIX BRE only — GNU-isms like \? are literals in BSD (macOS) sed
-    VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
-        | grep '"tag_name"' \
-        | sed 's/.*"tag_name": *"\([^"]*\)".*/\1/')"
+    # The newest non-prerelease aigrep release, tagged v*. Not releases/latest: other releases
+    # (such as semantic-models-v1) share the repo, and GitHub can mark one of them latest.
+    # POSIX awk and sed only: GNU-isms like \? are literals in BSD (macOS) sed.
+    VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=100" \
+        | awk '/"tag_name":/ { tag = $0; sub(/.*"tag_name": *"/, "", tag); sub(/".*/, "", tag) }
+               /"prerelease": *false/ && tag ~ /^v[0-9]/ { print tag; exit }')"
     [ -n "$VERSION" ] || die "could not determine latest version"
 fi
 VERSION="${VERSION#v}"  # accept both v1.0.0 and 1.0.0
