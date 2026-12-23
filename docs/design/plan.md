@@ -38,7 +38,10 @@ default.
     - FTS5 `trigram` table with external content on redacted `messages`. Hit ranges are computed in Rust
       for each match mode.
     - Incremental: re-parse only store files whose (mtime, size) changed, and rewrite only the sessions
-      whose hash changed. The index mirrors the stores, so deletions follow.
+      whose hash changed. A removed session (one its harness no longer keeps) stays, marked, unless
+      `[index] removed = "delete"`; `aigrep index --prune` drops them on request.
+    - Never migrated: a new format rebuilds it from the stores. A rebuild that would drop removed sessions
+      asks first, and is refused without a terminal or `--yes` (ADR 0007).
     - WAL mode with one writer thread and batched commits, which the TUI sees as they stream in.
     - A `notify`-based watcher keeps it live while the TUI runs.
     - The index lives in the platform data dir (`dirs`), never inside harness folders.
@@ -106,13 +109,15 @@ struct Hit { session: SessionKey, msg_idx: u32, ranges: Vec<Range<usize>>, score
 ```
 - **Resume** = the session's `StoreDesc.resume`, unless `resume_off` is set. A session can only switch resume
   off, never add one. `from_project` is the `resume_needs_project` flag of the orphan modal. A `from_project`
-  session with no project can't resume ("no project recorded").
+  session with no project can't resume ("no project recorded"), nor can a removed one ("removed from its
+  store").
 - **Subagents** are their own sessions (`kind: Subagent`, `parent`), searchable and counted. They take the
   parent's project, so deleted worktrees don't make false orphans, and their resume is off ("subagent · resume
   the parent session"). The reader header shows `↳ subagent of <parent id>`.
 - **Forks** are `Main` sessions; each indexes only its own file's messages, not the prefix it inherits.
 - **Duplicates within a harness:** the index keeps every copy, keyed by `(harness, id, store file)`. After each
   batch the writer marks the highest-priority surviving copy `visible`; queries see only visible copies.
+  A session is removed only once every copy is gone, and then keeps one row.
 - **No project:** grouped under `(no project)`; cd, editor and pane are off; `project:` facets never match.
 - `duration` is derived (`updated - started`). The `model:` facet matches if any message's model matches.
 - **Orphan** = the project folder is missing. It isn't stored: the TUI and CLI `stat` each distinct project
@@ -197,10 +202,11 @@ folder, so an orphan can't resume it in `~`. Placeholders are `{id}`, `{project}
 ## Query language
 - Free text, `"exact phrase"`, `-term`.
 - Facets `key:v1,v2`, negated with `-key:`. Keys: `harness`, `role`, `after`, `before`, `project`,
-  `branch`, `model`.
+  `branch`, `model`, `removed`.
   - `harness` takes codes (`cla,cdx`).
   - `role` takes `user|agent|tool|shell|diff|code`.
   - `after`/`before` take durations (`7d`, `30d`, `90d`) or ISO dates.
+  - `removed` takes `yes|no`; without it, removed sessions show.
 - Match modes (`tab` cycles): `literal → regex → fuzzy → semantic`. Semantic (v1.1,
   [spec](../../.scratch/semantic-search/spec.md)) joins the cycle once `aigrep index --semantic` has run;
   until then it is drawn faint and skipped by `tab`, and clicking it shows the toast
@@ -288,7 +294,7 @@ Side margins are 3 columns.
   - **Group:** `▾/▸` + chip + name bold + support dot + family (faint), with right-aligned
     `N hits · M sessions`. The chip is clickable and toggles a `harness:` facet.
   - **Session:** `▾/▸` + date time (dim) + project (info, or bad if orphaned) + `⎇ branch`, with
-    right-aligned short id or `✗ folder deleted` + hit count.
+    right-aligned short id, `✗ folder deleted` or `⊘ removed` + hit count.
   - **Hit:** role glyph + one-line snippet, match in accent bold + time + 8-cell `▰▱` relevance meter.
   - **More:** `… N more sessions   l load 5 more`. Default: 3 sessions per group.
 - Accent scrollbar on the right border. Empty, no-hit and regex-error states are in the prototype.
@@ -297,7 +303,7 @@ Side margins are 3 columns.
   calls are faint and end in `▸`.
 - **Lower band**, three blocks:
   - `By harness`: top 5 chips with bars in the chip colour, and `+N more harnesses`
-  - `Index`: sessions, on disk, updated, watching (spinner, good), semantic: `off` (faint),
+  - `Index`: sessions, removed (`⊘ N kept`), on disk, updated, watching (spinner, good), semantic: `off` (faint),
     `⠋ english · 82%` (spinner, warn) while catching up, `english · 77 MB` (model and disk space) when on
   - `Same thing, headless`: `$ npx @aigrep/cli "retry" --harness cla --json`,
     `$ npx @aigrep/cli --file src/auth.rs`, `$ npx @aigrep/mcp`, each with what it does on the line below
@@ -335,7 +341,8 @@ Side margins are 3 columns.
 - Detail block for the selected row: family + support, store, `reads` (what this support level extracts),
   resume command (with "from the project folder only") or reason, a note where the table has one, and
   status or warning text.
-- `enter` reindexes that harness.
+- `enter` reindexes that harness. `D` cleans up removed sessions; the title bar counts them, and the detail
+  block counts the harness's own.
 
 **Transcript reader** (`v`/`space`, `drawReader` + `drawTranscript`)
 - Header: chip, name, project, branch, model, date, duration; `hit i/n` and `n next / N prev` on the right;
@@ -373,7 +380,9 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 | **Export to Markdown** | 84×17 | session, target file `~/Downloads/<date> <project> <harness> <id>.md`; options: include tool calls, include shell output, keep secrets redacted (when off: warn + "⚠ secrets will be written in clear text"), bold every hit, YAML front matter; preview | `↑↓ space enter esc` |
 | **Reveal secret** | 84×14, warn border | which message holds it; `VAR=sk-…████████`; scrollback warning; redaction returns when you leave the session | `enter esc` |
 | **Shell hook setup** | 86×17 | shell tabs zsh/bash/fish/pwsh (first tab: the shell in `$SHELL`, always pwsh on Windows); rc file comment; the line (`eval "$(aigrep init zsh)"` / `aigrep init fish \| source` / `Invoke-Expression (& aigrep init pwsh \| Out-String)`); what it does; "without it: y still copies the path" | `[enter] append to <rc> [c] copy [tab] shell [esc] not now` |
-| **Help** | 104×26 | two columns of groups: Search, Move, Read / Act on a hit, Look; copy them from the prototype | `esc` |
+| **Clean up removed sessions** | 84×15, warn border | how many, per harness; what `removed` in the config does next; also asked when Settings switches it to `delete` | `[enter] drop N sessions [esc] keep them` |
+| **Rebuild** (at launch, before the index opens) | 88×17, warn border | what a rebuild drops, per harness, and what it reads again; the export writes one Markdown file per removed session to a folder picked next (default `~/Downloads/aigrep-removed`). A damaged index can't be exported | `[enter] export, then rebuild [r] rebuild without exporting [q] quit` |
+| **Help** | 104×28 | two columns of groups: Search, Move, Read / Act on a hit, Look, Facets; copy them from the prototype | `esc` |
 | **Quit** | 56×8 | "Nothing was changed — aigrep is read-only." (or "aigrep only added the shell hook to <rc>." after an append) plus `on exit cd <path>` when a cd is pending | `[q] quit [esc] stay` |
 
 ## Actions and behaviour
@@ -446,9 +455,13 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
   prints grouped plain text, or JSON lines when `--json` is given.
 - `aigrep --file <path>` lists sessions that touched a file.
 - `aigrep init <zsh|bash|fish|pwsh>` prints the shell hook.
-- `aigrep index [--rebuild] [--semantic [--semantic-model english|multilingual|<path>] [--yes]]
+- `aigrep index [--rebuild] [--prune] [--yes] [--semantic [--semantic-model english|multilingual|<path>]]
   [--no-semantic]`: `--semantic` confirms, downloads the Semantic model once and embeds every user and
-  agent message, with progress on stderr; `--no-semantic` deletes the model and vectors (v1.1).
+  agent message, with progress on stderr; `--no-semantic` deletes the model and vectors (v1.1);
+  `--prune` drops removed sessions once confirmed.
+- `--yes`, on every command that opens the index, agrees to drop removed sessions; with `--semantic` it
+  agrees to the download only, unless `--rebuild` is given too. Without it and without a terminal,
+  `--prune`, or any command whose rebuild would drop removed sessions, refuses and exits 2.
 - `aigrep "<query>" --mode semantic` embeds any message still missing a vector, then answers; `--json`
   adds `similarity` per hit. Without the model it exits 2 with the enable hint.
 - `aigrep sources [--json]`.

@@ -22,8 +22,9 @@ Four tools, all marked `readOnlyHint`, `idempotentHint`, not destructive and not
 result has readable text plus `structuredContent` that matches the tool's `outputSchema`.
 
 Every Session is named by a **session reference**, `"<harness code>:<session id>"` (for example
-`cla:3f2a9c1e-…`). Every list gives it, with the Session's project, branch, models, dates, and its
-`resume` command (or `null` and `resumeOff`, the reason it has none).
+`cla:3f2a9c1e-…`). Every list gives it, with the Session's project, branch, models, dates, whether it
+is `removed`, and its `resume` command (or `null` and `resumeOff`, the reason it has none). A removed
+Session, one its harness no longer keeps, can still be found and read, but has no `resume` command.
 
 | Tool                | What it does                                                                                |
 | ------------------- | ------------------------------------------------------------------------------------------- |
@@ -43,8 +44,9 @@ Every Session is named by a **session reference**, `"<harness code>:<session id>
   its `similarity` (0–1).
 - Filters, all combined with AND: `harness` (codes, as `list_sources` gives them), `role`
   (`user`, `agent`, `tool`, `shell`, `diff`, `code`), `after` and `before` (`12h`, `7d`, `2w`, or a
-  date), `project` (a path, or `"."` for the repo the server runs in), `branch`, `model`. With
-  neither `after` nor `before`, your default range (`[search] after` in `config.toml`) applies.
+  date), `project` (a path, or `"."` for the repo the server runs in), `branch`, `model`, `removed`
+  (`true` for only removed Sessions, `false` to leave them out; absent, both). With neither `after`
+  nor `before`, your default range (`[search] after` in `config.toml`) applies.
 - Filters have their own inputs: a token in `text` that reads as a filter but doesn't parse (say
   `after:soon`) is refused with a hint. Put it in double quotes to search it as text.
 - `sort`: `relevance` (default), `newest` or `oldest`. `limit` (default 10, max 50 Sessions),
@@ -81,6 +83,9 @@ No input. The same data as `aigrep sources --json`.
 - A bad argument (an invalid regex, `before` earlier than `after`, an unknown harness code or Role,
   a malformed or unknown session reference) gives an `isError` result with a hint for fixing the
   call. No error ever quotes transcript text.
+- When the index needs a rebuild that would drop removed Sessions (after an aigrep upgrade, say), or is
+  too damaged to tell, the server leaves it as it is and every tool gives an `isError` result asking you
+  to run `aigrep` in a terminal, which asks before it rebuilds. The next call then works, without a restart.
 - `search_sessions` and `sessions_for_file` leave out the Session that is calling the server, when
   the host says which one it is (Codex, opencode, Copilot in VS Code through the call's `_meta`;
   Claude Code, goose, Qwen Code and Copilot CLI through the environment), so your AI coding tool

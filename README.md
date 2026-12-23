@@ -41,7 +41,7 @@ the harness it came from.
   and format (JSONL transcripts, SQLite databases, Markdown histories).
 - 🔍 **Search with facets.** Free text in three match modes (literal, regex, fuzzy, switched with
   `tab`), plus [semantic](#semantic-search) once you turn it on, and facets: `harness:cla,cdx`, `role:user`, `after:30d`, `before:2026-11-01`,
-  `project:billing`, `branch:main`, `model:opus`. Prefix a facet with `-` to exclude it.
+  `project:billing`, `branch:main`, `model:opus`, `removed:no`. Prefix a facet with `-` to exclude it.
 - 🪟 **Four layouts.** Results grouped by harness, project or day (`1`), a split view with facets,
   hits and a live transcript (`2`), a harness › project › session tree (`3`) and a timeline by
   day (`4`). Plus `S` for the table of sources, `s` for settings, and `:` for a palette of every
@@ -59,6 +59,8 @@ the harness it came from.
   and every API key, token and password is redacted before it reaches the index. `R` reveals one
   on demand.
 - 🔄 **Live.** The index updates while you browse; only changed store files are read again.
+- 🗄️ **Outlives your harness's clean-up.** Claude Code, for one, deletes transcripts after 30 days
+  by default; aigrep keeps those sessions searchable: see [Removed sessions](#removed-sessions).
 - 🎨 Dark and light themes, three accents, mouse support, Linux, macOS and Windows.
 
 ## Screenshots
@@ -301,10 +303,43 @@ aigrep "retry" --json | jq -r .source_path            # one JSON line per hit
 aigrep --file src/auth.rs                             # every session that touched a file
 aigrep sources                                        # every harness, its stores and status
 aigrep index --rebuild                                # rebuild the index from scratch
+aigrep index --prune                                  # drop the removed sessions, once you confirm
 ```
 
 Run `aigrep --help` for every option. To search from an AI coding tool instead, see
 [Use it from your agent](#use-it-from-your-agent).
+
+### Removed sessions
+
+A removed session is one its harness no longer keeps. aigrep keeps it in the index, marked
+`⊘ removed`: you can still search, read and export it, but not resume it or reveal its secrets.
+`removed:yes` finds only those, `removed:no` leaves them out, and `--json` gives each hit's `removed`.
+
+- **Drop them once** with `D` in Sources (`S`), "Clean up removed sessions" in the palette (`:`), or
+  `aigrep index --prune`. Each asks first.
+- **Never keep them** with **removed sessions** in Settings (`s`), or in `config.toml`:
+
+    ```toml
+    [index]
+    removed = "delete"    # default "keep"
+    ```
+
+    Settings asks before it drops the ones you have; an edit of the file applies at the next rescan
+    without asking.
+
+- **Rebuilds ask first.** A new aigrep version can need to rebuild the index, which can't bring removed
+  sessions back. If there are any, aigrep and its headless commands (`aigrep index --rebuild` too)
+  offer to export them to Markdown first.
+
+In scripts, without a terminal, a command that would need such a rebuild exits with status 2 and leaves
+the index as it is, and so does `--prune`. `--yes` agrees in advance:
+
+```sh
+aigrep "rate limit" --yes                 # rebuilds if needed, even if that drops removed sessions
+aigrep index --rebuild --yes
+aigrep index --prune --yes
+aigrep index --semantic --rebuild --yes   # with --semantic, --yes alone agrees to the download only
+```
 
 ### Semantic search
 
@@ -315,7 +350,7 @@ you turn it on, because it needs a Semantic model that aigrep doesn't ship:
 ```sh
 aigrep index --semantic                              # asks, then downloads the english model once
 aigrep index --semantic --semantic-model multilingual
-aigrep index --semantic --yes                        # for scripts: download without asking
+aigrep index --semantic --yes                        # for scripts: agrees to the download only
 aigrep index --no-semantic                           # delete the model and every vector
 ```
 
