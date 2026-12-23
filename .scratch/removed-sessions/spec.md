@@ -105,10 +105,23 @@ without the user's confirmation.
   the core reports the format mismatch and the count of removed sessions in the old Index.
 - No removed sessions: rebuild silently, as today.
 - Some: the caller decides. The interactive TUI shows a launch modal (export first / rebuild / quit).
-  `aigrep index --rebuild` asks the same on a terminal. `--yes` confirms. Every other non-interactive
-  caller (`aigrep-mcp`, headless commands without `--yes`) refuses and leaves the Index untouched.
+  `aigrep index --rebuild` and every other headless command ask the same on a terminal. `--yes`
+  confirms, and each of them takes it (a search, `--file`, `sources`, `index` with any option).
+  Without a terminal and without `--yes` they refuse, exit non-zero and leave the Index untouched.
+  `aigrep-mcp` always refuses.
+- An Index older than removed sessions (schema 6 and older) holds none: rebuild silently.
+- An Index too damaged to tell whether it holds removed sessions never counts as one without: it is
+  refused the same way, saying it can't be read, and there is nothing to export. Confirming rebuilds
+  it. Any other failure to read it (another aigrep writing to it, no permission, a full disk) is a
+  plain error to retry, and leaves it untouched.
+- `aigrep index --rebuild` counts sessions removed since the last rescan too: when the Index holds no
+  removed session, it rescans, then looks again. An Index of another format can't be rescanned, so
+  only the sessions it already marks removed count.
+- Changing `[index] location` deletes no Index: the next launch opens the one at the new place, under
+  the same guard, and the one left behind keeps its removed sessions.
 - Export writes one Markdown file per removed session (the existing export, redacted, with front
-  matter) into a folder the user picks, before the rebuild runs.
+  matter) into a folder the user picks, before the rebuild runs. It redacts again with the current
+  ruleset and never overwrites a file. A failed export stops the rebuild.
 - Reading the old Index: what counting and export read (the removed state, and the session and
   message columns the export uses) stays stable across schema versions. A schema change may add to
   it, never rename or drop it, so the export works whatever changed the format.

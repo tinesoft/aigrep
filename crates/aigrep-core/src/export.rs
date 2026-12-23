@@ -37,6 +37,9 @@ impl Default for ExportOptions {
     }
 }
 
+/// The most bytes of the project's folder name in an export's file name.
+const PROJECT_CAP: usize = 150;
+
 /// `<date> <project> <harness> <id8>.md`, the plan's file name (the date is the session's last
 /// update, local time).
 pub fn file_name(s: &SessionSummary) -> String {
@@ -45,6 +48,8 @@ pub fn file_name(s: &SessionSummary) -> String {
         .as_deref()
         .and_then(|p| p.file_name())
         .map_or_else(|| "no-project".into(), |n| n.to_string_lossy().into_owned());
+    // A folder name can be as long as a whole file name may be: leave room for the rest.
+    let project = &project[..project.floor_char_boundary(PROJECT_CAP)];
     let name = format!(
         "{} {} {} {}.md",
         local(s.updated).format("%Y-%m-%d"),
@@ -118,13 +123,13 @@ pub fn markdown(
         field("harness", s.key.harness.code());
         field("session", &s.key.id);
         if let Some(p) = &s.project {
-            field("project", &p.to_string_lossy());
+            field("project", &clean(&p.to_string_lossy()));
         }
         if let Some(m) = s.models.first() {
             field("model", m);
         }
         if let Some(b) = &s.branch {
-            field("branch", b);
+            field("branch", &clean(b));
         }
         field("started", &s.started.to_rfc3339());
         field("updated", &s.updated.to_rfc3339());
@@ -133,7 +138,7 @@ pub fn markdown(
     let project = s
         .project
         .as_ref()
-        .map_or_else(|| "(no project)".into(), |p| p.display().to_string());
+        .map_or_else(|| "(no project)".into(), |p| clean(&p.to_string_lossy()));
     out.push_str(&format!(
         "# {} · {} · {}\n",
         project,

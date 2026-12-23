@@ -167,10 +167,10 @@ fn an_index_of_another_format_is_deleted_and_rebuilt() {
 }
 
 #[test]
-fn a_file_that_is_not_an_index_is_replaced() {
+fn an_empty_index_file_is_replaced() {
     let home = LinesHome::new();
     home.write("new/a.txt", &[("s1", "alpha")]);
-    fs::write(home.fx.aigrep_home.path().join("index.db"), "not sqlite").unwrap();
+    fs::write(home.fx.aigrep_home.path().join("index.db"), "").unwrap();
     let mut core = home.open();
     core.rescan(&mut |_| {}).unwrap();
     assert_eq!(found(&core, "alpha"), [pair("s1", "new")]);

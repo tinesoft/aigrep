@@ -1036,10 +1036,170 @@ fn index_prune_on_a_terminal_asks_and_drops_only_on_yes() {
 
 #[test]
 fn yes_and_prune_only_go_with_what_they_confirm() {
-    let (out, _home) = aigrep_on_fixture(&["index", "--yes"]);
+    // `--yes` alone has nothing to confirm: that starts the TUI.
+    let (out, _home) = aigrep_on_fixture(&["--yes"]);
     assert_eq!(out.status.code(), Some(2));
     for other in ["--rebuild", "--semantic", "--no-semantic"] {
         let (out, _home) = aigrep_on_fixture(&["index", "--prune", other]);
         assert_eq!(out.status.code(), Some(2), "{other}");
     }
+}
+
+impl RemovedSession {
+    /// One removed session, marked, in an index of another format.
+    fn of_another_format() -> Self {
+        let m = Self::new();
+        assert!(m.run(&["index"]).status.success());
+        m.change_format();
+        m
+    }
+
+    fn change_format(&self) {
+        let conn = rusqlite::Connection::open(self.aigrep_home.path().join("index.db")).unwrap();
+        let version: i32 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        conn.pragma_update(None, "user_version", version + 1)
+            .unwrap();
+    }
+
+    /// Every file of `AIGREP_HOME`, with its bytes.
+    fn index_files(&self) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+        let mut files: Vec<_> = std::fs::read_dir(self.aigrep_home.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .map(|p| (p.clone(), std::fs::read(&p).unwrap_or_default()))
+            .collect();
+        files.sort();
+        files
+    }
+}
+
+#[test]
+fn without_a_terminal_no_command_drops_removed_sessions_for_a_new_format() {
+    let m = RemovedSession::of_another_format();
+    let before = m.index_files();
+    let commands: [&[&str]; 9] = [
+        // The TUI, until it asks at launch itself.
+        &[],
+        &["limit"],
+        &["limit", "--json"],
+        &["--file", "a.rs"],
+        &["sources"],
+        &["index"],
+        &["index", "--rebuild"],
+        &["index", "--semantic"],
+        &["index", "--no-semantic"],
+    ];
+    for args in commands {
+        let out = m.run(args);
+        assert!(!out.status.success(), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        for part in ["1 removed session ", "`aigrep index --rebuild`"] {
+            assert!(stderr.contains(part), "{args:?}: {stderr}");
+        }
+        assert_eq!(stderr.contains("--yes"), !args.is_empty(), "{stderr}");
+        assert!(m.index_files() == before, "{args:?} changed the index");
+    }
+}
+
+#[test]
+fn yes_rebuilds_an_index_of_another_format() {
+    let commands: [&[&str]; 5] = [
+        &["limit", "--yes"],
+        &["--file", "a.rs", "--yes"],
+        &["sources", "--yes"],
+        &["index", "--yes"],
+        &["index", "--rebuild", "--yes"],
+    ];
+    for args in commands {
+        let m = RemovedSession::of_another_format();
+        let out = m.run(args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert!(stderr.contains("dropping 1 removed session"), "{stderr}");
+        assert!(m.removed().is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn a_new_format_without_removed_sessions_rebuilds_silently() {
+    let m = RemovedSession::new();
+    assert!(m.run(&["index", "--prune", "--yes"]).status.success());
+    m.change_format();
+    let out = m.run(&["index"]);
+    assert_eq!(
+        stdout_of(&out),
+        "indexed · 2 files read · 2 sessions written · 0 removed kept · 0 deleted\n"
+    );
+    assert!(out.stderr.is_empty(), "{out:?}");
+}
+
+#[test]
+fn index_rebuild_without_a_terminal_refuses_to_drop_removed_sessions_unless_yes() {
+    // Removed since the last rescan: not marked yet.
+    let m = RemovedSession::new();
+    assert_eq!(m.run(&["index", "--rebuild"]).status.code(), Some(2));
+    assert_eq!(m.removed(), [GONE]);
+
+    let before = m.index_files();
+    assert_eq!(m.run(&["index", "--rebuild"]).status.code(), Some(2));
+    assert!(m.index_files() == before);
+
+    let out = m.run(&["index", "--rebuild", "--yes"]);
+    assert_eq!(
+        stdout_of(&out),
+        "rebuilt · 2 files read · 2 sessions written · 0 removed kept · 0 deleted\n"
+    );
+    assert!(m.removed().is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_rebuild_on_a_terminal_offers_export_rebuild_or_quit() {
+    for args in ["index --rebuild", "limit"] {
+        let m = RemovedSession::of_another_format();
+        let before = m.index_files();
+        // Quit, no answer, and no folder all leave the index alone.
+        for answer in ["q\n", "", "e\n"] {
+            let Some((code, screen)) = m.on_a_terminal(args, answer) else {
+                return;
+            };
+            assert_eq!(code, 1, "{screen}");
+            assert!(screen.contains("1 removed session "), "{screen}");
+            assert!(screen.contains("nothing rebuilt"), "{screen}");
+            assert!(m.index_files() == before, "{args} {answer:?}");
+        }
+
+        let (code, screen) = m.on_a_terminal(args, "e\n~/kept\n").unwrap();
+        assert_eq!(code, 0, "{screen}");
+        assert_eq!(screen.matches("[q]uit").count(), 1, "asked once: {screen}");
+        let kept: Vec<_> = std::fs::read_dir(m.home.path().join("kept"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert!(std::fs::read_to_string(&kept[0]).unwrap().contains(GONE));
+        assert!(m.removed().is_empty());
+    }
+
+    let m = RemovedSession::of_another_format();
+    let (code, screen) = m.on_a_terminal("index --rebuild", "r\n").unwrap();
+    assert_eq!(code, 0, "{screen}");
+    assert!(m.removed().is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failed_export_rebuilds_nothing() {
+    let m = RemovedSession::of_another_format();
+    let before = m.index_files();
+    std::fs::write(m.home.path().join("file"), "").unwrap();
+    let Some((code, screen)) = m.on_a_terminal("index --rebuild", "e\n~/file\n") else {
+        return;
+    };
+    assert_eq!(code, 1, "{screen}");
+    assert!(screen.contains("the export failed"), "{screen}");
+    assert!(m.index_files() == before);
 }

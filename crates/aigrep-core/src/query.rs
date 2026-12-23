@@ -1823,7 +1823,7 @@ pub(crate) fn sessions_touching(conn: &Connection, path: &Path) -> Result<Vec<Se
     Ok(out)
 }
 
-fn time(ms: i64) -> DateTime<Utc> {
+pub(crate) fn time(ms: i64) -> DateTime<Utc> {
     Utc.timestamp_millis_opt(ms).single().unwrap_or_default()
 }
 

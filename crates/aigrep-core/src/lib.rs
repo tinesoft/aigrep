@@ -16,11 +16,12 @@ mod live;
 pub mod model;
 mod parse;
 mod query;
+mod rebuild;
 mod redact;
 pub mod semantic;
 mod sources;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
@@ -37,6 +38,7 @@ pub use query::{
     Grouping, HitMessage, ProjectInfo, Query, Search, SessionGroup, SessionHits, SessionSummary,
     Sort, HITS_PER_SESSION, SEMANTIC_HITS,
 };
+pub use rebuild::AtStake;
 pub use redact::{redact, secrets, MARK as REDACTION_MARK};
 pub use sources::{note, reads, table as sources_table, Source, Status as SourceStatus};
 
@@ -52,7 +54,8 @@ pub struct Aigrep {
 
 impl Aigrep {
     /// Opens the index under `AIGREP_HOME` (or the platform data dir), creating it, or rebuilding
-    /// it when its format changed.
+    /// it when its format changed. [`Error::WouldDropRemoved`], leaving it untouched, when that
+    /// rebuild would drop removed sessions.
     pub fn open(env: Env) -> Result<Self> {
         Self::open_with_adapters(env, adapters::registry())
     }
@@ -62,7 +65,30 @@ impl Aigrep {
         env: Env,
         adapters: &'static [&'static dyn adapters::Adapter],
     ) -> Result<Self> {
-        let index = index::Index::open(&env.index_dir())?;
+        Self::open_index(env, adapters, false)
+    }
+
+    /// [`Aigrep::open`] once the user has confirmed [`Error::WouldDropRemoved`]: an index of
+    /// another format, or a damaged one, is deleted and created again, whatever it holds. An
+    /// index of the current format opens as it is.
+    pub fn open_dropping_removed(env: Env) -> Result<Self> {
+        Self::open_dropping_removed_with_adapters(env, adapters::registry())
+    }
+
+    /// Like [`Aigrep::open_dropping_removed`], but indexing only `adapters`.
+    pub fn open_dropping_removed_with_adapters(
+        env: Env,
+        adapters: &'static [&'static dyn adapters::Adapter],
+    ) -> Result<Self> {
+        Self::open_index(env, adapters, true)
+    }
+
+    fn open_index(
+        env: Env,
+        adapters: &'static [&'static dyn adapters::Adapter],
+        drop_removed: bool,
+    ) -> Result<Self> {
+        let index = index::Index::open(&env.index_dir(), drop_removed)?;
         Ok(Aigrep {
             env,
             index,
@@ -141,8 +167,36 @@ impl Aigrep {
         sources::sources(&self.index.conn, self.adapters)
     }
 
-    /// Deletes the index and rebuilds it from every store.
+    /// Writes every removed session of the index `env` locates to `dir` (created if missing), as
+    /// one redacted Markdown file each, with front matter. Works on an index [`Aigrep::open`]
+    /// refuses, and leaves it untouched. Never overwrites a file. Returns the files written.
+    pub fn export_removed(env: &Env, dir: &Path) -> Result<Vec<PathBuf>> {
+        rebuild::export_removed(&env.index_dir().join("index.db"), dir)
+    }
+
+    /// Deletes the index and rebuilds it from every store, unless [`Aigrep::check_rebuild`]
+    /// refuses.
     pub fn rebuild(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
+        self.check_rebuild()?;
+        self.rebuild_dropping_removed(on_progress)
+    }
+
+    /// [`Error::WouldDropRemoved`] when a rebuild would drop removed sessions. Finding none, it
+    /// rescans and looks again: a session removed since the last rescan isn't marked yet.
+    pub fn check_rebuild(&mut self) -> Result<()> {
+        rebuild::check(&self.index.conn)?;
+        if self.index.is_empty().map_err(rebuild::damaged)? {
+            return Ok(());
+        }
+        self.rescan(&mut |_| {}).map_err(rebuild::damaged)?;
+        rebuild::check(&self.index.conn)
+    }
+
+    /// [`Aigrep::rebuild`] once the user has confirmed: drops the removed sessions too.
+    pub fn rebuild_dropping_removed(
+        &mut self,
+        on_progress: &mut dyn FnMut(IndexProgress),
+    ) -> Result<RescanSummary> {
         self.index.reset()?;
         self.rescan(on_progress)
     }

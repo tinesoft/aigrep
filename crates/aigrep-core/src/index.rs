@@ -23,12 +23,24 @@ use crate::adapters::snapshot::sidecar;
 use crate::adapters::{read_store, Adapter, AdapterWarning, Collect, StoreFile};
 use crate::config::{Config, Removed};
 use crate::model::{AdapterInfo, HarnessId, Session};
+use crate::rebuild::{self, AtStake, Format};
 use crate::redact::{redact, ruleset_version};
-use crate::{Env, Result};
+use crate::{Env, Error, Result};
 
 /// Bump on any change to the schema or to what gets indexed (including the redaction ruleset):
-/// a mismatch deletes the index and rebuilds it. The index is never migrated.
+/// a mismatch deletes the index and rebuilds it, once the user agrees to lose the removed
+/// sessions it holds. The index is never migrated.
+///
+/// To count and export those sessions, `rebuild.rs` reads these columns from an index of any
+/// schema since 7. They are stable: a schema change may add columns, never rename or drop one of
+/// these, or change what it holds (ADR 0007).
+/// - `sessions`: `id`, `harness`, `sid`, `project`, `branch`, `models`, `started`, `updated`,
+///   `removed`
+/// - `messages`: `session`, `idx`, `role`, `ts`, `text`, `lang`, `files`
 const SCHEMA_VERSION: i32 = 7;
+
+/// The schema that added `sessions.removed`.
+const FIRST_SCHEMA_WITH_REMOVED: i32 = 7;
 
 /// What `PRAGMA user_version` holds: the schema version and the redaction ruleset, so that a
 /// change to either rebuilds the index.
@@ -172,7 +184,7 @@ pub enum IndexState {
     Existing,
     /// No index yet: a first run.
     Created,
-    /// An index of another format (or not an index), deleted and created again.
+    /// An index of another format (or a damaged one, once confirmed), deleted and created again.
     Rebuilt,
 }
 
@@ -231,7 +243,7 @@ pub(crate) struct Index {
 }
 
 /// A store file's rescan key: modification time (ns since the epoch) and size.
-type Key = (i64, i64);
+pub(crate) type Key = (i64, i64);
 
 /// A store file the index knows.
 struct KnownFile {
@@ -258,24 +270,50 @@ struct FileRead {
 }
 
 impl Index {
-    pub(crate) fn open(dir: &Path) -> Result<Self> {
+    /// Opens the index in `dir`, creating it, or replacing one of another format. An index that
+    /// holds removed sessions, or too damaged to tell, is only replaced when `drop_removed`:
+    /// else [`crate::Error::WouldDropRemoved`], and its files stay byte-identical.
+    pub(crate) fn open(dir: &Path, drop_removed: bool) -> Result<Self> {
         fs::create_dir_all(dir)?;
         let path = dir.join("index.db");
-        let existed = path.exists();
-        let (conn, state) = match Connection::open(&path) {
-            Ok(conn) => {
-                let version = conn
-                    .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
-                    .ok();
-                if version == Some(format_version(SCHEMA_VERSION, ruleset_version())) {
-                    (conn, IndexState::Existing)
-                } else {
-                    drop(conn);
-                    (create(&path)?, rebuilt_or_created(existed))
-                }
+        let version = match Format::of(&path)? {
+            Format::Missing => return Self::create(path, IndexState::Created),
+            Format::Empty => return Self::create(path, IndexState::Rebuilt),
+            Format::Version(version) => version,
+            Format::Unknown if drop_removed => return Self::create(path, IndexState::Rebuilt),
+            Format::Unknown => {
+                return Err(Error::WouldDropRemoved(AtStake::Unreadable(
+                    "not a SQLite file".into(),
+                )))
             }
-            Err(_) => (create(&path)?, rebuilt_or_created(existed)),
         };
+        if version != format_version(SCHEMA_VERSION, ruleset_version()) {
+            // Older schemas never kept a removed session.
+            if !drop_removed && version >> 20 >= FIRST_SCHEMA_WITH_REMOVED {
+                rebuild::check_other_format(&path)?;
+            }
+            return Self::create(path, IndexState::Rebuilt);
+        }
+        let opened = Connection::open(&path)
+            .map_err(Error::from)
+            .and_then(|conn| setup(&conn).map(|()| conn))
+            .map_err(rebuild::damaged);
+        match opened {
+            Ok(conn) => Ok(Index {
+                conn,
+                path,
+                state: IndexState::Existing,
+            }),
+            Err(Error::WouldDropRemoved(_)) if drop_removed => {
+                Self::create(path, IndexState::Rebuilt)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// An empty index at `path`, in place of any file there.
+    fn create(path: PathBuf, state: IndexState) -> Result<Self> {
+        let conn = create(&path)?;
         setup(&conn)?;
         Ok(Index { conn, path, state })
     }
@@ -296,28 +334,22 @@ impl Index {
         &self.path
     }
 
-    /// Deletes the index and creates an empty one in its place.
+    /// Deletes the index, removed sessions included, and creates an empty one in its place. The
+    /// caller has checked or confirmed that.
     pub(crate) fn reset(&mut self) -> Result<()> {
-        let old = std::mem::replace(&mut self.conn, Connection::open_in_memory()?);
-        drop(old);
-        let dir = self
-            .path
-            .parent()
-            .expect("index file has a dir")
-            .to_path_buf();
-        *self = Index::open_fresh(&dir)?;
+        // Closed first: Windows doesn't delete an open file.
+        self.conn = Connection::open_in_memory()?;
+        *self = Self::create(self.path.clone(), IndexState::Created)?;
         Ok(())
     }
 
-    fn open_fresh(dir: &Path) -> Result<Self> {
-        let path = dir.join("index.db");
-        let conn = create(&path)?;
-        setup(&conn)?;
-        Ok(Index {
-            conn,
-            path,
-            state: IndexState::Created,
-        })
+    /// Whether the index holds no session at all.
+    pub(crate) fn is_empty(&self) -> Result<bool> {
+        Ok(self
+            .conn
+            .query_row("SELECT NOT EXISTS (SELECT 1 FROM sessions)", [], |r| {
+                r.get(0)
+            })?)
     }
 
     /// Brings the index in step with the stores of `adapters`.
@@ -538,14 +570,6 @@ impl Index {
     }
 }
 
-fn rebuilt_or_created(existed: bool) -> IndexState {
-    if existed {
-        IndexState::Rebuilt
-    } else {
-        IndexState::Created
-    }
-}
-
 fn setup(conn: &Connection) -> Result<()> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "foreign_keys", true)?;
@@ -624,7 +648,7 @@ impl Stores {
 
 /// Deletes any index file at `path` and creates the schema.
 fn create(path: &Path) -> Result<Connection> {
-    for suffix in ["", "-wal", "-shm"] {
+    for suffix in ["", "-wal", "-shm", "-journal"] {
         let mut file = path.as_os_str().to_owned();
         file.push(suffix);
         match fs::remove_file(&file) {
@@ -654,7 +678,7 @@ fn rescan_key(file: &StoreFile) -> Option<Key> {
     Some(key)
 }
 
-fn file_key(path: &Path) -> Option<Key> {
+pub(crate) fn file_key(path: &Path) -> Option<Key> {
     let meta = fs::metadata(path).ok()?;
     let mtime = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     Some((

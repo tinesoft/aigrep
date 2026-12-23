@@ -7,6 +7,7 @@ pub mod download;
 mod effects;
 mod headless;
 pub mod progress;
+mod rebuild;
 pub mod theme;
 mod tui;
 pub mod ui;
@@ -23,6 +24,7 @@ use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 /// Search, read and resume past AI coding sessions across multiple AI harnesses.
 #[derive(Debug, Parser)]
 #[command(version, about, args_conflicts_with_subcommands = true)]
+#[command(group = ArgGroup::new("headless").args(["query", "file"]))]
 pub struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
@@ -62,14 +64,20 @@ pub struct Cli {
     /// List the sessions that touched a file (a path, or its trailing components).
     #[arg(long, value_name = "PATH", conflicts_with = "query")]
     file: Option<PathBuf>,
+
+    /// Rebuild the index without asking when a new format needs it, even if that drops removed
+    /// sessions (ones their harness no longer keeps). Without a terminal and without `--yes`,
+    /// aigrep refuses.
+    #[arg(long, requires = "headless")]
+    yes: bool,
 }
 
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Run one incremental rescan of every store, then exit.
-    #[command(group = ArgGroup::new("asks").args(["semantic", "prune"]).multiple(true))]
     Index {
-        /// Delete the index and rebuild it from scratch.
+        /// Delete the index and rebuild it from scratch. If that drops removed sessions (ones
+        /// their harness no longer keeps), it first asks, and offers to export them.
         #[arg(long)]
         rebuild: bool,
         /// Turn semantic search on: download the Semantic model once you confirm (the only
@@ -84,9 +92,10 @@ enum Command {
         /// you confirm.
         #[arg(long, conflicts_with_all = ["rebuild", "semantic", "no_semantic"])]
         prune: bool,
-        /// Download (`--semantic`) or drop (`--prune`) without asking, for scripts. Without a
-        /// terminal and without `--yes`, both refuse.
-        #[arg(long, requires = "asks")]
+        /// Answer yes to whatever this command would ask, for scripts: download (`--semantic`),
+        /// drop removed sessions (`--prune`, or any rebuild of the index, which a new format can
+        /// need too). Without a terminal and without `--yes`, it refuses.
+        #[arg(long)]
         yes: bool,
         /// Turn semantic search off: delete the Semantic model and every vector.
         #[arg(long, conflicts_with = "semantic")]
@@ -104,6 +113,10 @@ enum Command {
         /// Print one JSON line per harness.
         #[arg(long)]
         json: bool,
+        /// Rebuild the index without asking when a new format needs it, even if that drops
+        /// removed sessions. Without a terminal and without `--yes`, it refuses.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -135,8 +148,10 @@ pub fn run() -> ExitCode {
     let outcome = if let Some(command) = &cli.command {
         match command {
             Command::Index {
-                no_semantic: true, ..
-            } => index_no_semantic(),
+                no_semantic: true,
+                yes,
+                ..
+            } => index_no_semantic(*yes),
             Command::Index {
                 rebuild,
                 semantic: true,
@@ -147,12 +162,12 @@ pub fn run() -> ExitCode {
             Command::Index {
                 prune: true, yes, ..
             } => index_prune(*yes),
-            Command::Index { rebuild, .. } => index(*rebuild),
+            Command::Index { rebuild, yes, .. } => index(*rebuild, *yes),
             Command::Init { shell } => init(shell),
-            Command::Sources { json } => sources(*json),
+            Command::Sources { json, yes } => sources(*json, *yes),
         }
     } else if let Some(path) = &cli.file {
-        files(path, cli.json)
+        files(path, cli.json, cli.yes)
     } else if let Some(text) = cli.query_text() {
         search(&cli, &text)
     } else {
@@ -209,8 +224,8 @@ fn env() -> Env {
     Env::from_process().configured()
 }
 
-fn open() -> Result<Aigrep, Failure> {
-    let mut core = Aigrep::open(env())?;
+fn open(yes: bool) -> Result<Aigrep, Failure> {
+    let mut core = rebuild::open(yes)?;
     core.rescan(&mut |_| {})?;
     Ok(core)
 }
@@ -225,7 +240,7 @@ fn search(cli: &Cli, text: &str) -> Result<(), Failure> {
             )));
         }
     }
-    let mut core = open()?;
+    let mut core = open(cli.yes)?;
     if mode == MatchMode::Semantic {
         announce_newer_model(&core)?;
         // Complete results: every message gets its vector first.
@@ -256,8 +271,8 @@ fn search(cli: &Cli, text: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn files(path: &std::path::Path, json: bool) -> Result<(), Failure> {
-    let sessions = open()?.sessions_touching(path)?;
+fn files(path: &std::path::Path, json: bool, yes: bool) -> Result<(), Failure> {
+    let sessions = open(yes)?.sessions_touching(path)?;
     let mut out = io::stdout().lock();
     if json {
         headless::print_sessions_json(&sessions, &mut out)?;
@@ -274,8 +289,8 @@ fn init(shell: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn sources(json: bool) -> Result<(), Failure> {
-    let core = open()?;
+fn sources(json: bool, yes: bool) -> Result<(), Failure> {
+    let core = open(yes)?;
     let sources = core.sources()?;
     let mut out = io::stdout().lock();
     if json {
@@ -287,8 +302,11 @@ fn sources(json: bool) -> Result<(), Failure> {
     Ok(())
 }
 
-fn index(rebuild: bool) -> Result<(), Failure> {
-    let mut core = Aigrep::open(env())?;
+fn index(rebuild: bool, yes: bool) -> Result<(), Failure> {
+    let mut core = rebuild::open(yes)?;
+    if rebuild {
+        rebuild::confirm(&mut core, yes)?;
+    }
     let line = update_index(&mut core, rebuild)?;
     announce_newer_model(&core)?;
     // A rebuild starts the index over, vectors included: they're recomputed with the model
@@ -309,7 +327,7 @@ fn index_prune(yes: bool) -> Result<(), Failure> {
                 .into(),
         ));
     }
-    let mut core = Aigrep::open(env())?;
+    let mut core = rebuild::open(yes)?;
     println!("{}", update_index(&mut core, false)?);
     let removed = core.removed_count()?;
     if removed > 0 && !yes {
@@ -329,11 +347,11 @@ fn index_prune(yes: bool) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Brings the index up to date, or starts it over: the start of the summary line
+/// Brings the index up to date, or starts it over (after [`rebuild::confirm`]): the start of the summary line
 /// (`indexed · 3 files read · …`).
 fn update_index(core: &mut Aigrep, rebuild: bool) -> Result<String, Failure> {
     let (verb, summary) = if rebuild {
-        ("rebuilt", core.rebuild(&mut |_| {})?)
+        ("rebuilt", core.rebuild_dropping_removed(&mut |_| {})?)
     } else {
         ("indexed", core.rescan(&mut |_| {})?)
     };
@@ -411,7 +429,11 @@ fn choose(
 /// `index --semantic`: installs the Semantic model (downloading it once the user confirms),
 /// brings the index up to date and embeds it.
 fn index_semantic(rebuild: bool, named: Option<&str>, yes: bool) -> Result<(), Failure> {
-    let mut core = Aigrep::open(env())?;
+    let mut core = rebuild::open(yes)?;
+    if rebuild {
+        // Before anything is downloaded or installed.
+        rebuild::confirm(&mut core, yes)?;
+    }
     let installed = semantic::installed(core.env())?;
     let pinned = semantic::Pinned::for_env(core.env())?;
     let id = match choose(named, &pinned, installed.as_ref()) {
@@ -501,8 +523,8 @@ fn consent(
 }
 
 /// `index --no-semantic`: deletes the Semantic model and every vector.
-fn index_no_semantic() -> Result<(), Failure> {
-    let mut core = Aigrep::open(env())?;
+fn index_no_semantic(yes: bool) -> Result<(), Failure> {
+    let mut core = rebuild::open(yes)?;
     match core.remove_semantic_model()? {
         Some(status) => println!(
             "semantic search off · deleted the {} Semantic model and its vectors ({})",

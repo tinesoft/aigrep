@@ -154,7 +154,15 @@ impl LinesHome {
     }
 
     pub fn open(&self) -> Aigrep {
-        Aigrep::open_with_adapters(self.fx.env(), LINES).unwrap()
+        self.try_open().unwrap()
+    }
+
+    pub fn try_open(&self) -> aigrep_core::Result<Aigrep> {
+        Aigrep::open_with_adapters(self.fx.env(), LINES)
+    }
+
+    pub fn open_dropping_removed(&self) -> Aigrep {
+        Aigrep::open_dropping_removed_with_adapters(self.fx.env(), LINES).unwrap()
     }
 }
 

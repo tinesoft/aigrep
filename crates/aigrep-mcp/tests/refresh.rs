@@ -239,3 +239,31 @@ async fn a_rescan_that_panics_fails_no_call_and_leaves_no_rescan_running() {
     assert_eq!(out.structured["indexing"], false);
     assert_eq!(out.structured["indexedAt"], serde_json::Value::Null);
 }
+
+#[tokio::test]
+async fn an_index_whose_rebuild_would_drop_removed_sessions_is_refused_and_left_alone() {
+    let fx = Fixture::of(&["cla"]);
+    let gone = ".claude/projects/-tmp-gone/22222222-2222-4222-8222-222222222222.jsonl";
+    let mut core = aigrep_core::Aigrep::open(fx.env()).unwrap();
+    core.rescan(&mut |_| {}).unwrap();
+    std::fs::remove_file(fx.home.path().join(gone)).unwrap();
+    core.rescan(&mut |_| {}).unwrap();
+    drop(core);
+    let db = fx.aigrep_home.path().join("index.db");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.pragma_update(None, "user_version", 7 << 20).unwrap();
+    drop(conn);
+    let before = std::fs::read(&db).unwrap();
+
+    let h = TestServer::on(fx).await;
+    let refused = h
+        .client
+        .call_tool(rmcp::model::CallToolRequestParams::new("list_sources"))
+        .await
+        .unwrap_err()
+        .to_string();
+
+    assert!(refused.contains("1 removed session "), "{refused}");
+    assert!(refused.contains("run `aigrep"), "{refused}");
+    assert!(std::fs::read(&db).unwrap() == before);
+}

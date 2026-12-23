@@ -1,10 +1,17 @@
 use std::fmt;
 
+use crate::rebuild::AtStake;
+
 /// Anything that can go wrong in the core.
 #[derive(Debug)]
 pub enum Error {
     Io(std::io::Error),
     Index(rusqlite::Error),
+    /// The index must be rebuilt, which would drop its removed sessions for good. Nothing was
+    /// changed. [`crate::Aigrep::export_removed`] saves them first;
+    /// [`crate::Aigrep::open_dropping_removed`] or [`crate::Aigrep::rebuild_dropping_removed`]
+    /// goes on once the user has confirmed.
+    WouldDropRemoved(AtStake),
     /// The free text of a regex-mode query is not a valid pattern.
     InvalidRegex(String),
     /// A semantic-mode query, while no Semantic model is installed.
@@ -23,6 +30,10 @@ impl fmt::Display for Error {
         match self {
             Error::Io(e) => write!(f, "{e}"),
             Error::Index(e) => write!(f, "index: {e}"),
+            Error::WouldDropRemoved(at_stake) => write!(
+                f,
+                "{at_stake}: run `aigrep index --rebuild` in a terminal to choose what to do"
+            ),
             Error::InvalidRegex(e) => write!(f, "invalid regex: {e}"),
             Error::SemanticOff => f.write_str(SEMANTIC_OFF),
             Error::Semantic(e) => write!(f, "semantic model: {e}"),

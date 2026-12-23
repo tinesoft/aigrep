@@ -10,9 +10,10 @@ The Index is still never migrated: a change of format (the schema, or the redact
 changes with any new or edited secret pattern) still deletes it and rebuilds it from the stores, and a
 rebuild can't bring back sessions the stores no longer hold. So a rebuild that would drop removed
 sessions never runs silently. An interactive `aigrep` launch stops on a modal that offers to export
-them first; `aigrep index --rebuild` asks too; `aigrep-mcp` and every other non-interactive command
-refuse and leave the Index untouched, unless `--yes` is given. With no removed sessions, rebuilds stay
-silent as before.
+them first; `aigrep index --rebuild` and the other headless commands ask too; without a terminal they
+refuse and leave the Index untouched, unless `--yes` is given; `aigrep-mcp` always refuses. With no
+removed sessions, rebuilds stay silent as before. An Index too damaged to tell is refused as well,
+rather than taken for one without removed sessions.
 
 ## Considered options
 
