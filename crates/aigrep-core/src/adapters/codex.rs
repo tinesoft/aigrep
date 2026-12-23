@@ -17,7 +17,7 @@ use super::common::{
     append, between, by_use, mtime, parse_ts, split_fences, str_at, ParseErrors,
     SUBAGENT_RESUME_OFF,
 };
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -110,26 +110,37 @@ impl Adapter for Codex {
         let (path, text) = match load(&file.path) {
             Ok(loaded) => loaded,
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
         let mut rollout = Rollout::default();
         let mut errors = ParseErrors::default();
         rollout.parse(&text, &mut errors);
-        errors.report(out);
+        // Without its meta record, the id is a guess from the file's name.
+        let meta_id = rollout.meta.as_ref().and_then(|m| str_at(m, "id"));
+        errors.report(Lost::unless(meta_id.is_some()), out);
         match &rollout.meta {
-            None => out.warning(AdapterWarning::UnknownSchema {
-                version: "rollout without session_meta".into(),
-            }),
+            None => out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "rollout without session_meta".into(),
+                },
+                Lost::Unknown,
+            ),
             Some(meta) => match str_at(meta, "history_mode") {
                 None | Some("legacy" | "paginated") => {}
-                Some(mode) => out.warning(AdapterWarning::UnknownSchema {
-                    version: format!("history_mode {mode}"),
-                }),
+                Some(mode) => out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: format!("history_mode {mode}"),
+                    },
+                    Lost::unless(meta_id.is_some()),
+                ),
             },
         }
         let meta = rollout.meta.take().unwrap_or(Value::Null);

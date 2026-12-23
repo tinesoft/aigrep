@@ -20,7 +20,7 @@ use crate::adapters::common::{
     append, by_use, dedup_paths, mtime, split_fences, stamp, str_at, ParseErrors, StampCache,
 };
 use crate::adapters::formats::vscode;
-use crate::adapters::{AdapterWarning, Listing, Sink, StoreFile};
+use crate::adapters::{AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{HarnessId, Message, Role, Session, SessionKey, SessionKind};
 use crate::Env;
 
@@ -93,16 +93,19 @@ pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: 
             },
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 Err(())
             }
         }
     };
     let (Ok(ui), Ok(api), Ok(meta)) = (load(UI), load(API), load("task_metadata.json")) else {
-        return errors.report(out);
+        return errors.report(Lost::Unknown, out);
     };
     let item = dir
         .parent()
@@ -137,7 +140,7 @@ pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: 
             if errors.count == 0 {
                 errors.add(|| format!("{id}: no list of messages"));
             }
-            return errors.report(out);
+            return errors.report(Lost::Unknown, out);
         }
     }
 
@@ -207,7 +210,7 @@ pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: 
         resume_off: None,
         messages: t.messages,
     });
-    errors.report(out);
+    errors.report(Lost::Nothing, out);
 }
 
 type History = Arc<HashMap<String, Value>>;

@@ -17,7 +17,7 @@ use super::common::{
     append, by_use, mtime, parse_ts, read_beside, read_jsonl, split_fences, str_at, tool_text,
     ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -100,18 +100,24 @@ impl Adapter for CopilotCli {
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
         if file.path.file_name().is_some_and(|n| n != EVENTS) {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: "legacy flat session transcript".into(),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "legacy flat session transcript".into(),
+                },
+                Lost::Unknown,
+            );
             return;
         }
         let text = match fs::read(&file.path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
@@ -120,14 +126,22 @@ impl Adapter for CopilotCli {
         let mut errors = ParseErrors::default();
         read_jsonl(&text, &mut errors, |r| log.event(r));
         log.flush();
-        errors.report(out);
+        // Only its first event names the session for sure.
+        let lost = Lost::unless(log.id.is_some());
+        errors.report(lost.clone(), out);
         match log.version {
-            None => out.warning(AdapterWarning::UnknownSchema {
-                version: "events without session.start".into(),
-            }),
-            Some(v) if !KNOWN_VERSIONS.contains(&v) => out.warning(AdapterWarning::UnknownSchema {
-                version: format!("event format {v}"),
-            }),
+            None => out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "events without session.start".into(),
+                },
+                Lost::Unknown,
+            ),
+            Some(v) if !KNOWN_VERSIONS.contains(&v) => out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("event format {v}"),
+                },
+                lost,
+            ),
             Some(_) => {}
         }
         let Ok(ws) = read_beside(&dir.join("workspace.yaml"), out) else {

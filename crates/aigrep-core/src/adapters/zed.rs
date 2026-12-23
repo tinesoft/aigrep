@@ -4,7 +4,7 @@
 //!
 //! See `.scratch/aigrep/research/harness-store-zed.md`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
@@ -14,7 +14,7 @@ use super::common::{
     append, base_dir, by_use, col_or_null, columns, dedup_paths, mtime, open_db, parse_ts, str_at,
     text_of, ParseErrors, Transcript,
 };
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, ResumeSpec, Role, Session, SessionKey, SessionKind, StoreDesc,
     Support,
@@ -73,9 +73,12 @@ impl Adapter for Zed {
         };
         let cols = columns(&conn, "threads");
         if cols.is_empty() {
-            return out.warning(AdapterWarning::UnknownSchema {
-                version: "Zed database without a threads table".into(),
-            });
+            return out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "Zed database without a threads table".into(),
+                },
+                Lost::Unknown,
+            );
         }
         let sql = format!(
             "SELECT id, summary, updated_at, data_type, data, {}, {}, {}, {} FROM threads ORDER BY id",
@@ -104,35 +107,45 @@ impl Adapter for Zed {
         let rows = match rows {
             Ok(rows) => rows,
             Err(e) => {
-                return out.warning(AdapterWarning::UnknownSchema {
-                    version: format!("Zed threads table: {e}"),
-                })
+                return out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: format!("Zed threads table: {e}"),
+                    },
+                    Lost::Unknown,
+                )
             }
         };
         drop(conn);
         let mut errors = ParseErrors::default();
-        let mut versions = BTreeSet::new();
+        let mut corrupt = BTreeSet::new();
+        // Unknown versions, and the threads of each.
+        let mut versions: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for row in rows {
             let thread = match decode(&row) {
                 Ok(t) => t,
                 Err(e) => {
                     errors.add(|| format!("thread {}: {e}", row.id));
+                    corrupt.insert(row.id);
                     continue;
                 }
             };
             match str_at(&thread, "version") {
                 Some(VERSION) => out.session(session(row, &thread, file)),
                 other => {
-                    versions.insert(other.unwrap_or("none").to_owned());
+                    let version = other.unwrap_or("none").to_owned();
+                    versions.entry(version).or_default().insert(row.id);
                 }
             }
         }
-        for v in versions {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("Zed thread version {v}"),
-            });
+        for (v, ids) in versions {
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("Zed thread version {v}"),
+                },
+                Lost::Sessions(ids),
+            );
         }
-        errors.report(out);
+        errors.report(Lost::Sessions(corrupt), out);
     }
 }
 

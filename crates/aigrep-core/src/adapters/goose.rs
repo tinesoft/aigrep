@@ -16,7 +16,7 @@ use super::common::{
     append, base_dir, by_use, col_or_null, columns, dedup_paths, mtime, open_db, parse_ts, str_at,
     text_of, ParseErrors, Transcript, SUBAGENT_RESUME_OFF,
 };
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, ResumeSpec, Role, Session, SessionKey, SessionKind, StoreDesc,
     Support,
@@ -136,9 +136,12 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
     };
     let cols = columns(&conn, "sessions");
     if cols.is_empty() || columns(&conn, "messages").is_empty() {
-        return out.warning(AdapterWarning::UnknownSchema {
-            version: "goose database without sessions/messages tables".into(),
-        });
+        return out.warning(
+            AdapterWarning::UnknownSchema {
+                version: "goose database without sessions/messages tables".into(),
+            },
+            Lost::Unknown,
+        );
     }
     let version: i64 = conn
         .query_row("SELECT MAX(version) FROM schema_version", [], |r| {
@@ -147,27 +150,38 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
         .ok()
         .flatten()
         .unwrap_or(0);
-    if version > SCHEMA {
-        out.warning(AdapterWarning::UnknownSchema {
-            version: format!("goose schema {version}"),
-        });
-    }
     let mut errors = ParseErrors::default();
-    if let Err(e) = read_sessions(&conn, &cols, file, &mut errors, out) {
-        out.warning(AdapterWarning::UnknownSchema {
-            version: format!("goose schema {version}: {e}"),
-        });
+    let read = read_sessions(&conn, &cols, file, &mut errors, out);
+    if version > SCHEMA {
+        // A newer schema can keep its sessions elsewhere: finding none proves nothing.
+        let lost = Lost::unless(read.as_ref().is_ok_and(|n| *n > 0));
+        out.warning(
+            AdapterWarning::UnknownSchema {
+                version: format!("goose schema {version}"),
+            },
+            lost,
+        );
     }
-    errors.report(out);
+    if let Err(e) = read {
+        out.warning(
+            AdapterWarning::UnknownSchema {
+                version: format!("goose schema {version}: {e}"),
+            },
+            Lost::Unknown,
+        );
+    }
+    // A message that isn't JSON is left out of its session, never the session.
+    errors.report(Lost::Nothing, out);
 }
 
+/// Gives every session; returns how many the database holds, hidden ones included.
 fn read_sessions(
     conn: &rusqlite::Connection,
     cols: &[String],
     file: &StoreFile,
     errors: &mut ParseErrors,
     out: &mut dyn Sink,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<usize> {
     let c = |n| col_or_null(cols, n);
     let sql = format!(
         "SELECT id, {}, {}, {}, working_dir, created_at, updated_at, {}, {} FROM sessions ORDER BY id",
@@ -204,6 +218,7 @@ fn read_sessions(
          WHERE session_id = ?1 ORDER BY created_timestamp, id",
         col_or_null(&columns(conn, "messages"), "metadata_json"),
     ))?;
+    let found = heads.len();
     for head in heads {
         if head.kind.as_deref() == Some("hidden") {
             continue;
@@ -228,7 +243,7 @@ fn read_sessions(
         }
         out.session(session(head, b, file));
     }
-    Ok(())
+    Ok(found)
 }
 
 /// A pre-1.10 session file: a metadata line, then one message object per line.
@@ -236,10 +251,13 @@ fn read_jsonl(file: &StoreFile, out: &mut dyn Sink) {
     let text = match fs::read_to_string(&file.path) {
         Ok(t) => t,
         Err(e) => {
-            return out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            })
+            return out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            )
         }
     };
     let name = file_name(&file.path);
@@ -255,7 +273,7 @@ fn read_jsonl(file: &StoreFile, out: &mut dyn Sink) {
         Ok(v) => v,
         Err(e) => {
             errors.add(|| format!("{name}:1: {e}"));
-            return errors.report(out);
+            return errors.report(Lost::Unknown, out);
         }
     };
     let mut b = Builder::default();
@@ -297,7 +315,7 @@ fn read_jsonl(file: &StoreFile, out: &mut dyn Sink) {
         parent: None,
     };
     out.session(session(head, b, file));
-    errors.report(out);
+    errors.report(Lost::Nothing, out);
 }
 
 /// Builds the transcript from content blocks, attaching each tool response to its request.

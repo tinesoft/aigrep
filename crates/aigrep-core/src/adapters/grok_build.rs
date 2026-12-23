@@ -20,7 +20,7 @@ use super::common::{
     ParseErrors, SUBAGENT_RESUME_OFF,
 };
 use super::listing::entries;
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -103,23 +103,32 @@ impl Adapter for GrokBuild {
             .filter(|n| !n.starts_with('.'))
             .collect();
         if !unknown.is_empty() {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("unknown session files: {}", unknown.join(", ")),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("unknown session files: {}", unknown.join(", ")),
+                },
+                Lost::Nothing,
+            );
         }
         if file.path.file_name().is_some_and(|n| n != UPDATES) {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("session without {UPDATES}"),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("session without {UPDATES}"),
+                },
+                Lost::Unknown,
+            );
             return;
         }
         let text = match fs::read(&file.path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
@@ -137,7 +146,7 @@ impl Adapter for GrokBuild {
         };
         read_jsonl(&text, &mut errors, |r| log.update(r));
         log.flush();
-        errors.report(out);
+        errors.report(Lost::unless(str_at(info, "id").is_some()), out);
 
         let Some(id) = str_at(info, "id")
             .map(str::to_owned)

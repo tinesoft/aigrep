@@ -16,7 +16,7 @@ use serde_json::Value;
 use super::common::{
     append, by_use, mtime, parse_ts, read_jsonl, split_fences, str_at, tool_text, ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -107,21 +107,27 @@ impl Adapter for QwenCode {
         let text = match fs::read(&file.path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
         let mut chat = Chat::default();
         let mut errors = ParseErrors::default();
         read_jsonl(&text, &mut errors, |r| chat.record(r));
-        errors.report(out);
+        errors.report(Lost::unless(chat.id.is_some()), out);
         if let Some(header) = chat.managed {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("managed transcript ({header})"),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("managed transcript ({header})"),
+                },
+                Lost::Unknown,
+            );
             return;
         }
         let stem = file

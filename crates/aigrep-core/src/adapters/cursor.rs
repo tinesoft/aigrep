@@ -26,7 +26,7 @@ use super::common::{
 };
 use super::formats::vscode::{item, text_of, uri_path, user_dirs, workspace_folder, DbCache};
 use super::listing::entries;
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -125,9 +125,12 @@ impl Adapter for Cursor {
         if file.sqlite {
             read_cli(file, out);
         } else if file.path.extension().is_some_and(|e| e == "txt") {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: "legacy .txt agent transcript".into(),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "legacy .txt agent transcript".into(),
+                },
+                Lost::Unknown,
+            );
         } else {
             read_transcript(file, env, out);
         }
@@ -388,10 +391,13 @@ fn read_transcript(file: &StoreFile, env: &Env, out: &mut dyn Sink) {
     let text = match fs::read_to_string(&file.path) {
         Ok(text) => text,
         Err(e) => {
-            return out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            })
+            return out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            )
         }
     };
     let mut errors = ParseErrors::default();
@@ -424,7 +430,7 @@ fn read_transcript(file: &StoreFile, env: &Env, out: &mut dyn Sink) {
             }
         }
     }
-    errors.report(out);
+    errors.report(Lost::unless(!b.messages.is_empty()), out);
     if b.messages.is_empty() {
         return;
     }
@@ -575,10 +581,13 @@ fn hex_decode(text: &str) -> Option<Vec<u8>> {
 
 fn read_cli(file: &StoreFile, out: &mut dyn Sink) {
     let unreadable = |out: &mut dyn Sink, why: String| {
-        out.warning(AdapterWarning::StoreUnreadable {
-            path: file.path.clone(),
-            why,
-        })
+        out.warning(
+            AdapterWarning::StoreUnreadable {
+                path: file.path.clone(),
+                why,
+            },
+            Lost::Unknown,
+        )
     };
     let opened = match &file.snapshot {
         Some(copy) => Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE),
@@ -598,9 +607,12 @@ fn read_cli(file: &StoreFile, out: &mut dyn Sink) {
             }),
             Err(rusqlite::Error::QueryReturnedNoRows) => None,
             Err(e) => {
-                return out.warning(AdapterWarning::UnknownSchema {
-                    version: format!("cursor store.db: {e}"),
-                })
+                return out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: format!("cursor store.db: {e}"),
+                    },
+                    Lost::Unknown,
+                )
             }
         };
     let blobs: Vec<(String, Vec<u8>)> = match conn
@@ -619,9 +631,12 @@ fn read_cli(file: &StoreFile, out: &mut dyn Sink) {
         }) {
         Ok(blobs) => blobs,
         Err(e) => {
-            return out.warning(AdapterWarning::UnknownSchema {
-                version: format!("cursor store.db: {e}"),
-            })
+            return out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("cursor store.db: {e}"),
+                },
+                Lost::Unknown,
+            )
         }
     };
     let mut errors = ParseErrors::default();
@@ -693,7 +708,8 @@ fn read_cli(file: &StoreFile, out: &mut dyn Sink) {
             }
         }
     }
-    errors.report(out);
+    let given = !b.messages.is_empty() && str_at(&meta, "agentId").is_some();
+    errors.report(Lost::unless(given), out);
     if b.messages.is_empty() {
         return;
     }

@@ -21,7 +21,7 @@ use serde_json::Value;
 use super::common::ParseErrors;
 use super::common::{append, by_use, mtime, split_fences, str_at};
 use super::formats::vscode::{item, uri_path, user_dirs, workspace_folder, DbCache};
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -132,10 +132,13 @@ impl Adapter for CopilotVsCode {
         let text = match fs::read_to_string(&file.path) {
             Ok(text) => text,
             Err(e) => {
-                return out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                })
+                return out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                )
             }
         };
         let mut errors = ParseErrors::default();
@@ -151,13 +154,18 @@ impl Adapter for CopilotVsCode {
                 }
             }
         };
-        errors.report(out);
-        let Some(data) = data else { return };
+        let Some(data) = data else {
+            return errors.report(Lost::Unknown, out);
+        };
         let version = data.get("version").and_then(Value::as_u64).unwrap_or(1);
         if !VERSIONS.contains(&version) {
-            return out.warning(AdapterWarning::UnknownSchema {
-                version: format!("chat session version {version}"),
-            });
+            errors.report(Lost::Unknown, out);
+            return out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("chat session version {version}"),
+                },
+                Lost::Unknown,
+            );
         }
         // `chatSessions/` (or `emptyWindowChatSessions/`) sits in the workspace (or global)
         // storage dir, next to its `state.vscdb` and `workspace.json`.
@@ -178,10 +186,12 @@ impl Adapter for CopilotVsCode {
             .get("workingDirectory")
             .and_then(uri_path)
             .or_else(|| storage.and_then(workspace_folder));
-        let Some(session) = to_session(&data, id, file, project, title) else {
-            return;
-        };
-        out.session(session);
+        let session = to_session(&data, id, file, project, title);
+        let named = str_at(&data, "sessionId").is_some();
+        errors.report(Lost::unless(named && session.is_some()), out);
+        if let Some(session) = session {
+            out.session(session);
+        }
     }
 }
 
@@ -244,9 +254,12 @@ fn replay(text: &str, name: &str, errors: &mut ParseErrors, out: &mut dyn Sink) 
         }
     }
     if let Some(kind) = unknown {
-        out.warning(AdapterWarning::UnknownSchema {
-            version: format!("chat mutation kind {kind}"),
-        });
+        out.warning(
+            AdapterWarning::UnknownSchema {
+                version: format!("chat mutation kind {kind}"),
+            },
+            Lost::unless(root.is_some()),
+        );
     }
     root
 }

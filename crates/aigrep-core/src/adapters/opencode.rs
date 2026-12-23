@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::common::{entries_beside, json_beside, str_at, ParseErrors, Unread};
 use super::formats::opencode_db::{read_db, v1_session, Head, Target};
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{AdapterInfo, Family, HarnessId, ResumeSpec, StoreDesc, Support};
 use crate::Env;
 
@@ -103,14 +103,17 @@ fn read_legacy(file: &StoreFile, out: &mut dyn Sink) {
             Ok(v) => v,
             Err(e) => {
                 errors.add(|| format!("{}: {e}", name(&file.path)));
-                return errors.report(out);
+                return errors.report(Lost::Unknown, out);
             }
         },
         Err(e) => {
-            return out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            })
+            return out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            )
         }
     };
     let Some(storage) = file.path.ancestors().nth(3) else {
@@ -163,7 +166,7 @@ fn read_legacy(file: &StoreFile, out: &mut dyn Sink) {
         source_path: &file.path,
     };
     out.session(v1_session(head, messages, &target));
-    errors.report(out);
+    errors.report(Lost::Nothing, out);
 }
 
 /// Every JSON file in `dir`, parsed.

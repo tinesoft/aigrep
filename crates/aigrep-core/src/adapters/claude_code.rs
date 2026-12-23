@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{append, between, split_fences, str_at, ParseErrors, SUBAGENT_RESUME_OFF};
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -72,23 +72,31 @@ impl Adapter for ClaudeCode {
         let text = match fs::read(&file.path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
         let mut transcript = Transcript::default();
         let mut errors = ParseErrors::default();
         transcript.parse(&text, &mut errors);
+        // Its one session is named after the file.
+        let none = transcript.messages.is_empty() && transcript.first_cwd.is_none();
         if errors.count > 0 {
-            out.warning(AdapterWarning::ParseErrors {
-                count: errors.count,
-                first: errors.first,
-            });
+            out.warning(
+                AdapterWarning::ParseErrors {
+                    count: errors.count,
+                    first: errors.first,
+                },
+                Lost::unless(!none),
+            );
         }
-        if transcript.messages.is_empty() && transcript.first_cwd.is_none() {
+        if none {
             return;
         }
 

@@ -17,12 +17,10 @@ use std::time::Duration;
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row};
 
 use crate::adapters::snapshot::{sidecar, Snapshot};
-use crate::adapters::{discover, read_store, Adapter, Collect, Missing, StoreFile};
+use crate::adapters::{discover, read_store, Adapter, Collect, Lost, Missing, StoreFile};
 use crate::config::{Config, Removed};
 use crate::export::{self, ExportOptions};
-use crate::index::{
-    file_key, is_partial, path_text, rescan_key, schema_of, Key, FIRST_SCHEMA_WITH_REMOVED,
-};
+use crate::index::{file_key, path_text, rescan_key, schema_of, Key, FIRST_SCHEMA_WITH_REMOVED};
 use crate::model::{HarnessId, Message, Role, SessionKey, SessionKind};
 use crate::query::{time, SessionSummary};
 use crate::{Env, Error, Result};
@@ -434,10 +432,13 @@ impl Holdings {
             for session in &sink.sessions {
                 sessions.remove(session.key.id.as_str());
             }
-            if is_partial(&sink.warnings) {
-                for waiting in sessions.values_mut() {
-                    waiting.unreadable |= waiting.on.contains(&path);
-                }
+            for (id, waiting) in &mut sessions {
+                let may_hold = match &sink.lost {
+                    // It says nothing about sessions the index read elsewhere.
+                    Lost::Unknown => waiting.on.contains(&path),
+                    lost => lost.may_hold(id),
+                };
+                waiting.unreadable |= may_hold;
             }
         }
         sessions

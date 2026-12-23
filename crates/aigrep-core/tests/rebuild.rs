@@ -437,11 +437,12 @@ fn before_removed_sessions(db: &Path) {
     conn.execute_batch(
         "DROP INDEX sessions_removed;
          ALTER TABLE sessions DROP COLUMN removed;
-         ALTER TABLE store_files DROP COLUMN gone;",
+         ALTER TABLE store_files DROP COLUMN gone;
+         ALTER TABLE store_files DROP COLUMN lost;",
     )
     .unwrap();
-    drop(conn);
-    bump(db, -NEXT_SCHEMA);
+    conn.pragma_update(None, "user_version", 6 * NEXT_SCHEMA)
+        .unwrap();
 }
 
 #[test]

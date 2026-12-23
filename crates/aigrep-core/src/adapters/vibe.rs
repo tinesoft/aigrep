@@ -23,7 +23,7 @@ use serde_json::Value;
 use super::common::{
     append, by_use, mtime, parse_ts, split_fences, str_at, tool_text, ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -162,11 +162,11 @@ impl Adapter for Vibe {
             Err(Problem::Io(path, e)) => return unreadable(out, path, e),
             Err(Problem::Json(what)) => {
                 errors.add(|| what);
-                errors.report(out);
+                errors.report(Lost::Unknown, out);
                 return;
             }
             Err(Problem::Schema(version)) => {
-                return out.warning(AdapterWarning::UnknownSchema { version })
+                return out.warning(AdapterWarning::UnknownSchema { version }, Lost::Unknown)
             }
         };
         let mut t = Transcript::new(&meta);
@@ -190,26 +190,32 @@ impl Adapter for Vibe {
                 Err(Problem::Io(path, e)) => return unreadable(out, path, e),
                 Err(Problem::Json(what)) => {
                     errors.add(|| what);
-                    return errors.report(out);
+                    return errors.report(Lost::Unknown, out);
                 }
                 Err(Problem::Schema(version)) => {
-                    return out.warning(AdapterWarning::UnknownSchema { version })
+                    return out.warning(AdapterWarning::UnknownSchema { version }, Lost::Unknown)
                 }
             }
         }
-        errors.report(out);
+        errors.report(Lost::Nothing, out);
         if t.encrypted > 0 {
-            out.warning(AdapterWarning::Encrypted { count: t.encrypted });
+            out.warning(
+                AdapterWarning::Encrypted { count: t.encrypted },
+                Lost::Nothing,
+            );
         }
         out.session(t.session(file, dir, &meta));
     }
 }
 
 fn unreadable(out: &mut dyn Sink, path: PathBuf, e: io::Error) {
-    out.warning(AdapterWarning::StoreUnreadable {
-        path,
-        why: e.to_string(),
-    });
+    out.warning(
+        AdapterWarning::StoreUnreadable {
+            path,
+            why: e.to_string(),
+        },
+        Lost::Unknown,
+    );
 }
 
 enum Problem {

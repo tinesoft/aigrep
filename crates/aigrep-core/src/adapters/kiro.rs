@@ -26,7 +26,7 @@ use super::common::{
     SUBAGENT_RESUME_OFF,
 };
 use super::tool_calls::{args_value, tool_call};
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -248,10 +248,13 @@ fn read_text(file: &StoreFile, path: &Path, out: &mut dyn Sink) -> Option<String
     match fs::read(path) {
         Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             None
         }
     }
@@ -500,10 +503,11 @@ fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
         };
         session(file, "v3", head, b)
     };
+    let named = sub || str_at(&meta, "id").is_some();
+    errors.report(Lost::unless(named && s.is_some()), out);
     if let Some(s) = s {
         out.session(s);
     }
-    errors.report(out);
 }
 
 // --- CLI 2.x: sessions/cli/<id>.{json,jsonl} -------------------------------------------------
@@ -569,10 +573,12 @@ fn read_cli2(file: &StoreFile, out: &mut dyn Sink) {
         started: time(meta.get("created_at")),
         updated: time(meta.get("updated_at")),
     };
-    if let Some(s) = session(file, "cli2", head, b) {
+    let s = session(file, "cli2", head, b);
+    let named = str_at(&meta, "session_id").is_some();
+    errors.report(Lost::unless(named && s.is_some()), out);
+    if let Some(s) = s {
         out.session(s);
     }
-    errors.report(out);
 }
 
 // --- CLI SQLite: conversations (1.x) and conversations_v2 (2.x) ------------------------------
@@ -586,10 +592,13 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
     let conn = match opened {
         Ok(c) => c,
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             return;
         }
     };
@@ -603,12 +612,16 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
     };
     let (v1, v2) = (has("conversations"), has("conversations_v2"));
     if !v1 && !v2 {
-        out.warning(AdapterWarning::UnknownSchema {
-            version: "kiro-cli database without conversation tables".into(),
-        });
+        out.warning(
+            AdapterWarning::UnknownSchema {
+                version: "kiro-cli database without conversation tables".into(),
+            },
+            Lost::Unknown,
+        );
         return;
     }
     let mut errors = ParseErrors::default();
+    let mut lost = Lost::Nothing;
     // (cwd, id, value, created ms, updated ms)
     type Row = (String, Option<String>, String, Option<i64>, Option<i64>);
     let queries: [(bool, &'static str, &str); 2] = [
@@ -631,9 +644,12 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
         }) {
             Ok(rows) => rows,
             Err(e) => {
-                out.warning(AdapterWarning::UnknownSchema {
-                    version: format!("kiro-cli {store} table: {e}"),
-                });
+                out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: format!("kiro-cli {store} table: {e}"),
+                    },
+                    Lost::Unknown,
+                );
                 continue;
             }
         };
@@ -642,12 +658,14 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
                 Ok(v) => v,
                 Err(e) => {
                     errors.add(|| format!("{store} row {}: {e}", id.as_deref().unwrap_or(&cwd)));
+                    lost.add(id.map_or(Lost::Unknown, Lost::session));
                     continue;
                 }
             };
             let Some(id) = id.or_else(|| str_at(&value, "conversation_id").map(str::to_owned))
             else {
                 errors.add(|| format!("{store} row {cwd}: no conversation id"));
+                lost.add(Lost::Unknown);
                 continue;
             };
             let model = value
@@ -666,6 +684,7 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
             }
             if b.messages.is_empty() && history.is_none_or(|h| !h.is_empty()) {
                 errors.add(|| format!("{store} row {id}: a history in an unknown format"));
+                lost.add(Lost::session(id));
                 continue;
             }
             let ms = |v: Option<i64>| v.and_then(|v| Utc.timestamp_millis_opt(v).single());
@@ -682,7 +701,7 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
             }
         }
     }
-    errors.report(out);
+    errors.report(lost, out);
 }
 
 /// One `ConversationState.history` entry (Amazon Q CLI shape): a user message (prompt or tool
@@ -741,7 +760,7 @@ fn read_json(file: &StoreFile, out: &mut dyn Sink) -> Option<Value> {
         Err(e) => {
             let mut errors = ParseErrors::default();
             errors.add(|| format!("{}: {e}", file_name(&file.path)));
-            errors.report(out);
+            errors.report(Lost::Unknown, out);
             None
         }
     }

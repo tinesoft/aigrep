@@ -75,9 +75,11 @@ without the user's confirmation.
   cleanup and the removed count cover every removed session, hidden ones included.
 - Not removed: sessions of a store file aigrep can't read (no permission, a failed snapshot copy, a
   format the adapter no longer understands). They stay as they are, under `delete` too, and every
-  rescan tries the file again. The same goes for a file read only in part: any warning on a read means
-  it may hold more sessions than it gave, so the others stay. A session deleted from such a file is
-  only marked removed once the file reads without a warning.
+  rescan tries the file again. The same goes for the sessions a read may have left out. The adapter
+  says which with each warning: none (a schema newer than aigrep knows, whose sessions all read), some
+  (Zed's threads of an unknown version, or corrupt), or that it can't tell, and then every session the
+  file didn't give stays. A session deleted from the file is only marked removed when it isn't one of
+  those.
 - Not removed: sessions in a folder aigrep can't list, or whose place a setting gives that can't be read
   (`config.toml`, Vibe's `save_dir`). "Couldn't look" is never "nothing there".
 - A store file that can't be read is tried again at every rescan, whatever the Index holds of it.

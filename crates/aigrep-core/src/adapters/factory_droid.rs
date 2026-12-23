@@ -14,7 +14,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{append, mtime, parse_ts, split_fences, str_at, tool_text, ParseErrors};
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -77,10 +77,13 @@ impl Adapter for FactoryDroid {
         let text = match fs::read(&file.path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
@@ -88,11 +91,15 @@ impl Adapter for FactoryDroid {
         let mut t = Transcript::default();
         let mut errors = ParseErrors::default();
         t.parse(&text, &name, &mut errors);
-        errors.report(out);
+        let id = t.header.as_ref().and_then(|h| str_at(h, "id"));
+        errors.report(Lost::unless(id.is_some()), out);
         if t.header.is_none() && !t.any_message {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("{name}: no session_start and no message"),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("{name}: no session_start and no message"),
+                },
+                Lost::Unknown,
+            );
             return;
         }
         let header = t.header.take().unwrap_or(Value::Null);

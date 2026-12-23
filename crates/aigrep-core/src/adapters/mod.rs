@@ -1,5 +1,6 @@
 //! Harness adapters: one per harness, behind a small trait, listed in a static registry.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -89,10 +90,59 @@ impl AdapterWarning {
     }
 }
 
+/// The sessions of a store file that a read may have left out: they may still be in it, so nobody
+/// may take them for removed ones.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lost {
+    /// None: the sessions given are all the file holds.
+    #[default]
+    Nothing,
+    /// At most the ones with these ids.
+    Sessions(BTreeSet<String>),
+    /// Nobody can tell which.
+    Unknown,
+}
+
+impl Lost {
+    /// For a store file of one session: nothing once the read `gave` it, under the id it always
+    /// has.
+    pub(crate) fn unless(gave: bool) -> Self {
+        if gave {
+            Lost::Nothing
+        } else {
+            Lost::Unknown
+        }
+    }
+
+    /// The session `id`, and no other.
+    pub(crate) fn session(id: String) -> Self {
+        Lost::Sessions(BTreeSet::from([id]))
+    }
+
+    /// Whether the file may still hold the session `id`, which the read didn't give.
+    pub(crate) fn may_hold(&self, id: &str) -> bool {
+        match self {
+            Lost::Nothing => false,
+            Lost::Sessions(ids) => ids.contains(id),
+            Lost::Unknown => true,
+        }
+    }
+
+    pub(crate) fn add(&mut self, more: Lost) {
+        match (&mut *self, more) {
+            (Lost::Unknown, _) | (_, Lost::Nothing) => {}
+            (Lost::Sessions(ids), Lost::Sessions(more)) => ids.extend(more),
+            (_, more) => *self = more,
+        }
+    }
+}
+
 /// Receives what an adapter reads from one store file.
 pub trait Sink {
     fn session(&mut self, session: Session);
-    fn warning(&mut self, warning: AdapterWarning);
+    /// What the adapter couldn't read or didn't understand, and the sessions that cost. When in
+    /// doubt, [`Lost::Unknown`].
+    fn warning(&mut self, warning: AdapterWarning, lost: Lost);
 }
 
 /// A sink that keeps everything, for tests and tools.
@@ -100,14 +150,17 @@ pub trait Sink {
 pub struct Collect {
     pub sessions: Vec<Session>,
     pub warnings: Vec<AdapterWarning>,
+    /// What the warnings lost, together.
+    pub lost: Lost,
 }
 
 impl Sink for Collect {
     fn session(&mut self, session: Session) {
         self.sessions.push(session);
     }
-    fn warning(&mut self, warning: AdapterWarning) {
+    fn warning(&mut self, warning: AdapterWarning, lost: Lost) {
         self.warnings.push(warning);
+        self.lost.add(lost);
     }
 }
 
@@ -118,9 +171,9 @@ pub trait Adapter: Sync {
     /// remembers the ones that couldn't be; call it through [`discover`].
     fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile>;
     /// Reads one store file. A parse error skips a record or a session, never the adapter, but
-    /// leaves a warning: the sessions of a file read without one are all it holds. When a file
-    /// next to it that a session needs can't be read, it leaves the session out, with a
-    /// [`AdapterWarning::StoreUnreadable`], rather than emit part of it.
+    /// leaves a warning, which says what it [`Lost`]: every other session of the file is given.
+    /// When a file next to it that a session needs can't be read, it leaves the session out, with
+    /// a [`AdapterWarning::StoreUnreadable`], rather than give part of it.
     fn read(&self, file: &StoreFile, env: &Env, out: &mut dyn Sink);
     /// Folders a watcher follows recursively for new and changed store files. Empty (the
     /// default) lets the core derive them from the files `discover` finds.
@@ -163,10 +216,13 @@ pub fn read_store(adapter: &dyn Adapter, file: &StoreFile, env: &Env, out: &mut 
             copy.snapshot = Some(snap.db().to_path_buf());
             adapter.read(&copy, env, out);
         }
-        Err(e) => out.warning(AdapterWarning::StoreUnreadable {
-            path: file.path.clone(),
-            why: format!("snapshot copy failed: {e}"),
-        }),
+        Err(e) => out.warning(
+            AdapterWarning::StoreUnreadable {
+                path: file.path.clone(),
+                why: format!("snapshot copy failed: {e}"),
+            },
+            Lost::Unknown,
+        ),
     }
 }
 

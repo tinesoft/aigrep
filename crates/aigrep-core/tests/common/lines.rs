@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use aigrep_core::adapters::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use aigrep_core::adapters::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use aigrep_core::{
     AdapterInfo, Aigrep, AtStake, Env, Family, HarnessId, Message, Query, ResumeSpec, Role,
     Session, SessionKey, SessionKind, StoreDesc, Support,
@@ -57,10 +57,11 @@ impl Adapter for Lines {
         let text = match fs::read_to_string(&file.path) {
             Ok(text) => text,
             Err(e) => {
-                return out.warning(AdapterWarning::StoreUnreadable {
+                let warning = AdapterWarning::StoreUnreadable {
                     path: file.path.clone(),
                     why: e.to_string(),
-                })
+                };
+                return out.warning(warning, Lost::Unknown);
             }
         };
         let mut sessions: Vec<Session> = vec![];

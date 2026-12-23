@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 
 use super::common::{by_use, mtime, split_fences, ParseErrors};
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -80,10 +80,13 @@ impl Adapter for Aider {
         let bytes = match fs::read(&file.path) {
             Ok(b) => b,
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
@@ -94,12 +97,20 @@ impl Adapter for Aider {
         if blocks.is_empty() {
             // Not an Aider history (an empty file is just a fresh one).
             if !text.trim().is_empty() {
-                out.warning(AdapterWarning::UnknownSchema {
-                    version: "no session header".to_owned(),
-                });
+                out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: "no session header".to_owned(),
+                    },
+                    Lost::Unknown,
+                );
             }
             return;
         }
+        // A session whose header can't be read is left out. Other text before the first header
+        // belongs to none.
+        let undated = blocks.iter().any(|b| b.time.is_none());
+        let mut before = text.lines().take_while(|l| header(l).is_none());
+        let garbled = undated || before.any(|l| l.starts_with(HEADER));
         let project = file.path.parent().map(Path::to_path_buf);
         let hash = blake3::hash(file.path.to_string_lossy().as_bytes()).to_hex();
         let end = mtime(&file.path);
@@ -150,7 +161,7 @@ impl Adapter for Aider {
                 messages: transcript.messages,
             });
         }
-        errors.report(out);
+        errors.report(Lost::unless(!garbled), out);
     }
 }
 

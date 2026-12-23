@@ -25,7 +25,7 @@ use super::common::{
 use super::formats::cline_tasks::{
     content_text, discover_tasks, editor_user_dirs, git_branch, read_task, user_words,
 };
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -134,10 +134,13 @@ fn load(path: &Path, errors: &mut ParseErrors, out: &mut dyn Sink) -> Result<Opt
         },
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: path.to_path_buf(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: path.to_path_buf(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             Err(())
         }
     }
@@ -167,18 +170,21 @@ fn read_sdk(file: &StoreFile, out: &mut dyn Sink) {
         load(&manifest_path, &mut errors, out),
         load(&file.path, &mut errors, out),
     ) else {
-        return errors.report(out);
+        return errors.report(Lost::Unknown, out);
     };
     let (manifest, Some(messages)) = (manifest.unwrap_or(Value::Null), messages) else {
-        return errors.report(out);
+        return errors.report(Lost::Unknown, out);
     };
     for (what, v) in [("manifest", &manifest), ("messages", &messages)] {
         match v.get("version").and_then(Value::as_i64) {
             Some(1) | None => {}
             Some(n) => {
-                return out.warning(AdapterWarning::UnknownSchema {
-                    version: format!("cline session {what} v{n}"),
-                })
+                return out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: format!("cline session {what} v{n}"),
+                    },
+                    Lost::Unknown,
+                )
             }
         }
     }
@@ -258,7 +264,8 @@ fn read_sdk(file: &StoreFile, out: &mut dyn Sink) {
         imported_from,
         messages: t.messages,
     });
-    errors.report(out);
+    // The manifest names the session, if it could be read.
+    errors.report(Lost::unless(str_at(&manifest, "session_id").is_some()), out);
 }
 
 #[derive(Default)]

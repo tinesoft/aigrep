@@ -16,7 +16,7 @@ use serde_json::Value;
 use super::common::{
     append, by_use, mtime, percent_decode, split_fences, str_at, tool_text, ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -83,10 +83,13 @@ impl Adapter for Continue {
         let bytes = match fs::read(&file.path) {
             Ok(bytes) => bytes,
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
@@ -96,14 +99,17 @@ impl Adapter for Continue {
             Err(e) => {
                 let mut errors = ParseErrors::default();
                 errors.add(|| format!("{name}: {e}"));
-                errors.report(out);
+                errors.report(Lost::Unknown, out);
                 return;
             }
         };
         let Some(history) = session.get("history").and_then(Value::as_array) else {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("{name}: no history"),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("{name}: no history"),
+                },
+                Lost::Unknown,
+            );
             return;
         };
         // The file name is authoritative, as in Continue's own loader.

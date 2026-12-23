@@ -20,7 +20,9 @@ use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::adapters::snapshot::sidecar;
-use crate::adapters::{discover, read_store, Adapter, AdapterWarning, Collect, Missing, StoreFile};
+use crate::adapters::{
+    discover, read_store, Adapter, AdapterWarning, Collect, Lost, Missing, StoreFile,
+};
 use crate::config::{Config, Removed};
 use crate::model::{AdapterInfo, HarnessId, Session};
 use crate::rebuild::{self, AtStake, Format};
@@ -38,7 +40,7 @@ use crate::{Env, Error, Result};
 ///   `visible`, `source_path`, and `removed` (since schema 7)
 /// - `messages`: `session`, `idx`, `role`, `ts`, `text`, `lang`, `files`
 /// - `store_files`: `harness`, `path`, `mtime`, `size`
-const SCHEMA_VERSION: i32 = 7;
+const SCHEMA_VERSION: i32 = 8;
 
 /// The schema that added `sessions.removed`.
 pub(crate) const FIRST_SCHEMA_WITH_REMOVED: i32 = 7;
@@ -76,6 +78,8 @@ CREATE TABLE store_files (
     size INTEGER NOT NULL,
     -- the adapter warnings of the last read, as JSON (shown in Sources)
     warnings TEXT NOT NULL DEFAULT '[]',
+    -- the sessions the last read may have left out, as JSON (`Lost`)
+    lost TEXT NOT NULL,
     -- no longer found by a rescan; the row stays while it holds removed sessions
     gone INTEGER NOT NULL DEFAULT 0,
     UNIQUE (harness, path)
@@ -270,26 +274,17 @@ struct FileRead {
     key: Option<Key>,
     sessions: Vec<Session>,
     warnings: Vec<AdapterWarning>,
+    /// The sessions it may hold besides `sessions`.
+    lost: Lost,
 }
 
 impl FileRead {
-    /// Whether the file may hold sessions the adapter didn't emit: any warning says it didn't
-    /// understand, or couldn't read, all of it.
-    fn is_partial(&self) -> bool {
-        is_partial(&self.warnings)
-    }
-
     /// Whether something couldn't be read, which can pass without the file changing (a
     /// permission).
     fn failed(&self) -> bool {
         let unreadable = |w: &AdapterWarning| matches!(w, AdapterWarning::StoreUnreadable { .. });
         self.warnings.iter().any(unreadable)
     }
-}
-
-/// See [`FileRead::is_partial`].
-pub(crate) fn is_partial(warnings: &[AdapterWarning]) -> bool {
-    !warnings.is_empty()
 }
 
 impl Index {
@@ -491,6 +486,7 @@ impl Index {
                             key,
                             sessions: sink.sessions,
                             warnings: sink.warnings,
+                            lost: sink.lost,
                         };
                         if tx.send(read).is_err() {
                             return;
@@ -543,9 +539,7 @@ impl Index {
             return Err(e);
         }
         for (harness, file, by) in replaced {
-            if !writer.last_read_was_partial(harness, &by)? {
-                writer.lose_file(harness, file)?;
-            }
+            writer.replace_file(harness, file, &by)?;
         }
         writer.commit()?;
         delete_empty_gone_files(conn)?;
@@ -778,12 +772,47 @@ impl Writer<'_> {
 
     /// Records that a store file is gone: its sessions are removed ones.
     fn lose_file(&mut self, harness: HarnessId, file: i64) -> Result<()> {
-        for (sid, copy) in copies_in(self.conn, file)? {
-            if !copy.removed {
+        self.lose_sessions(harness, copies_in(self.conn, file)?, &Lost::Nothing)?;
+        self.forget_file(file)
+    }
+
+    /// Records that the harness reads the store file at `by` instead of `file`: the sessions of
+    /// `file` are removed ones, except those the last read of `by`, in this rescan or an earlier
+    /// one, may have left out.
+    fn replace_file(&mut self, harness: HarnessId, file: i64, by: &Path) -> Result<()> {
+        let lost: Option<String> = self
+            .conn
+            .prepare_cached("SELECT lost FROM store_files WHERE harness = ?1 AND path = ?2")?
+            .query_row(params![harness.code(), path_text(by)], |r| r.get(0))
+            .optional()?;
+        let lost = lost.and_then(|l| serde_json::from_str(&l).ok());
+        let copies = copies_in(self.conn, file)?;
+        if self.lose_sessions(harness, copies, &lost.unwrap_or(Lost::Unknown))? {
+            return Ok(());
+        }
+        self.forget_file(file)
+    }
+
+    /// Records that a store file no longer gives `copies`: they are removed ones, except those it
+    /// `lost`, which stay as they are. Whether any does.
+    fn lose_sessions(
+        &mut self,
+        harness: HarnessId,
+        copies: HashMap<String, SessionCopy>,
+        lost: &Lost,
+    ) -> Result<bool> {
+        let mut stay = false;
+        for (sid, copy) in copies {
+            if copy.removed {
+                continue;
+            }
+            if lost.may_hold(&sid) {
+                stay = true;
+            } else {
                 self.lose_session(harness, sid, &copy)?;
             }
         }
-        self.forget_file(file)
+        Ok(stay)
     }
 
     /// Records that the user's settings leave out a store file that still exists: its sessions
@@ -797,17 +826,6 @@ impl Writer<'_> {
             }
         }
         self.forget_file(file)
-    }
-
-    /// Whether the last read of the store file at `path`, by this rescan or an earlier one, left
-    /// a warning: what it holds isn't known in full.
-    fn last_read_was_partial(&self, harness: HarnessId, path: &Path) -> Result<bool> {
-        let warnings: Option<String> = self
-            .conn
-            .prepare_cached("SELECT warnings FROM store_files WHERE harness = ?1 AND path = ?2")?
-            .query_row(params![harness.code(), path_text(path)], |r| r.get(0))
-            .optional()?;
-        Ok(warnings.is_none_or(|w| w != "[]"))
     }
 
     fn forget_file(&mut self, file: i64) -> Result<()> {
@@ -835,8 +853,8 @@ impl Writer<'_> {
     }
 
     /// Records a re-read store file: rewrites the sessions whose hash changed, and the sessions the
-    /// file no longer emits are removed ones. A file read in part says nothing about those: they
-    /// stay as they are, and the next rescan reads the file again.
+    /// file no longer gives are removed ones. Those the read may have left out stay as they are,
+    /// and the next rescan reads the file again.
     fn write_file(&mut self, read: FileRead, priorities: &HashMap<&'static str, u8>) -> Result<()> {
         let conn = self.conn;
         let harness = read.harness;
@@ -844,6 +862,7 @@ impl Writer<'_> {
         // A file that can't be stat'ed is always re-read.
         let (mtime, size) = read.key.unwrap_or((-1, -1));
         let warnings = serde_json::to_string(&read.warnings).expect("warnings serialise");
+        let lost = serde_json::to_string(&read.lost).expect("session ids serialise");
         let existing: Option<i64> = conn
             .prepare_cached("SELECT id FROM store_files WHERE harness = ?1 AND path = ?2")?
             .query_row(params![harness.code(), path], |r| r.get(0))
@@ -852,17 +871,25 @@ impl Writer<'_> {
             Some(id) => {
                 conn.execute(
                     "UPDATE store_files SET store = ?2, mtime = ?3, size = ?4, warnings = ?5,
-                     gone = 0
+                     lost = ?6, gone = 0
                      WHERE id = ?1",
-                    params![id, read.file.store, mtime, size, warnings],
+                    params![id, read.file.store, mtime, size, warnings, lost],
                 )?;
                 id
             }
             None => {
                 conn.execute(
-                    "INSERT INTO store_files (harness, path, store, mtime, size, warnings)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![harness.code(), path, read.file.store, mtime, size, warnings],
+                    "INSERT INTO store_files (harness, path, store, mtime, size, warnings, lost)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        harness.code(),
+                        path,
+                        read.file.store,
+                        mtime,
+                        size,
+                        warnings,
+                        lost
+                    ],
                 )?;
                 conn.last_insert_rowid()
             }
@@ -893,20 +920,11 @@ impl Writer<'_> {
             self.summary.sessions_written += 1;
             self.touched.insert((harness, session.key.id.clone()));
         }
-        let kept = old.values().any(|copy| !copy.removed);
-        if read.is_partial() {
-            // Read again next time, even unchanged, when that can give a session: one it holds, or
-            // one it may hold because nothing could be read.
-            if kept || read.failed() {
-                conn.prepare_cached("UPDATE store_files SET mtime = -1 WHERE id = ?1")?
-                    .execute([file])?;
-            }
-            return Ok(());
-        }
-        for (sid, copy) in old {
-            if !copy.removed {
-                self.lose_session(harness, sid, &copy)?;
-            }
+        // Read again next time, even unchanged, when that can give a session: one that stays, or
+        // one it may hold because something couldn't be read.
+        if self.lose_sessions(harness, old, &read.lost)? || read.failed() {
+            conn.prepare_cached("UPDATE store_files SET mtime = -1 WHERE id = ?1")?
+                .execute([file])?;
         }
         Ok(())
     }

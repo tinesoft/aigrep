@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::listing::entries;
-use super::{AdapterWarning, Sink, StoreFile};
+use super::{AdapterWarning, Lost, Sink, StoreFile};
 use crate::model::Role;
 use crate::Env;
 
@@ -62,10 +62,13 @@ pub(super) fn entries_beside(dir: &Path, out: &mut dyn Sink) -> Result<Vec<PathB
 pub(super) struct Unread;
 
 fn unread(path: &Path, e: &io::Error, out: &mut dyn Sink) -> Unread {
-    out.warning(AdapterWarning::StoreUnreadable {
-        path: path.to_path_buf(),
-        why: e.to_string(),
-    });
+    out.warning(
+        AdapterWarning::StoreUnreadable {
+            path: path.to_path_buf(),
+            why: e.to_string(),
+        },
+        Lost::Unknown,
+    );
     Unread
 }
 
@@ -88,13 +91,16 @@ impl ParseErrors {
         self.count += 1;
     }
 
-    /// Reports the errors, if any, as one warning.
-    pub(super) fn report(self, out: &mut dyn Sink) {
+    /// Reports the errors, if any, as one warning, which `lost` these sessions.
+    pub(super) fn report(self, lost: Lost, out: &mut dyn Sink) {
         if self.count > 0 {
-            out.warning(AdapterWarning::ParseErrors {
-                count: self.count,
-                first: self.first,
-            });
+            out.warning(
+                AdapterWarning::ParseErrors {
+                    count: self.count,
+                    first: self.first,
+                },
+                lost,
+            );
         }
     }
 }
@@ -228,10 +234,13 @@ pub(super) fn open_db(file: &StoreFile, out: &mut dyn Sink) -> Option<rusqlite::
     match checked {
         Ok(conn) => Some(conn),
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             None
         }
     }
