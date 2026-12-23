@@ -16,12 +16,19 @@ removed sessions, rebuilds stay silent as before. `aigrep index --semantic --yes
 download only: dropping removed sessions there takes `--rebuild --yes`. An Index too damaged to tell is refused as well,
 rather than taken for one without removed sessions.
 
-Sessions whose every store file vanished since the last rescan count as removed here, although nothing
-has marked them yet: a rebuild can't bring them back either. That includes an Index from before
-removed sessions existed, where the first upgrade would otherwise lose them silently. To tell a
-vanished session from one its harness moved to another file, aigrep reads the store files that are new
-or changed since the last rescan, for the harnesses concerned only. Under `removed = "delete"`
-vanished sessions don't count, because the next rescan would drop them without asking.
+The marks alone don't say which sessions a rebuild would lose, so the guard looks at the stores. It also counts the sessions no store holds any more that no rescan has marked: their store
+files are gone, or were changed and no longer give them. That includes an Index from before removed
+sessions existed, where the first upgrade would otherwise lose them silently. And it counts those whose
+store can't be read now, since a rebuild couldn't read them either. To tell, aigrep reads only the store
+files that are new or changed since the last rescan, so an ordinary format change stays silent and
+fast. When in doubt it asks. Under `removed = "delete"` sessions no store holds don't count, because the
+next rescan would drop them without asking; those in a store that can't be read do.
+
+The user agrees to lose a given set of sessions. If others are at stake by the time the rebuild starts,
+aigrep asks again.
+
+The same caution holds for rescans: what aigrep couldn't read or list is never taken for what a harness
+no longer keeps.
 
 ## Considered options
 

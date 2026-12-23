@@ -38,10 +38,11 @@ default.
     - FTS5 `trigram` table with external content on redacted `messages`. Hit ranges are computed in Rust
       for each match mode.
     - Incremental: re-parse only store files whose (mtime, size) changed, and rewrite only the sessions
-      whose hash changed. A removed session (one its harness no longer keeps) stays, marked, unless
+      whose hash changed. Sessions in a store that can't be read or listed stay as they are. A removed
+      session (one its harness no longer keeps) stays, marked, unless
       `[index] removed = "delete"`; `aigrep index --prune` drops them on request.
     - Never migrated: a new format rebuilds it from the stores. A rebuild that would drop removed sessions
-      asks first, and is refused without a terminal or `--yes` (ADR 0007).
+      (or ones in a store that can't be read now) asks first, and is refused without a terminal or `--yes` (ADR 0007).
     - WAL mode with one writer thread and batched commits, which the TUI sees as they stream in.
     - A `notify`-based watcher keeps it live while the TUI runs.
     - The index lives in the platform data dir (`dirs`), never inside harness folders.
@@ -380,8 +381,8 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
 | **Export to Markdown** | 84×17 | session, target file `~/Downloads/<date> <project> <harness> <id>.md`; options: include tool calls, include shell output, keep secrets redacted (when off: warn + "⚠ secrets will be written in clear text"), bold every hit, YAML front matter; preview | `↑↓ space enter esc` |
 | **Reveal secret** | 84×14, warn border | which message holds it; `VAR=sk-…████████`; scrollback warning; redaction returns when you leave the session | `enter esc` |
 | **Shell hook setup** | 86×17 | shell tabs zsh/bash/fish/pwsh (first tab: the shell in `$SHELL`, always pwsh on Windows); rc file comment; the line (`eval "$(aigrep init zsh)"` / `aigrep init fish \| source` / `Invoke-Expression (& aigrep init pwsh \| Out-String)`); what it does; "without it: y still copies the path" | `[enter] append to <rc> [c] copy [tab] shell [esc] not now` |
-| **Clean up removed sessions** | 84×15, warn border | how many, per harness; what `removed` in the config does next; also asked when Settings switches it to `delete` | `[enter] drop N sessions [esc] keep them` |
-| **Rebuild** (at launch, before the index opens) | 88×17, warn border | what a rebuild drops, per harness, and what it reads again; the export writes one Markdown file per removed session to a folder picked next (default `~/Downloads/aigrep-removed`). A damaged index can't be exported | `[enter] export, then rebuild [r] rebuild without exporting [q] quit` |
+| **Clean up removed sessions** | 84×15, warn border | how many, per harness; what `removed` in the config does next; also asked when Settings switches it to `delete`, then counting those no rescan has marked yet | `[enter] drop N sessions [esc] keep them` |
+| **Rebuild** (at launch, before the index opens) | 88×17, warn border | what a rebuild drops, per harness, how many are in a store that can't be read now (one row more), and what it reads again; asked again if more is at stake by the time it starts; the export writes one Markdown file per removed session to a folder picked next (default `~/Downloads/aigrep-removed`). The export shows its progress. A damaged index can't be exported | `[enter] export, then rebuild [r] rebuild without exporting [q] quit` |
 | **Help** | 104×28 | two columns of groups: Search, Move, Read / Act on a hit, Look, Facets; copy them from the prototype | `esc` |
 | **Quit** | 56×8 | "Nothing was changed — aigrep is read-only." (or "aigrep only added the shell hook to <rc>." after an append) plus `on exit cd <path>` when a cd is pending | `[q] quit [esc] stay` |
 
@@ -464,7 +465,7 @@ fill and an accent border. Clicking outside closes it; `esc` closes any modal.
   `--prune`, or any command whose rebuild would drop removed sessions, refuses and exits 2.
 - `aigrep "<query>" --mode semantic` embeds any message still missing a vector, then answers; `--json`
   adds `similarity` per hit. Without the model it exits 2 with the enable hint.
-- `aigrep sources [--json]`.
+- `aigrep sources [--json]`: also counts the removed sessions, per harness and in all.
 - The MCP server: its own package (`npx @aigrep/mcp`, crate `aigrep-mcp`), not an `aigrep` subcommand.
 
 ## Milestones (deliver and demo each before moving on)

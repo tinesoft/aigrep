@@ -75,7 +75,12 @@ without the user's confirmation.
   cleanup and the removed count cover every removed session, hidden ones included.
 - Not removed: sessions of a store file aigrep can't read (no permission, a failed snapshot copy, a
   format the adapter no longer understands). They stay as they are, under `delete` too, and every
-  rescan tries the file again.
+  rescan tries the file again. The same goes for a file read only in part: any warning on a read means
+  it may hold more sessions than it gave, so the others stay. A session deleted from such a file is
+  only marked removed once the file reads without a warning.
+- Not removed: sessions in a folder aigrep can't list, or whose place a setting gives that can't be read
+  (`config.toml`, Vibe's `save_dir`). "Couldn't look" is never "nothing there".
+- A store file that can't be read is tried again at every rescan, whatever the Index holds of it.
 - A store folder that is missing (an unmounted drive) looks like a deleted one: under `keep` its
   sessions are removed until it is back; under `delete` they go, and are indexed again once it is back.
 - A removed session that a store emits again is written as usual and stops being removed.
@@ -87,7 +92,9 @@ without the user's confirmation.
 
 - `[index] removed = "keep" | "delete"`, default `keep`, independent of `[index] watch`.
 - It applies to every removed session, not only new ones. In Settings, switching to `delete` opens
-  the cleanup confirmation with the count. Typed into `config.toml`, it applies at the next rescan
+  the cleanup confirmation with the count, which includes the sessions no store holds any more that no
+  rescan has marked yet. Confirming rescans, then cleans up, and the toast gives the number dropped.
+  If they can't be counted, nothing changes. Typed into `config.toml`, it applies at the next rescan
   without asking; a running TUI shows a toast with the count afterwards.
 - `config.toml` decides, because the core reads it at each rescan: a running TUI takes the value back
   from the file, and saving another setting never overwrites a hand-edited `removed`. If the switch to
@@ -118,14 +125,22 @@ without the user's confirmation.
   `--prune` goes with neither.
   Without a terminal and without `--yes` they refuse, exit non-zero and leave the Index untouched.
   `aigrep-mcp` always refuses.
-- The sessions a rebuild would drop are those marked removed, and those that vanished since the last
-  rescan: every store file of theirs is gone. The count, the launch modal and the export use the
-  same set. A vanished session that a store now holds in another file (moved, archived, migrated)
-  isn't one of them: aigrep reads the harness's new and changed store files to tell. Nor is a
-  session whose store file still exists, whatever the settings exclude.
+- The sessions a rebuild would drop are:
+  - those marked removed;
+  - those that vanished since the last rescan: their store files are gone, or no longer give them;
+  - those whose store can't be read now, which a rebuild couldn't read again either.
+
+  The count, the launch modal and the export use the same set. A session that a store now holds in
+  another file (moved, archived, migrated) isn't in it, nor one a setting excludes.
+- To tell, aigrep reads only the store files that are new or changed since the last rescan (a session
+  can't have left any other), and those that held a removed session. It writes nothing. So a format
+  change with nothing at stake stays silent, and about as fast as before.
+- What the user agrees to is that set of sessions, not a number. If more is at stake when the rebuild
+  starts (after an export, or the download of `index --semantic`), aigrep asks again, about all of it.
+  `--yes` agrees each time, and prints the new count.
 - Under `removed = "delete"` vanished sessions aren't counted or exported: the next rescan would drop
   them without asking, so a rebuild may too. Those already marked removed still are, until a rescan
-  drops them.
+  drops them, and so are those in a store that can't be read, which no rescan would drop.
 - An Index older than removed sessions (schema 6 and older) marks none, but its vanished sessions
   count and export the same way. One from before the first release (schema 4), without the columns
   that takes, rebuilds silently.
@@ -133,13 +148,13 @@ without the user's confirmation.
   refused the same way, saying it can't be read, and there is nothing to export. Confirming rebuilds
   it. Any other failure to read it (another aigrep writing to it, no permission, a full disk) is a
   plain error to retry, and leaves it untouched.
-- `aigrep index --rebuild` rescans first when the Index marks no session removed, which also finds the
-  sessions cut from a store file that still exists. An Index of another format can't be rescanned:
-  there such sessions don't count until a rescan has marked them.
+- `aigrep index --rebuild` always looks at the stores before it counts, whatever is marked. It counts as
+  for another format instead of rescanning, so that a refusal leaves the Index byte-identical.
 - Changing `[index] location` deletes no Index: the next launch opens the one at the new place, under
   the same guard, and the one left behind keeps its removed sessions.
 - Export writes one Markdown file per removed session (the existing export, redacted, with front
-  matter) into a folder the user picks, before the rebuild runs. It redacts again with the current
+  matter, tool calls and shell output included) into a folder the user picks, before the rebuild runs.
+  The launch modal shows how many files are written. It redacts again with the current
   ruleset and never overwrites a file. A failed export stops the rebuild.
 - Reading the old Index: what counting and export read (the removed state, and the session,
   message and store-file columns they use) stays stable across schema versions. A schema change may add to
@@ -151,7 +166,8 @@ without the user's confirmation.
   off with a one-line reason. Reveal covers truncated messages too: the index only has them cut.
 - Query: `removed:yes|no` facet, in the facet completion and help like the others.
 - Start screen / Sources: the count of removed sessions where the design puts it. A harness none of
-  whose stores is found any more reads `not found`, with the count of its removed sessions.
+  whose stores is found any more reads `not found`, with the count of its removed sessions. `aigrep
+  sources` gives the counts too, and `--json` a `removed` number.
 - Headless CLI and `aigrep-mcp`: a `removed` boolean on each session; no resume command when removed;
   the facet accepted. In `search_sessions` the facet is also a boolean `removed` input. A removed
   subagent session has no resume command, even while its parent has one.

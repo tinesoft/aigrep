@@ -301,10 +301,12 @@ aigrep "rate limit" --harness cla,cdx --after 30d     # same as: aigrep "rate li
 aigrep 'panic!\(.*\)' --mode regex --role agent
 aigrep "retry" --json | jq -r .source_path            # one JSON line per hit
 aigrep --file src/auth.rs                             # every session that touched a file
-aigrep sources                                        # every harness, its stores and status
+aigrep sources                                        # every harness, its stores, sessions and status
 aigrep index --rebuild                                # rebuild the index from scratch
 aigrep index --prune                                  # drop the removed sessions, once you confirm
 ```
+
+A query of facets only (`removed:yes`) lists no hits here: a script needs some text to search for too.
 
 Run `aigrep --help` for every option. To search from an AI coding tool instead, see
 [Use it from your agent](#use-it-from-your-agent).
@@ -327,9 +329,12 @@ A removed session is one its harness no longer keeps. aigrep keeps it in the ind
     Settings asks before it drops the ones you have; an edit of the file applies at the next rescan
     without asking.
 
+- **What can't be read isn't removed.** When aigrep can't read a store, or only part of it, it keeps the
+  sessions it had from there as they are, and tries again at each rescan.
+
 - **Rebuilds ask first.** A new aigrep version can need to rebuild the index, which can't bring removed
-  sessions back. If there are any, aigrep and its headless commands (`aigrep index --rebuild` too)
-  offer to export them to Markdown first.
+  sessions back, nor those in a store it can't read at that moment. If there are any, aigrep and its
+  headless commands (`aigrep index --rebuild` too) offer to export them to Markdown first.
 
 In scripts, without a terminal, a command that would need such a rebuild exits with status 2 and leaves
 the index as it is, and so does `--prune`. `--yes` agrees in advance:

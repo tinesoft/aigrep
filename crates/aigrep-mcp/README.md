@@ -83,7 +83,8 @@ No input. The same data as `aigrep sources --json`.
 - A bad argument (an invalid regex, `before` earlier than `after`, an unknown harness code or Role,
   a malformed or unknown session reference) gives an `isError` result with a hint for fixing the
   call. No error ever quotes transcript text.
-- When the index needs a rebuild that would drop removed Sessions (after an aigrep upgrade, say), or is
+- When the index needs a rebuild that would drop removed Sessions, or ones in a Store it can't read now
+  (after an aigrep upgrade, say), or is
   too damaged to tell, the server leaves it as it is and every tool gives an `isError` result asking you
   to run `aigrep` in a terminal, which asks before it rebuilds. The next call then works, without a restart.
 - `search_sessions` and `sessions_for_file` leave out the Session that is calling the server, when
