@@ -22,11 +22,11 @@ use serde_json::Value;
 
 use super::antigravity::file_uri_path;
 use super::common::{
-    append, by_use, mtime, parse_ts, sorted_dirs, sorted_entries, split_fences, str_at,
-    ParseErrors, SUBAGENT_RESUME_OFF,
+    append, by_use, json_beside, mtime, parse_ts, split_fences, str_at, ParseErrors,
+    SUBAGENT_RESUME_OFF,
 };
 use super::tool_calls::{args_value, tool_call};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -149,14 +149,14 @@ impl Adapter for Kiro {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut out = vec![];
         let root = sessions_root(env);
-        for hash in sorted_dirs(&root) {
+        for hash in listing.dirs(&root) {
             if hash.file_name().is_some_and(|n| n == "cli") {
                 continue;
             }
-            for sess in sorted_dirs(&hash) {
+            for sess in listing.dirs(&hash) {
                 let named = sess
                     .file_name()
                     .and_then(|n| n.to_str())
@@ -166,14 +166,14 @@ impl Adapter for Kiro {
                     continue;
                 }
                 out.push(StoreFile::file(messages, "v3"));
-                for sub in sorted_entries(&sess.join("sub-executions")) {
+                for sub in listing.entries(&sess.join("sub-executions")) {
                     if has_ext(&sub, "jsonl") {
                         out.push(StoreFile::file(sub, "v3"));
                     }
                 }
             }
         }
-        for path in sorted_entries(&root.join("cli")) {
+        for path in listing.entries(&root.join("cli")) {
             if has_ext(&path, "jsonl") {
                 out.push(StoreFile::file(path, "cli2"));
             }
@@ -182,10 +182,10 @@ impl Adapter for Kiro {
             out.push(StoreFile::sqlite(db, "cli-db"));
         }
         for agent in agent_dirs(env) {
-            for dir in sorted_dirs(&agent) {
+            for dir in listing.dirs(&agent) {
                 if dir.file_name().is_some_and(|n| n == "workspace-sessions") {
-                    for ws in sorted_dirs(&dir) {
-                        for path in sorted_entries(&ws) {
+                    for ws in listing.dirs(&dir) {
+                        for path in listing.entries(&ws) {
                             let index = path.file_name().is_some_and(|n| n == "sessions.json");
                             if has_ext(&path, "json") && !index {
                                 out.push(StoreFile::file(path, "ide"));
@@ -193,7 +193,7 @@ impl Adapter for Kiro {
                         }
                     }
                 } else {
-                    for path in sorted_entries(&dir) {
+                    for path in listing.entries(&dir) {
                         if has_ext(&path, "chat") {
                             out.push(StoreFile::file(path, "ide"));
                         }
@@ -422,10 +422,11 @@ fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
         file.path.parent()
     };
     let Some(sess_dir) = sess_dir else { return };
-    let meta: Value = fs::read_to_string(sess_dir.join("session.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or(Value::Null);
+    let mut errors = ParseErrors::default();
+    let Ok(meta) = json_beside(&sess_dir.join("session.json"), &mut errors, out) else {
+        return;
+    };
+    let meta = meta.unwrap_or(Value::Null);
     let dir_id = file_name(sess_dir);
     let sess_id = str_at(&meta, "id")
         .map(str::to_owned)
@@ -440,7 +441,6 @@ fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
     let Some(text) = read_text(file, &file.path, out) else {
         return;
     };
-    let mut errors = ParseErrors::default();
     let mut b = Builder::default();
     for event in json_lines(&text, &file_name(&file.path), &mut errors) {
         let ts = time(event.get("timestamp"));
@@ -509,10 +509,11 @@ fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
 // --- CLI 2.x: sessions/cli/<id>.{json,jsonl} -------------------------------------------------
 
 fn read_cli2(file: &StoreFile, out: &mut dyn Sink) {
-    let meta: Value = fs::read_to_string(file.path.with_extension("json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or(Value::Null);
+    let mut errors = ParseErrors::default();
+    let Ok(meta) = json_beside(&file.path.with_extension("json"), &mut errors, out) else {
+        return;
+    };
+    let meta = meta.unwrap_or(Value::Null);
     let Some(text) = read_text(file, &file.path, out) else {
         return;
     };
@@ -520,7 +521,6 @@ fn read_cli2(file: &StoreFile, out: &mut dyn Sink) {
         .pointer("/session_state/rts_model_state/model_info/model_id")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let mut errors = ParseErrors::default();
     let mut b = Builder::default();
     for record in json_lines(&text, &file_name(&file.path), &mut errors) {
         let data = record.get("data").unwrap_or(&Value::Null);
@@ -656,17 +656,17 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
                 .and_then(Value::as_str)
                 .map(str::to_owned);
             let mut b = Builder::default();
-            for entry in value
-                .get("history")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            let history = value.get("history").and_then(Value::as_array);
+            for entry in history.into_iter().flatten() {
                 let (user, assistant) = match entry {
                     Value::Array(pair) => (pair.first(), pair.get(1)),
                     other => (other.get("user"), other.get("assistant")),
                 };
                 history_entry(&mut b, user, assistant, model.as_deref());
+            }
+            if b.messages.is_empty() && history.is_none_or(|h| !h.is_empty()) {
+                errors.add(|| format!("{store} row {id}: a history in an unknown format"));
+                continue;
             }
             let ms = |v: Option<i64>| v.and_then(|v| Utc.timestamp_millis_opt(v).single());
             let head = Head {

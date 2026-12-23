@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecursiveMode, Watcher};
 
-use crate::adapters::Adapter;
+use crate::adapters::{discover, Adapter};
 use crate::{Aigrep, Env, HarnessId, IndexProgress, IndexState, RescanSummary};
 
 /// How an [`Indexer`] follows the stores.
@@ -420,7 +420,7 @@ impl Worker {
             .adapters
             .iter()
             .filter(|a| !self.roots.iter().any(|r| r.harness == a.info().id))
-            .filter(|a| !a.discover(&self.core.env).is_empty())
+            .filter(|a| !discover(**a, &self.core.env).files.is_empty())
             .map(|a| a.info().id)
             .collect()
     }
@@ -506,7 +506,7 @@ pub(crate) fn watch_roots(adapters: &[&dyn Adapter], env: &Env) -> Vec<Root> {
             }
             continue;
         }
-        let files = adapter.discover(env);
+        let files = discover(*adapter, env).files;
         let mut stores: Vec<&str> = files.iter().map(|f| f.store).collect();
         stores.sort_unstable();
         stores.dedup();

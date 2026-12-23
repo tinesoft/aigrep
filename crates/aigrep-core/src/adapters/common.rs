@@ -1,7 +1,8 @@
-//! Helpers shared by the adapters: directory listing, JSON access, parse-error counting and
+//! Helpers shared by the adapters: files a session needs next to its own, JSON access, parse-error counting and
 //! splitting agent prose on fenced code blocks.
 
 use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -9,6 +10,7 @@ use std::time::SystemTime;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+use super::listing::entries;
 use super::{AdapterWarning, Sink, StoreFile};
 use crate::model::Role;
 use crate::Env;
@@ -16,19 +18,55 @@ use crate::Env;
 /// `Session::resume_off` for subagent sessions.
 pub(super) const SUBAGENT_RESUME_OFF: &str = "subagent · resume the parent session";
 
-pub(super) fn sorted_entries(dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = fs::read_dir(dir)
-        .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).collect())
-        .unwrap_or_default();
-    out.sort();
-    out
+/// Reads a file next to the store file that the session needs: `None` when there is none. One
+/// that can't be read is reported, and the session must be left out (`Err`), since what it would
+/// lack is not known.
+pub(super) fn read_beside(path: &Path, out: &mut dyn Sink) -> Result<Option<String>, Unread> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(unread(path, &e, out)),
+    }
 }
 
-pub(super) fn sorted_dirs(dir: &Path) -> Vec<PathBuf> {
-    sorted_entries(dir)
-        .into_iter()
-        .filter(|p| p.is_dir())
-        .collect()
+/// [`read_beside`] for a JSON file. One that isn't JSON is counted in `errors` and gives `None`.
+pub(super) fn json_beside(
+    path: &Path,
+    errors: &mut ParseErrors,
+    out: &mut dyn Sink,
+) -> Result<Option<Value>, Unread> {
+    let Some(text) = read_beside(path, out)? else {
+        return Ok(None);
+    };
+    match serde_json::from_str(&text) {
+        Ok(v) => Ok(Some(v)),
+        Err(e) => {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            errors.add(|| format!("{name}: {e}"));
+            Ok(None)
+        }
+    }
+}
+
+/// The paths in a folder the session needs, sorted: none when it doesn't exist. See
+/// [`read_beside`].
+pub(super) fn entries_beside(dir: &Path, out: &mut dyn Sink) -> Result<Vec<PathBuf>, Unread> {
+    match entries(dir) {
+        (entries, None) => Ok(entries),
+        (_, Some(e)) => Err(unread(dir, &e, out)),
+    }
+}
+
+/// Something a session needs couldn't be read, which has been reported.
+#[derive(Debug)]
+pub(super) struct Unread;
+
+fn unread(path: &Path, e: &io::Error, out: &mut dyn Sink) -> Unread {
+    out.warning(AdapterWarning::StoreUnreadable {
+        path: path.to_path_buf(),
+        why: e.to_string(),
+    });
+    Unread
 }
 
 pub(super) fn str_at<'a>(v: &'a Value, key: &str) -> Option<&'a str> {

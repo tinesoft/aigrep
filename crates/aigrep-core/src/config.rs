@@ -480,6 +480,16 @@ impl Config {
         Config::load(&path(env))
     }
 
+    /// [`Config::read`], or `None` when the file is there but can't be read, or isn't TOML: what
+    /// it says isn't known.
+    pub(crate) fn try_read(env: &Env) -> Option<Config> {
+        match fs::read_to_string(path(env)) {
+            Ok(text) => Config::parse(&text),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Some(Config::default()),
+            Err(_) => None,
+        }
+    }
+
     /// Writes the keys this struct owns into the file as it stands, so the user's comments,
     /// layout and every key this struct doesn't know survive. A key the file already holds is
     /// left as written while it still reads as the value being saved (a default written by hand,

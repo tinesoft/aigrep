@@ -13,10 +13,10 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, base_dir, by_use, col_or_null, columns, dedup_paths, mtime, open_db, parse_ts,
-    sorted_entries, str_at, text_of, ParseErrors, Transcript, SUBAGENT_RESUME_OFF,
+    append, base_dir, by_use, col_or_null, columns, dedup_paths, mtime, open_db, parse_ts, str_at,
+    text_of, ParseErrors, Transcript, SUBAGENT_RESUME_OFF,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, ResumeSpec, Role, Session, SessionKey, SessionKind, StoreDesc,
     Support,
@@ -79,7 +79,7 @@ impl Adapter for Goose {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut dbs = vec![];
         let mut legacy = vec![];
         for dir in data_dirs(env) {
@@ -89,7 +89,8 @@ impl Adapter for Goose {
                 dbs.push(StoreFile::sqlite(db, "db"));
             }
             legacy.extend(
-                sorted_entries(&dir)
+                listing
+                    .entries(&dir)
                     .into_iter()
                     .filter(|p| p.extension().is_some_and(|e| e == "jsonl") && p.is_file())
                     .map(|p| StoreFile::file(p, "legacy")),

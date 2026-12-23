@@ -20,13 +20,12 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, by_use, mtime, parse_ts, sorted_dirs, sorted_entries, split_fences, str_at,
-    ParseErrors, SUBAGENT_RESUME_OFF,
+    append, by_use, mtime, parse_ts, split_fences, str_at, ParseErrors, SUBAGENT_RESUME_OFF,
 };
 use super::formats::cline_tasks::{
     content_text, discover_tasks, editor_user_dirs, git_branch, read_task, user_words,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -84,22 +83,23 @@ impl Adapter for Cline {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let data = data_dir(env);
         let mut out: Vec<StoreFile> = editor_user_dirs(env)
             .into_iter()
             .flat_map(|user| EXTENSIONS.map(|e| user.join("globalStorage").join(e)))
-            .flat_map(|root| discover_tasks(&root, "editor"))
+            .flat_map(|root| discover_tasks(listing, &root, "editor"))
             .collect();
-        out.extend(discover_tasks(&data, "data"));
+        out.extend(discover_tasks(listing, &data, "data"));
         let sessions = env
             .var("CLINE_SESSION_DATA_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| data.join("sessions"));
         out.extend(
-            sorted_dirs(&sessions)
+            listing
+                .dirs(&sessions)
                 .iter()
-                .flat_map(|d| sorted_entries(d))
+                .flat_map(|d| listing.entries(d))
                 .filter(|p| p.to_string_lossy().ends_with(".messages.json") && p.is_file())
                 .map(|p| StoreFile::file(p, "sdk")),
         );

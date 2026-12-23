@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use crate::model::{AdapterInfo, Session};
 use crate::Env;
 
+pub(crate) use listing::Missing;
+pub use listing::{discover, Discovery, Listing};
+
 mod aider;
 mod antigravity;
 mod claude_code;
@@ -24,6 +27,7 @@ mod goose;
 mod grok_build;
 mod kilo_code;
 mod kiro;
+mod listing;
 mod opencode;
 mod qwen_code;
 pub(crate) mod snapshot;
@@ -110,9 +114,13 @@ impl Sink for Collect {
 /// Finds and reads one harness's stores. Adapters only see the injected `Env`.
 pub trait Adapter: Sync {
     fn info(&self) -> &'static AdapterInfo;
-    /// The store files to read, in a stable order.
-    fn discover(&self, env: &Env) -> Vec<StoreFile>;
-    /// Reads one store file. A parse error skips a record or a session, never the adapter.
+    /// The store files to read, in a stable order. Folders are listed through `listing`, which
+    /// remembers the ones that couldn't be; call it through [`discover`].
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile>;
+    /// Reads one store file. A parse error skips a record or a session, never the adapter, but
+    /// leaves a warning: the sessions of a file read without one are all it holds. When a file
+    /// next to it that a session needs can't be read, it leaves the session out, with a
+    /// [`AdapterWarning::StoreUnreadable`], rather than emit part of it.
     fn read(&self, file: &StoreFile, env: &Env, out: &mut dyn Sink);
     /// Folders a watcher follows recursively for new and changed store files. Empty (the
     /// default) lets the core derive them from the files `discover` finds.

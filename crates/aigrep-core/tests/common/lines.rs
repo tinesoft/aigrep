@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use aigrep_core::adapters::{Adapter, AdapterWarning, Sink, StoreFile};
+use aigrep_core::adapters::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use aigrep_core::{
     AdapterInfo, Aigrep, Env, Family, HarnessId, Message, Query, ResumeSpec, Role, Session,
     SessionKey, SessionKind, StoreDesc, Support,
@@ -44,13 +44,10 @@ impl Adapter for Lines {
         &LINES_INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut out = vec![];
         for store in ["new", "old"] {
-            let mut paths: Vec<PathBuf> = fs::read_dir(env.home().join("fake").join(store))
-                .map(|rd| rd.map(|e| e.unwrap().path()).collect())
-                .unwrap_or_default();
-            paths.sort();
+            let paths = listing.entries(&env.home().join("fake").join(store));
             out.extend(paths.into_iter().map(|path| StoreFile::file(path, store)));
         }
         out

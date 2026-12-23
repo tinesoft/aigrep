@@ -21,9 +21,9 @@ use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, by_use, mtime, parse_ts, sorted_dirs, split_fences, str_at, tool_text, ParseErrors,
+    append, by_use, mtime, parse_ts, split_fences, str_at, tool_text, ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -72,9 +72,16 @@ fn vibe_home(env: &Env) -> PathBuf {
 }
 
 /// The save dir: `[session_logging] save_dir` from `config.toml`, else `<vibe home>/logs/session`.
-fn save_dir(env: &Env) -> PathBuf {
+fn save_dir(env: &Env, listing: &Listing) -> PathBuf {
     let home = vibe_home(env);
-    fs::read_to_string(home.join("config.toml"))
+    let config = fs::read_to_string(home.join("config.toml"));
+    if config
+        .as_ref()
+        .is_err_and(|e| e.kind() != io::ErrorKind::NotFound)
+    {
+        listing.settings_unread();
+    }
+    config
         .ok()
         .and_then(|toml| configured_save_dir(&toml))
         .map(|dir| match dir.strip_prefix("~/") {
@@ -118,21 +125,31 @@ impl Adapter for Vibe {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
-        let root = save_dir(env);
-        let unified = sorted_dirs(&root.join("unified"))
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
+        let root = save_dir(env, listing);
+        let unified = listing
+            .dirs(&root.join("unified"))
             .into_iter()
             .map(|d| d.join("CURRENT"))
             .filter(|p| p.is_file())
             .map(|p| StoreFile::file(p, "unified"));
-        let legacy = sorted_dirs(&root)
+        let legacy = listing
+            .dirs(&root)
             .into_iter()
             .filter(|d| {
                 d.file_name()
                     .is_some_and(|n| n.to_string_lossy().starts_with("session_"))
             })
             .map(|d| d.join("messages.jsonl"))
-            .filter(|p| p.is_file() && p.with_file_name("meta.json").is_file())
+            .filter(|p| p.is_file())
+            .filter(|p| {
+                let whole = p.with_file_name("meta.json").is_file();
+                if !whole {
+                    // Vibe doesn't list a session without it.
+                    listing.pass_over(p.clone(), None);
+                }
+                whole
+            })
             .map(|p| StoreFile::file(p, "legacy"));
         unified.chain(legacy).collect()
     }
@@ -154,7 +171,12 @@ impl Adapter for Vibe {
         };
         let mut t = Transcript::new(&meta);
         if file.store == "legacy" {
-            read_legacy(&file.path, &mut t, &mut errors);
+            match fs::read(&file.path) {
+                Ok(bytes) => {
+                    read_legacy(&String::from_utf8_lossy(&bytes), &mut t, &mut errors);
+                }
+                Err(e) => return unreadable(out, file.path.clone(), e),
+            }
         } else {
             // CURRENT may move on (and old generations be collected) while we read: retry once.
             let entries = match unified_entries(dir) {
@@ -166,7 +188,10 @@ impl Adapter for Vibe {
             match entries {
                 Ok(entries) => t.entries(&entries),
                 Err(Problem::Io(path, e)) => return unreadable(out, path, e),
-                Err(Problem::Json(what)) => errors.add(|| what),
+                Err(Problem::Json(what)) => {
+                    errors.add(|| what);
+                    return errors.report(out);
+                }
                 Err(Problem::Schema(version)) => {
                     return out.warning(AdapterWarning::UnknownSchema { version })
                 }
@@ -274,11 +299,7 @@ fn unified_entries(dir: &Path) -> Result<Vec<Value>, Problem> {
 }
 
 /// A 2.x `messages.jsonl`. A bad line is counted and skipped (Vibe itself drops the session).
-fn read_legacy(path: &Path, t: &mut Transcript, errors: &mut ParseErrors) {
-    let text = match fs::read(path) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(e) => return errors.add(|| format!("{}: {e}", file_name(path))),
-    };
+fn read_legacy(text: &str, t: &mut Transcript, errors: &mut ParseErrors) {
     let complete = text.ends_with('\n');
     let lines: Vec<&str> = text.lines().collect();
     for (n, line) in lines.iter().enumerate() {

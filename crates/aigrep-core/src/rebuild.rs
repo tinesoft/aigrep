@@ -17,7 +17,7 @@ use std::time::Duration;
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row};
 
 use crate::adapters::snapshot::{sidecar, Snapshot};
-use crate::adapters::{read_store, Adapter, Collect};
+use crate::adapters::{discover, read_store, Adapter, Collect};
 use crate::config::{Config, Removed};
 use crate::export::{self, ExportOptions};
 use crate::index::{file_key, path_text, rescan_key, schema_of, Key, FIRST_SCHEMA_WITH_REMOVED};
@@ -236,7 +236,7 @@ impl Holdings {
             let Some(lost) = lost.get_mut(code) else {
                 continue;
             };
-            let files = adapter.discover(env);
+            let files = discover(*adapter, env).files;
             // The index holds paths as lossy text: one that isn't UTF-8 only seems gone.
             let found: HashSet<String> = files.iter().map(|f| path_text(&f.path)).collect();
             lost.retain(|_, copies| !copies.paths.iter().any(|p| found.contains(p)));

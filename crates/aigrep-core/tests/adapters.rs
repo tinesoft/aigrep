@@ -2,7 +2,7 @@
 
 mod common;
 
-use aigrep_core::adapters::{read_store, registry, Adapter, AdapterWarning, Collect};
+use aigrep_core::adapters::{discover, read_store, registry, Adapter, AdapterWarning, Collect};
 use aigrep_core::{HarnessId, Role};
 use common::Fixture;
 
@@ -13,7 +13,7 @@ fn read_all(code: HarnessId) -> Collect {
     let home = fx.home.path();
     let adapter: &dyn Adapter = *registry().iter().find(|a| a.info().id == code).unwrap();
     let mut sink = Collect::default();
-    for file in adapter.discover(&env) {
+    for file in discover(adapter, &env).files {
         read_store(adapter, &file, &env, &mut sink);
     }
     for s in &mut sink.sessions {
@@ -255,7 +255,7 @@ fn aider_read() -> (Fixture, Collect) {
         .find(|a| a.info().id == HarnessId::Aid)
         .unwrap();
     let mut sink = Collect::default();
-    for file in adapter.discover(&env) {
+    for file in discover(adapter, &env).files {
         read_store(adapter, &file, &env, &mut sink);
     }
     (fx, sink)
@@ -479,8 +479,8 @@ fn aider_walks_the_project_roots_from_config() {
         .iter()
         .find(|a| a.info().id == HarnessId::Aid)
         .unwrap();
-    let found: Vec<_> = adapter
-        .discover(&env)
+    let found: Vec<_> = discover(adapter, &env)
+        .files
         .into_iter()
         .map(|f| f.path.strip_prefix(home).unwrap().to_path_buf())
         .collect();
@@ -954,7 +954,7 @@ fn vibe_honours_the_save_dir_override_in_config_toml() {
         .iter()
         .find(|a| a.info().id == HarnessId::Vib)
         .unwrap();
-    let found = adapter.discover(&fx.env());
+    let found = discover(*adapter, &fx.env()).files;
     assert_eq!(found.len(), 5);
     assert!(found
         .iter()
@@ -1220,7 +1220,7 @@ fn store_roots_follow_their_home_variables() {
         );
         let adapter = *registry().iter().find(|a| a.info().id == code).unwrap();
         let mut sink = Collect::default();
-        for file in adapter.discover(&env) {
+        for file in discover(adapter, &env).files {
             read_store(adapter, &file, &env, &mut sink);
         }
         assert_eq!(sink.sessions.len(), sessions, "{var}");
@@ -1975,8 +1975,8 @@ fn discovered(
     );
     let env = aigrep_core::Env::new(home.to_path_buf(), home.join(".local/share"), all);
     let adapter = registry().iter().find(|a| a.info().id == code).unwrap();
-    adapter
-        .discover(&env)
+    discover(*adapter, &env)
+        .files
         .into_iter()
         .map(|f| {
             let rel = f.path.strip_prefix(home).unwrap();

@@ -14,10 +14,9 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, by_use, mtime, parse_ts, read_jsonl, sorted_dirs, sorted_entries, split_fences, str_at,
-    tool_text, ParseErrors,
+    append, by_use, mtime, parse_ts, read_jsonl, split_fences, str_at, tool_text, ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -85,14 +84,15 @@ impl Adapter for QwenCode {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut out = vec![];
         for root in roots(env) {
-            for project in sorted_dirs(&root.join("projects")) {
+            for project in listing.dirs(&root.join("projects")) {
                 let chats = project.join("chats");
                 for (dir, store) in [(chats.clone(), "chats"), (chats.join("archive"), "archive")] {
                     out.extend(
-                        sorted_entries(&dir)
+                        listing
+                            .entries(&dir)
                             .into_iter()
                             .filter(|p| is_session(p))
                             .map(|p| StoreFile::file(p, store)),

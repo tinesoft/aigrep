@@ -433,8 +433,8 @@ impl Aigrep {
         if session.removed || !session.source_path.exists() {
             return Ok(None);
         }
-        let Some(file) = adapter
-            .discover(&self.env)
+        let Some(file) = adapters::discover(*adapter, &self.env)
+            .files
             .into_iter()
             .find(|f| f.path == session.source_path)
         else {

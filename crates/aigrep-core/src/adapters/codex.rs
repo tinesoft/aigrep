@@ -14,10 +14,10 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, between, by_use, mtime, parse_ts, sorted_entries, split_fences, str_at, ParseErrors,
+    append, between, by_use, mtime, parse_ts, split_fences, str_at, ParseErrors,
     SUBAGENT_RESUME_OFF,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -77,10 +77,10 @@ fn is_rollout(path: &Path) -> bool {
 }
 
 /// Every rollout under `dir`, depth first, in name order.
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in sorted_entries(dir) {
+fn walk(listing: &Listing, dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in listing.entries(dir) {
         if entry.is_dir() {
-            walk(&entry, out);
+            walk(listing, &entry, out);
         } else if is_rollout(&entry) {
             out.push(entry);
         }
@@ -92,11 +92,12 @@ impl Adapter for Codex {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let root = root(env);
         let mut live = vec![];
-        walk(&root.join("sessions"), &mut live);
-        let archived = sorted_entries(&root.join("archived_sessions"))
+        walk(listing, &root.join("sessions"), &mut live);
+        let archived = listing
+            .entries(&root.join("archived_sessions"))
             .into_iter()
             .filter(|p| is_rollout(p));
         live.into_iter()

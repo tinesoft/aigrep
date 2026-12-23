@@ -20,7 +20,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::adapters::snapshot::sidecar;
-use crate::adapters::{read_store, Adapter, AdapterWarning, Collect, StoreFile};
+use crate::adapters::{discover, read_store, Adapter, AdapterWarning, Collect, Missing, StoreFile};
 use crate::config::{Config, Removed};
 use crate::model::{AdapterInfo, HarnessId, Session};
 use crate::rebuild::{self, AtStake, Format};
@@ -224,6 +224,8 @@ pub struct RescanSummary {
     /// Of `sessions_deleted`, the removed sessions earlier rescans had kept, dropped because
     /// `[index] removed` is now `delete`.
     pub kept_sessions_deleted: usize,
+    /// Of `sessions_deleted`, the newly removed sessions, under `[index] removed = "delete"`.
+    pub lost_sessions_deleted: usize,
     /// Bytes of message text and titles run through redaction.
     pub redacted_bytes: u64,
     /// Time spent redacting them.
@@ -259,13 +261,6 @@ struct KnownFile {
     gone: bool,
 }
 
-/// What a rescan does with the sessions the stores no longer hold.
-struct Upkeep {
-    removed: Removed,
-    /// Every session marked removed by this rescan (a later file may still hold it).
-    marked: HashSet<(HarnessId, String)>,
-}
-
 /// One store file, read by an adapter thread and sent to the writer.
 struct FileRead {
     harness: HarnessId,
@@ -273,6 +268,26 @@ struct FileRead {
     key: Option<Key>,
     sessions: Vec<Session>,
     warnings: Vec<AdapterWarning>,
+}
+
+impl FileRead {
+    /// Whether the file may hold sessions the adapter didn't emit: any warning says it didn't
+    /// understand, or couldn't read, all of it.
+    fn is_partial(&self) -> bool {
+        is_partial(&self.warnings)
+    }
+
+    /// Whether something couldn't be read, which can pass without the file changing (a
+    /// permission).
+    fn failed(&self) -> bool {
+        let unreadable = |w: &AdapterWarning| matches!(w, AdapterWarning::StoreUnreadable { .. });
+        self.warnings.iter().any(unreadable)
+    }
+}
+
+/// See [`FileRead::is_partial`].
+pub(crate) fn is_partial(warnings: &[AdapterWarning]) -> bool {
+    !warnings.is_empty()
 }
 
 impl Index {
@@ -385,13 +400,15 @@ impl Index {
         reread: Reread,
         on_progress: &mut dyn FnMut(IndexProgress),
     ) -> Result<RescanSummary> {
-        let mut summary = RescanSummary::default();
-        let mut upkeep = Upkeep {
+        let mut writer = Writer {
+            conn: &self.conn,
             removed: Config::read(env).index.removed,
-            marked: HashSet::new(),
+            lost: HashSet::new(),
+            touched: HashSet::new(),
+            summary: RescanSummary::default(),
         };
         let mut plans = vec![];
-        let mut gone = vec![];
+        let mut missing = vec![];
         let mut total = 0;
         let mut stores = Stores::default();
         for adapter in adapters {
@@ -399,31 +416,27 @@ impl Index {
             let harness = info.id;
             let mut known = self.known_files(harness)?;
             let mut to_read = vec![];
-            for file in adapter.discover(env) {
+            let mut found = discover(*adapter, env);
+            for file in std::mem::take(&mut found.files) {
                 total += 1;
                 let key = rescan_key(&file);
                 let i = stores.find_or_add(info, file.store);
                 stores.list[i].files += 1;
                 match known.remove(&path_text(&file.path)) {
                     Some(old) if key == Some(old.key) && !old.gone && reread == Reread::Changed => {
-                        summary.files_unchanged += 1;
+                        writer.summary.files_unchanged += 1;
                         stores.list[i].done += 1;
                     }
                     _ => to_read.push((file, key)),
                 }
             }
             for (path, file) in known.into_iter().filter(|(_, f)| !f.gone) {
-                match Path::new(&path).try_exists() {
-                    // Can't tell (a folder that can't be entered): leave its sessions alone.
-                    Err(_) => {}
-                    Ok(still_there) => gone.push((harness, file.id, still_there)),
-                }
+                missing.push((harness, file.id, found.missing(Path::new(&path))));
             }
             plans.push((*adapter, to_read));
         }
-        let mut done = summary.files_unchanged;
+        let mut done = writer.summary.files_unchanged;
         let mut last_harness = adapters.first().map(|a| a.info().id);
-        let mut touched = HashSet::new();
 
         let conn = &self.conn;
         let mut progress = |done: usize, harness: Option<HarnessId>, stores: &mut Stores| {
@@ -442,21 +455,20 @@ impl Index {
         };
         progress(done, last_harness, &mut stores)?;
         conn.execute_batch("BEGIN")?;
-        if upkeep.removed == Removed::Delete {
-            summary.kept_sessions_deleted = delete_removed(conn)?;
-            summary.sessions_deleted += summary.kept_sessions_deleted;
+        if writer.removed == Removed::Delete {
+            let dropped = delete_removed(conn)?;
+            writer.summary.kept_sessions_deleted = dropped;
+            writer.summary.sessions_deleted += dropped;
         }
-        for (harness, file, still_there) in gone {
-            summary.files_removed += 1;
-            lose_file(
-                conn,
-                harness,
-                file,
-                still_there,
-                &mut upkeep,
-                &mut summary,
-                &mut touched,
-            )?;
+        let mut replaced = vec![];
+        for (harness, file, why) in missing {
+            match why {
+                Missing::Gone => writer.lose_file(harness, file)?,
+                Missing::LeftOut => writer.leave_out_file(harness, file)?,
+                // Once the file read in its place is.
+                Missing::Replaced(by) => replaced.push((harness, file, by)),
+                Missing::Unknown => {}
+            }
         }
 
         let (tx, rx) = mpsc::channel::<FileRead>();
@@ -501,25 +513,18 @@ impl Index {
                     batch_sessions += read.sessions.len();
                     last_harness = Some(read.harness);
                     let i = stores.find(read.harness, read.file.store);
-                    write_file(
-                        conn,
-                        read,
-                        &priorities,
-                        &mut upkeep,
-                        &mut summary,
-                        &mut touched,
-                    )?;
+                    writer.write_file(read, &priorities)?;
                     if let Some(i) = i {
                         stores.list[i].done += 1;
                     }
-                    summary.files_read += 1;
+                    writer.summary.files_read += 1;
                     done += 1;
                     pending = true;
                 }
                 if pending
                     && (batch_sessions >= BATCH_SESSIONS || batch_start.elapsed() >= BATCH_TIME)
                 {
-                    commit(conn, &mut touched, &mut summary)?;
+                    writer.commit()?;
                     progress(done, last_harness, &mut stores)?;
                     conn.execute_batch("BEGIN")?;
                     pending = false;
@@ -535,9 +540,14 @@ impl Index {
             let _ = conn.execute_batch("ROLLBACK");
             return Err(e);
         }
-        commit(conn, &mut touched, &mut summary)?;
+        for (harness, file, by) in replaced {
+            if !writer.last_read_was_partial(harness, &by)? {
+                writer.lose_file(harness, file)?;
+            }
+        }
+        writer.commit()?;
         delete_empty_gone_files(conn)?;
-        summary.sessions_kept = count_removed_among(conn, &upkeep.marked)?;
+        let summary = writer.finish()?;
         let scanned = Utc::now().timestamp_millis();
         for adapter in adapters {
             conn.prepare_cached(
@@ -708,85 +718,196 @@ fn priorities(adapters: &[&dyn Adapter], harness: HarnessId) -> HashMap<&'static
         .collect()
 }
 
-/// Marks the best copy of every touched session visible (one a store still holds wins), drops
-/// its other removed copies, then commits.
-fn commit(
-    conn: &Connection,
-    touched: &mut HashSet<(HarnessId, String)>,
-    summary: &mut RescanSummary,
-) -> Result<()> {
-    let mut stmt = conn.prepare_cached(
-        "UPDATE sessions SET visible = (id = (
-             SELECT id FROM sessions WHERE harness = ?1 AND sid = ?2
-             ORDER BY removed ASC, priority DESC, updated DESC, id ASC LIMIT 1))
-         WHERE harness = ?1 AND sid = ?2",
-    )?;
-    let mut superseded = conn.prepare_cached(
-        "SELECT id FROM sessions
-         WHERE harness = ?1 AND sid = ?2 AND removed = 1 AND visible = 0",
-    )?;
-    for (harness, sid) in touched.drain() {
-        stmt.execute(params![harness.code(), sid])?;
-        let copies: Vec<i64> = superseded
-            .query_map(params![harness.code(), sid], |r| r.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        for id in copies {
-            delete_session(conn, id)?;
-            summary.sessions_deleted += 1;
-        }
-    }
-    drop(stmt);
-    conn.execute_batch("COMMIT")?;
-    Ok(())
+/// What a rescan writes to the index, and what it keeps track of from one store file to the next.
+struct Writer<'c> {
+    conn: &'c Connection,
+    /// `[index] removed`: what to do with the sessions no store holds any more.
+    removed: Removed,
+    /// Every session a store file no longer holds; a file read later may.
+    lost: HashSet<(HarnessId, String)>,
+    /// The sessions with a copy written or gone since the last commit.
+    touched: HashSet<(HarnessId, String)>,
+    summary: RescanSummary,
 }
 
-/// Records that a rescan no longer found a store file. Its sessions are removed ones when the
-/// file is gone; when it is `still_there`, the user's settings leave it out, so they leave the
-/// index. Sessions already removed stay either way.
-fn lose_file(
-    conn: &Connection,
-    harness: HarnessId,
-    file: i64,
-    still_there: bool,
-    upkeep: &mut Upkeep,
-    summary: &mut RescanSummary,
-    touched: &mut HashSet<(HarnessId, String)>,
-) -> Result<()> {
-    for (sid, copy) in copies_in(conn, file)? {
-        if copy.removed {
-            continue;
+impl Writer<'_> {
+    /// Marks the best copy of every touched session visible (one a store still holds wins),
+    /// drops its other removed copies, then commits.
+    fn commit(&mut self) -> Result<()> {
+        let mut stmt = self.conn.prepare_cached(
+            "UPDATE sessions SET visible = (id = (
+                 SELECT id FROM sessions WHERE harness = ?1 AND sid = ?2
+                 ORDER BY removed ASC, priority DESC, updated DESC, id ASC LIMIT 1))
+             WHERE harness = ?1 AND sid = ?2",
+        )?;
+        let mut superseded = self.conn.prepare_cached(
+            "SELECT id FROM sessions
+             WHERE harness = ?1 AND sid = ?2 AND removed = 1 AND visible = 0",
+        )?;
+        for (harness, sid) in self.touched.drain() {
+            stmt.execute(params![harness.code(), sid])?;
+            let copies: Vec<i64> = superseded
+                .query_map(params![harness.code(), sid], |r| r.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            for id in copies {
+                delete_session(self.conn, id)?;
+                self.summary.sessions_deleted += 1;
+            }
         }
-        if still_there {
-            delete_session(conn, copy.id)?;
-            summary.sessions_deleted += 1;
+        self.conn.execute_batch("COMMIT")?;
+        Ok(())
+    }
+
+    /// The summary, once everything is committed: only then is it known which of the sessions a
+    /// file lost no other file holds.
+    fn finish(mut self) -> Result<RescanSummary> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT MIN(removed) FROM sessions WHERE harness = ?1 AND sid = ?2")?;
+        for (harness, sid) in &self.lost {
+            match stmt.query_row(params![harness.code(), sid], |r| r.get(0))? {
+                Some(true) => self.summary.sessions_kept += 1,
+                Some(false) => {}
+                None => self.summary.lost_sessions_deleted += 1,
+            }
+        }
+        Ok(self.summary)
+    }
+
+    /// Records that a store file is gone: its sessions are removed ones.
+    fn lose_file(&mut self, harness: HarnessId, file: i64) -> Result<()> {
+        for (sid, copy) in copies_in(self.conn, file)? {
+            if !copy.removed {
+                self.lose_session(harness, sid, &copy)?;
+            }
+        }
+        self.forget_file(file)
+    }
+
+    /// Records that the user's settings leave out a store file that still exists: its sessions
+    /// leave the index, except those already removed.
+    fn leave_out_file(&mut self, harness: HarnessId, file: i64) -> Result<()> {
+        for (sid, copy) in copies_in(self.conn, file)? {
+            if !copy.removed {
+                delete_session(self.conn, copy.id)?;
+                self.summary.sessions_deleted += 1;
+                self.touched.insert((harness, sid));
+            }
+        }
+        self.forget_file(file)
+    }
+
+    /// Whether the last read of the store file at `path`, by this rescan or an earlier one, left
+    /// a warning: what it holds isn't known in full.
+    fn last_read_was_partial(&self, harness: HarnessId, path: &Path) -> Result<bool> {
+        let warnings: Option<String> = self
+            .conn
+            .prepare_cached("SELECT warnings FROM store_files WHERE harness = ?1 AND path = ?2")?
+            .query_row(params![harness.code(), path_text(path)], |r| r.get(0))
+            .optional()?;
+        Ok(warnings.is_none_or(|w| w != "[]"))
+    }
+
+    fn forget_file(&mut self, file: i64) -> Result<()> {
+        self.summary.files_removed += 1;
+        self.conn
+            .prepare_cached("UPDATE store_files SET gone = 1 WHERE id = ?1")?
+            .execute([file])?;
+        Ok(())
+    }
+
+    /// Marks a session copy its store no longer holds as removed, or deletes it under `[index]
+    /// removed = "delete"`.
+    fn lose_session(&mut self, harness: HarnessId, sid: String, copy: &SessionCopy) -> Result<()> {
+        if self.removed == Removed::Delete {
+            delete_session(self.conn, copy.id)?;
+            self.summary.sessions_deleted += 1;
         } else {
-            lose_session(conn, (harness, &sid), &copy, upkeep, summary)?;
+            self.conn
+                .prepare_cached("UPDATE sessions SET removed = 1 WHERE id = ?1")?
+                .execute([copy.id])?;
         }
-        touched.insert((harness, sid));
+        self.lost.insert((harness, sid.clone()));
+        self.touched.insert((harness, sid));
+        Ok(())
     }
-    conn.prepare_cached("UPDATE store_files SET gone = 1 WHERE id = ?1")?
-        .execute([file])?;
-    Ok(())
-}
 
-/// Marks a session copy its store no longer holds as removed, or deletes it under `[index]
-/// removed = "delete"`.
-fn lose_session(
-    conn: &Connection,
-    (harness, sid): (HarnessId, &str),
-    copy: &SessionCopy,
-    upkeep: &mut Upkeep,
-    summary: &mut RescanSummary,
-) -> Result<()> {
-    if upkeep.removed == Removed::Delete {
-        delete_session(conn, copy.id)?;
-        summary.sessions_deleted += 1;
-    } else {
-        conn.prepare_cached("UPDATE sessions SET removed = 1 WHERE id = ?1")?
-            .execute([copy.id])?;
-        upkeep.marked.insert((harness, sid.to_string()));
+    /// Records a re-read store file: rewrites the sessions whose hash changed, and the sessions the
+    /// file no longer emits are removed ones. A file read in part says nothing about those: they
+    /// stay as they are, and the next rescan reads the file again.
+    fn write_file(&mut self, read: FileRead, priorities: &HashMap<&'static str, u8>) -> Result<()> {
+        let conn = self.conn;
+        let harness = read.harness;
+        let path = path_text(&read.file.path);
+        // A file that can't be stat'ed is always re-read.
+        let (mtime, size) = read.key.unwrap_or((-1, -1));
+        let warnings = serde_json::to_string(&read.warnings).expect("warnings serialise");
+        let existing: Option<i64> = conn
+            .prepare_cached("SELECT id FROM store_files WHERE harness = ?1 AND path = ?2")?
+            .query_row(params![harness.code(), path], |r| r.get(0))
+            .optional()?;
+        let file = match existing {
+            Some(id) => {
+                conn.execute(
+                    "UPDATE store_files SET store = ?2, mtime = ?3, size = ?4, warnings = ?5,
+                     gone = 0
+                     WHERE id = ?1",
+                    params![id, read.file.store, mtime, size, warnings],
+                )?;
+                id
+            }
+            None => {
+                conn.execute(
+                    "INSERT INTO store_files (harness, path, store, mtime, size, warnings)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![harness.code(), path, read.file.store, mtime, size, warnings],
+                )?;
+                conn.last_insert_rowid()
+            }
+        };
+
+        let mut old = copies_in(conn, file)?;
+        let mut seen = HashSet::new();
+        for session in &read.sessions {
+            if !seen.insert(session.key.id.clone()) {
+                continue;
+            }
+            let hash = content_hash(session);
+            match old.remove(&session.key.id) {
+                Some(copy) if copy.hash == hash => {
+                    self.summary.sessions_unchanged += 1;
+                    if copy.removed {
+                        conn.prepare_cached("UPDATE sessions SET removed = 0 WHERE id = ?1")?
+                            .execute([copy.id])?;
+                        self.touched.insert((harness, session.key.id.clone()));
+                    }
+                    continue;
+                }
+                Some(copy) => delete_session(conn, copy.id)?,
+                None => {}
+            }
+            let priority = priorities.get(session.store).copied().unwrap_or(0);
+            insert(conn, file, hash, priority, session, &mut self.summary)?;
+            self.summary.sessions_written += 1;
+            self.touched.insert((harness, session.key.id.clone()));
+        }
+        let kept = old.values().any(|copy| !copy.removed);
+        if read.is_partial() {
+            // Read again next time, even unchanged, when that can give a session: one it holds, or
+            // one it may hold because nothing could be read.
+            if kept || read.failed() {
+                conn.prepare_cached("UPDATE store_files SET mtime = -1 WHERE id = ?1")?
+                    .execute([file])?;
+            }
+            return Ok(());
+        }
+        for (sid, copy) in old {
+            if !copy.removed {
+                self.lose_session(harness, sid, &copy)?;
+            }
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 /// A session copy as the index holds it.
@@ -840,21 +961,6 @@ fn delete_empty_gone_files(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// How many of `sessions` are removed ones.
-fn count_removed_among(
-    conn: &Connection,
-    sessions: &HashSet<(HarnessId, String)>,
-) -> Result<usize> {
-    let mut stmt = conn.prepare_cached(
-        "SELECT EXISTS (SELECT 1 FROM sessions WHERE harness = ?1 AND sid = ?2 AND removed = 1)",
-    )?;
-    let mut n = 0;
-    for (harness, sid) in sessions {
-        n += usize::from(stmt.query_row(params![harness.code(), sid], |r| r.get::<_, bool>(0))?);
-    }
-    Ok(n)
-}
-
 fn delete_session(conn: &Connection, id: i64) -> Result<()> {
     conn.prepare_cached(
         "INSERT INTO messages_fts (messages_fts, rowid, text)
@@ -864,91 +970,6 @@ fn delete_session(conn: &Connection, id: i64) -> Result<()> {
     conn.prepare_cached("DELETE FROM sessions WHERE id = ?1")?
         .execute([id])?;
     Ok(())
-}
-
-/// Records a re-read store file: rewrites the sessions whose hash changed, and the sessions the
-/// file no longer emits are removed ones. A read that failed says nothing about them: they stay
-/// as they are, and the next rescan reads the file again.
-fn write_file(
-    conn: &Connection,
-    read: FileRead,
-    priorities: &HashMap<&'static str, u8>,
-    upkeep: &mut Upkeep,
-    summary: &mut RescanSummary,
-    touched: &mut HashSet<(HarnessId, String)>,
-) -> Result<()> {
-    let harness = read.harness;
-    let path = path_text(&read.file.path);
-    // A file that can't be stat'ed is always re-read.
-    let (mtime, size) = read.key.unwrap_or((-1, -1));
-    let warnings = serde_json::to_string(&read.warnings).expect("warnings serialise");
-    let existing: Option<i64> = conn
-        .prepare_cached("SELECT id FROM store_files WHERE harness = ?1 AND path = ?2")?
-        .query_row(params![harness.code(), path], |r| r.get(0))
-        .optional()?;
-    let file = match existing {
-        Some(id) => {
-            conn.execute(
-                "UPDATE store_files SET store = ?2, mtime = ?3, size = ?4, warnings = ?5,
-                 gone = 0
-                 WHERE id = ?1",
-                params![id, read.file.store, mtime, size, warnings],
-            )?;
-            id
-        }
-        None => {
-            conn.execute(
-                "INSERT INTO store_files (harness, path, store, mtime, size, warnings)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![harness.code(), path, read.file.store, mtime, size, warnings],
-            )?;
-            conn.last_insert_rowid()
-        }
-    };
-
-    let mut old = copies_in(conn, file)?;
-    let mut seen = HashSet::new();
-    for session in &read.sessions {
-        if !seen.insert(session.key.id.clone()) {
-            continue;
-        }
-        let hash = content_hash(session);
-        match old.remove(&session.key.id) {
-            Some(copy) if copy.hash == hash => {
-                summary.sessions_unchanged += 1;
-                if copy.removed {
-                    conn.prepare_cached("UPDATE sessions SET removed = 0 WHERE id = ?1")?
-                        .execute([copy.id])?;
-                    touched.insert((harness, session.key.id.clone()));
-                }
-                continue;
-            }
-            Some(copy) => delete_session(conn, copy.id)?,
-            None => {}
-        }
-        let priority = priorities.get(session.store).copied().unwrap_or(0);
-        insert(conn, file, hash, priority, session, summary)?;
-        summary.sessions_written += 1;
-        touched.insert((harness, session.key.id.clone()));
-    }
-    old.retain(|_, copy| !copy.removed);
-    if !old.is_empty() && read_failed(&read) {
-        conn.prepare_cached("UPDATE store_files SET mtime = -1 WHERE id = ?1")?
-            .execute([file])?;
-        return Ok(());
-    }
-    for (sid, copy) in old {
-        lose_session(conn, (harness, &sid), &copy, upkeep, summary)?;
-        touched.insert((harness, sid));
-    }
-    Ok(())
-}
-
-/// Whether the adapter couldn't read the file: it says so, or it only left warnings (a format it
-/// no longer understands).
-fn read_failed(read: &FileRead) -> bool {
-    let unreadable = |w: &AdapterWarning| matches!(w, AdapterWarning::StoreUnreadable { .. });
-    read.warnings.iter().any(unreadable) || (read.sessions.is_empty() && !read.warnings.is_empty())
 }
 
 /// FNV-1a over the session's JSON form: stable across runs and Rust versions.

@@ -14,7 +14,7 @@ use super::common::{
     append, base_dir, by_use, col_or_null, columns, dedup_paths, mtime, open_db, parse_ts, str_at,
     text_of, ParseErrors, Transcript,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, ResumeSpec, Role, Session, SessionKey, SessionKind, StoreDesc,
     Support,
@@ -58,7 +58,7 @@ impl Adapter for Zed {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, _listing: &Listing) -> Vec<StoreFile> {
         data_dirs(env)
             .into_iter()
             .map(|d| d.join("threads/threads.db"))

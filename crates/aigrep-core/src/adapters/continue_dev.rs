@@ -14,10 +14,9 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, by_use, mtime, percent_decode, sorted_entries, split_fences, str_at, tool_text,
-    ParseErrors,
+    append, by_use, mtime, percent_decode, split_fences, str_at, tool_text, ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -66,9 +65,10 @@ impl Adapter for Continue {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         // Every `<id>.json`, not only the ones the index lists: Continue tolerates both.
-        sorted_entries(&sessions_dir(env))
+        listing
+            .entries(&sessions_dir(env))
             .into_iter()
             .filter(|p| {
                 p.extension().is_some_and(|e| e == "json")

@@ -5,7 +5,7 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aigrep_core::adapters::{read_store, registry, Adapter, AdapterWarning, Collect};
+use aigrep_core::adapters::{discover, read_store, registry, Adapter, AdapterWarning, Collect};
 use aigrep_core::{Aigrep, Env, HarnessId, Query};
 use common::Fixture;
 
@@ -36,8 +36,8 @@ fn discovered_after_move(
     fs::rename(home.join(from), home.join(to)).unwrap();
     let vars: Vec<(&str, PathBuf)> = vars.iter().map(|(k, v)| (*k, home.join(v))).collect();
     let env = env(home, fx.aigrep_home.path(), &vars);
-    adapter(code)
-        .discover(&env)
+    discover(adapter(code), &env)
+        .files
         .into_iter()
         .map(|f| f.path.strip_prefix(home).unwrap().to_path_buf())
         .collect()
@@ -105,7 +105,7 @@ fn warnings_after(code: HarnessId, db: &str, edit: &str) -> Vec<AdapterWarning> 
     drop(conn);
     let env = fx.env();
     let mut sink = Collect::default();
-    for file in adapter(code).discover(&env) {
+    for file in discover(adapter(code), &env).files {
         read_store(adapter(code), &file, &env, &mut sink);
     }
     assert!(!sink.sessions.is_empty(), "a newer schema is still read");
@@ -154,7 +154,7 @@ fn an_unrelated_database_is_an_unknown_schema() {
         drop(conn);
         let env = fx.env();
         let mut sink = Collect::default();
-        for file in adapter(code).discover(&env) {
+        for file in discover(adapter(code), &env).files {
             read_store(adapter(code), &file, &env, &mut sink);
         }
         assert!(sink.sessions.is_empty());

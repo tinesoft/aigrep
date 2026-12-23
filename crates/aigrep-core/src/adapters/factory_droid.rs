@@ -13,11 +13,8 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
-use super::common::{
-    append, mtime, parse_ts, sorted_dirs, sorted_entries, split_fences, str_at, tool_text,
-    ParseErrors,
-};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::common::{append, mtime, parse_ts, split_fences, str_at, tool_text, ParseErrors};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -62,12 +59,13 @@ impl Adapter for FactoryDroid {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let root = sessions_dir(env);
-        let per_project = sorted_dirs(&root)
+        let per_project = listing
+            .dirs(&root)
             .into_iter()
-            .flat_map(|dir| sorted_entries(&dir));
-        let flat = sorted_entries(&root);
+            .flat_map(|dir| listing.entries(&dir));
+        let flat = listing.entries(&root);
         per_project
             .chain(flat)
             .filter(|p| is_transcript(p))

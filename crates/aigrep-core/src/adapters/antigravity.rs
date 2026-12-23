@@ -16,9 +16,9 @@ use chrono::{DateTime, TimeZone, Utc};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
-use super::common::{between, mtime, parse_ts, sorted_entries, split_fences, str_at, ParseErrors};
+use super::common::{between, mtime, parse_ts, split_fences, str_at, ParseErrors};
 use super::tool_calls::{args_value, tool_call};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -83,13 +83,13 @@ impl Adapter for Antigravity {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut out = vec![];
         for (dir, store) in ROOTS {
             let root = env.home().join(".gemini").join(dir);
             let conversations = root.join("conversations");
             let mut ids = BTreeSet::new();
-            for path in sorted_entries(&conversations) {
+            for path in listing.entries(&conversations) {
                 let ext = path.extension().and_then(|e| e.to_str());
                 if matches!(ext, Some("db" | "pb")) {
                     if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
@@ -97,7 +97,7 @@ impl Adapter for Antigravity {
                     }
                 }
             }
-            for path in sorted_entries(&root.join("brain")) {
+            for path in listing.entries(&root.join("brain")) {
                 if path.is_dir() {
                     if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
                         ids.insert(name.to_owned());
@@ -106,19 +106,18 @@ impl Adapter for Antigravity {
             }
             for id in ids {
                 let logs = root.join("brain").join(&id).join(".system_generated/logs");
-                let transcript = ["transcript_full.jsonl", "transcript.jsonl"]
-                    .iter()
-                    .map(|n| logs.join(n))
-                    .find(|p| p.is_file());
-                let db = conversations.join(format!("{id}.db"));
-                let pb = conversations.join(format!("{id}.pb"));
-                if let Some(t) = transcript {
-                    out.push(StoreFile::file(t, store));
-                } else if db.is_file() {
-                    out.push(StoreFile::sqlite(db, store));
-                } else if pb.is_file() {
-                    out.push(StoreFile::file(pb, store));
-                }
+                let first = listing.first_file([
+                    logs.join("transcript_full.jsonl"),
+                    logs.join("transcript.jsonl"),
+                    conversations.join(format!("{id}.db")),
+                    conversations.join(format!("{id}.pb")),
+                ]);
+                out.extend(
+                    first.map(|p| match p.extension().is_some_and(|e| e == "db") {
+                        true => StoreFile::sqlite(p, store),
+                        false => StoreFile::file(p, store),
+                    }),
+                );
             }
         }
         out

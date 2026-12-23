@@ -16,10 +16,11 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, mtime, parse_ts, percent_decode, read_jsonl, sorted_dirs, sorted_entries, split_fences,
-    str_at, ParseErrors, SUBAGENT_RESUME_OFF,
+    append, json_beside, mtime, parse_ts, percent_decode, read_jsonl, split_fences, str_at,
+    ParseErrors, SUBAGENT_RESUME_OFF,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::listing::entries;
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -80,14 +81,11 @@ impl Adapter for GrokBuild {
     }
 
     /// One store file per session: its transcript, or its summary when there is none.
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut out = vec![];
-        for project in sorted_dirs(&root(env)) {
-            for session in sorted_dirs(&project) {
-                let file = [UPDATES, SUMMARY]
-                    .iter()
-                    .map(|f| session.join(f))
-                    .find(|p| p.is_file());
+        for project in listing.dirs(&root(env)) {
+            for session in listing.dirs(&project) {
+                let file = listing.first_file([UPDATES, SUMMARY].map(|f| session.join(f)));
                 out.extend(file.map(|p| StoreFile::file(p, "sessions")));
             }
         }
@@ -96,7 +94,8 @@ impl Adapter for GrokBuild {
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
         let dir = file.path.parent().unwrap_or(Path::new(""));
-        let unknown: Vec<String> = sorted_entries(dir)
+        let unknown: Vec<String> = entries(dir)
+            .0
             .iter()
             .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
             // `summary.json.lock` and the temp siblings of atomic summary writes.
@@ -124,10 +123,11 @@ impl Adapter for GrokBuild {
                 return;
             }
         };
-        let summary: Value = fs::read_to_string(dir.join(SUMMARY))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or(Value::Null);
+        let mut errors = ParseErrors::default();
+        let Ok(summary) = json_beside(&dir.join(SUMMARY), &mut errors, out) else {
+            return;
+        };
+        let summary = summary.unwrap_or(Value::Null);
         let info = summary.get("info").unwrap_or(&Value::Null);
         let model = str_at(&summary, "current_model_id").map(str::to_owned);
 
@@ -135,7 +135,6 @@ impl Adapter for GrokBuild {
             model: model.clone(),
             ..Updates::default()
         };
-        let mut errors = ParseErrors::default();
         read_jsonl(&text, &mut errors, |r| log.update(r));
         log.flush();
         errors.report(out);

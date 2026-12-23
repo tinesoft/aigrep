@@ -17,11 +17,10 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use crate::adapters::common::{
-    append, by_use, dedup_paths, mtime, sorted_dirs, split_fences, stamp, str_at, ParseErrors,
-    StampCache,
+    append, by_use, dedup_paths, mtime, split_fences, stamp, str_at, ParseErrors, StampCache,
 };
 use crate::adapters::formats::vscode;
-use crate::adapters::{AdapterWarning, Sink, StoreFile};
+use crate::adapters::{AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{HarnessId, Message, Role, Session, SessionKey, SessionKind};
 use crate::Env;
 
@@ -58,10 +57,15 @@ pub(in crate::adapters) fn editor_user_dirs(env: &Env) -> Vec<PathBuf> {
 }
 
 /// One store file per task under `<root>/tasks/`: its UI messages, else its API history.
-pub(in crate::adapters) fn discover_tasks(root: &Path, store: &'static str) -> Vec<StoreFile> {
-    sorted_dirs(&root.join("tasks"))
+pub(in crate::adapters) fn discover_tasks(
+    listing: &Listing,
+    root: &Path,
+    store: &'static str,
+) -> Vec<StoreFile> {
+    listing
+        .dirs(&root.join("tasks"))
         .into_iter()
-        .filter_map(|dir| [UI, API].iter().map(|f| dir.join(f)).find(|p| p.is_file()))
+        .filter_map(|dir| listing.first_file([UI, API].map(|f| dir.join(f))))
         .map(|p| StoreFile::file(p, store))
         .collect()
 }
@@ -128,7 +132,13 @@ pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: 
             }
         }
         (_, Some(Value::Array(api))) => api.iter().for_each(|m| t.api(m)),
-        _ => return errors.report(out), // nothing readable: the parse error says why
+        // Nothing readable: the parse error says why, if there is one.
+        _ => {
+            if errors.count == 0 {
+                errors.add(|| format!("{id}: no list of messages"));
+            }
+            return errors.report(out);
+        }
     }
 
     let mut uses: Vec<String> = meta

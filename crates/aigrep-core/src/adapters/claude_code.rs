@@ -10,11 +10,8 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
-use super::common::{
-    append, between, sorted_dirs, sorted_entries, split_fences, str_at, ParseErrors,
-    SUBAGENT_RESUME_OFF,
-};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::common::{append, between, split_fences, str_at, ParseErrors, SUBAGENT_RESUME_OFF};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -48,14 +45,15 @@ impl Adapter for ClaudeCode {
         vec![config_dir(env).join("projects")]
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let config = config_dir(env);
         let mut files = vec![];
-        for project in sorted_dirs(&config.join("projects")) {
-            for entry in sorted_entries(&project) {
+        for project in listing.dirs(&config.join("projects")) {
+            for entry in listing.entries(&project) {
                 if entry.is_dir() {
                     files.extend(
-                        sorted_entries(&entry.join("subagents"))
+                        listing
+                            .entries(&entry.join("subagents"))
                             .into_iter()
                             .filter(|p| is_transcript(p)),
                     );

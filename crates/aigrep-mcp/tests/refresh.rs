@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration as StdDuration, Instant};
 
-use aigrep_core::adapters::{self, Adapter, Sink, StoreFile};
+use aigrep_core::adapters::{self, Adapter, Listing, Sink, StoreFile};
 use aigrep_core::model::AdapterInfo;
 use aigrep_core::Env;
 use aigrep_mcp::Server;
@@ -56,7 +56,7 @@ impl Adapter for Slow {
         Self::inner().info()
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         self.rescans.fetch_add(1, Ordering::SeqCst);
         let open = self.open.lock().unwrap();
         // Bounded, so a failing test never hangs the runtime's shutdown.
@@ -65,7 +65,7 @@ impl Adapter for Slow {
                 .wait_timeout_while(open, StdDuration::from_secs(20), |open| !*open)
                 .unwrap(),
         );
-        Self::inner().discover(env)
+        Self::inner().discover(env, listing)
     }
 
     fn read(&self, file: &StoreFile, env: &Env, out: &mut dyn Sink) {
@@ -217,7 +217,7 @@ impl Adapter for Panics {
         Slow::inner().info()
     }
 
-    fn discover(&self, _env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, _env: &Env, _listing: &Listing) -> Vec<StoreFile> {
         panic!("a broken adapter");
     }
 

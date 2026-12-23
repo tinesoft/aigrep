@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::common::{sorted_dirs, sorted_entries, str_at, ParseErrors};
+use super::common::{entries_beside, json_beside, str_at, ParseErrors, Unread};
 use super::formats::opencode_db::{read_db, v1_session, Head, Target};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use crate::model::{AdapterInfo, Family, HarnessId, ResumeSpec, StoreDesc, Support};
 use crate::Env;
 
@@ -57,10 +57,11 @@ impl Adapter for OpenCode {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let root = data_root(env);
         // `opencode.db`, or `opencode-<channel>.db` for other release channels.
-        let mut dbs: Vec<PathBuf> = sorted_entries(&root)
+        let mut dbs: Vec<PathBuf> = listing
+            .entries(&root)
             .into_iter()
             .filter(|p| {
                 let name = p.file_name().unwrap_or_default().to_string_lossy();
@@ -73,9 +74,10 @@ impl Adapter for OpenCode {
                 dbs.push(db);
             }
         }
-        let legacy = sorted_dirs(&root.join("storage/session"))
+        let legacy = listing
+            .dirs(&root.join("storage/session"))
             .into_iter()
-            .flat_map(|project| sorted_entries(&project))
+            .flat_map(|project| listing.entries(&project))
             .filter(|p| p.extension().is_some_and(|e| e == "json") && p.is_file());
         dbs.into_iter()
             .map(|p| StoreFile::sqlite(p, "db"))
@@ -119,17 +121,19 @@ fn read_legacy(file: &StoreFile, out: &mut dyn Sink) {
         stem.to_string_lossy().into_owned()
     });
     let mut messages: Vec<(Value, Vec<Value>)> = vec![];
-    for path in json_files(&storage.join("message").join(&id)) {
-        let Some(message) = load(&path, &mut errors) else {
-            continue;
-        };
-        let parts = str_at(&message, "id")
-            .map(|mid| json_files(&storage.join("part").join(mid)))
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|p| load(p, &mut errors))
-            .collect();
-        messages.push((message, parts));
+    // Each message with its parts, unless one of the files can't be read.
+    let mut read_messages = || -> Result<(), Unread> {
+        for message in json_files(&storage.join("message").join(&id), &mut errors, out)? {
+            let parts = match str_at(&message, "id") {
+                Some(mid) => json_files(&storage.join("part").join(mid), &mut errors, out)?,
+                None => vec![],
+            };
+            messages.push((message, parts));
+        }
+        Ok(())
+    };
+    if read_messages().is_err() {
+        return;
     }
     let created = |m: &Value| {
         m.get("time")
@@ -162,22 +166,19 @@ fn read_legacy(file: &StoreFile, out: &mut dyn Sink) {
     errors.report(out);
 }
 
-fn json_files(dir: &Path) -> Vec<PathBuf> {
-    sorted_entries(dir)
-        .into_iter()
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
-        .collect()
-}
-
-fn load(path: &Path, errors: &mut ParseErrors) -> Option<Value> {
-    let text = fs::read_to_string(path).ok()?;
-    match serde_json::from_str(&text) {
-        Ok(v) => Some(v),
-        Err(e) => {
-            errors.add(|| format!("{}: {e}", name(path)));
-            None
+/// Every JSON file in `dir`, parsed.
+fn json_files(
+    dir: &Path,
+    errors: &mut ParseErrors,
+    out: &mut dyn Sink,
+) -> Result<Vec<Value>, Unread> {
+    let mut found = vec![];
+    for path in entries_beside(dir, out)? {
+        if path.extension().is_some_and(|e| e == "json") {
+            found.extend(json_beside(&path, errors, out)?);
         }
     }
+    Ok(found)
 }
 
 fn name(path: &Path) -> String {
