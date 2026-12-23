@@ -2,7 +2,7 @@
 
 **What to build:** user docs and plans no longer promise that the Index mirrors the stores.
 
-**Blocked by:** 03, 04, 05, 06, 07, 08
+**Blocked by:** 03, 04, 05, 06, 07, 08, 10
 
 **Status:** ready-for-agent
 
