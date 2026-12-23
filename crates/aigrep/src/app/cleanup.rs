@@ -3,14 +3,20 @@
 //!
 //! The core reads `[index] removed` from `config.toml` at each rescan, so the file decides: the
 //! App takes its value back after each rescan and before each save, and writes it only from
-//! [`App::choose_removed`] and a confirmed cleanup.
+//! the `removed` row and a confirmed cleanup.
+
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
 
 use aigrep_core::config::Removed;
-use aigrep_core::{HarnessId, RescanSummary};
+use aigrep_core::{DroppedSessions, HarnessId, RescanSummary};
 
 use super::{App, Modal, Screen, ToastKind};
 use crate::config::Config;
 use crate::ui::text::plural;
+
+/// What the thread that counts the sessions a switch to `delete` would drop sends back.
+pub(super) type Counting = Receiver<Result<DroppedSessions, String>>;
 
 /// A confirmed cleanup, until it is done.
 pub(crate) struct Cleanup {
@@ -157,23 +163,68 @@ impl App {
     }
 
     /// The `removed` row's new value: `delete` asks first when it would drop a session, marked
-    /// removed or not yet.
+    /// removed or not yet. Counting them can read stores, so a thread does it, and
+    /// [`App::counting_tick`] goes on from there.
     pub(super) fn choose_removed(&mut self, removed: Removed) {
-        if removed == Removed::Delete {
-            match self.core.removable() {
-                Ok(sessions) if sessions.count() == 0 => {}
-                Ok(sessions) => {
-                    self.removable = sessions.by_harness;
-                    self.modals.push(Modal::Cleanup { setting: true });
-                    return;
-                }
-                Err(e) => {
-                    let text =
-                        format!("couldn't count the removed sessions · nothing changed · {e}");
-                    return self.show_toast(&text, ToastKind::Warn);
-                }
-            }
+        if removed == Removed::Keep {
+            return self.switch_removed(removed);
         }
+        if self.counting.is_some() {
+            return self.show_toast("still counting the removed sessions", ToastKind::Info);
+        }
+        match self.core.reader() {
+            Ok(core) => {
+                let (tx, rx) = mpsc::channel();
+                thread::spawn(move || {
+                    // The App may have stopped waiting.
+                    let _ = tx.send(core.removable().map_err(|e| e.to_string()));
+                });
+                self.counting = Some(rx);
+            }
+            Err(e) => self.not_counted(&e.to_string()),
+        }
+    }
+
+    /// Once the sessions are counted: asks, or switches to `delete` when there are none. Leaving
+    /// Settings before that calls the switch off. Called on every tick.
+    pub(super) fn counting_tick(&mut self) {
+        let Some(counting) = &self.counting else {
+            return;
+        };
+        if self.screen != Screen::Settings {
+            self.counting = None;
+            return;
+        }
+        if !self.modals.is_empty() {
+            return;
+        }
+        let counted = match counting.try_recv() {
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("the count stopped".into()),
+            Ok(counted) => counted,
+        };
+        self.counting = None;
+        // `config.toml` may say `delete` by now.
+        self.read_removed_setting();
+        if self.config.index.removed == Removed::Delete {
+            return;
+        }
+        match counted {
+            Ok(sessions) if sessions.count() == 0 => self.switch_removed(Removed::Delete),
+            Ok(sessions) => {
+                self.removable = sessions.by_harness;
+                self.modals.push(Modal::Cleanup { setting: true });
+            }
+            Err(e) => self.not_counted(&e),
+        }
+    }
+
+    fn not_counted(&mut self, error: &str) {
+        let text = format!("couldn't count the removed sessions · nothing changed · {error}");
+        self.show_toast(&text, ToastKind::Warn);
+    }
+
+    fn switch_removed(&mut self, removed: Removed) {
         if self.set_removed(removed) {
             let text = match removed {
                 Removed::Keep => "removed sessions are kept from now on",

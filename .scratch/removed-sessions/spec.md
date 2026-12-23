@@ -96,7 +96,9 @@ without the user's confirmation.
 - It applies to every removed session, not only new ones. In Settings, switching to `delete` opens
   the cleanup confirmation with the count, which includes the sessions no store holds any more that no
   rescan has marked yet. Confirming rescans, then cleans up, and the toast gives the number dropped.
-  If they can't be counted, nothing changes. Typed into `config.toml`, it applies at the next rescan
+  If they can't be counted, nothing changes. Counting can read stores, so it runs in the background and
+  the modal opens when it is done; pressing the key again meanwhile only says it is still counting, and
+  leaving Settings calls the switch off. Typed into `config.toml`, it applies at the next rescan
   without asking; a running TUI shows a toast with the count afterwards.
 - `config.toml` decides, because the core reads it at each rescan: a running TUI takes the value back
   from the file, and saving another setting never overwrites a hand-edited `removed`. If the switch to
@@ -192,7 +194,9 @@ without the user's confirmation.
   `keep` to `delete`, cleanup counts.
 - Rebuild guard: an Index with a bumped format version and removed sessions is refused by a
   non-interactive open and left byte-identical; with `--yes` it rebuilds; with none removed it
-  rebuilds silently. The same with vanished sessions, on the current schema and on schema 6.
+  rebuilds silently. The same with vanished sessions, on the current schema and on schema 6. For every
+  file and folder of every harness's fixture, closed or deleted, it asks about exactly the sessions that
+  an Index built anew would lack or hold with fewer messages.
 - TUI through its test harness: marks, disabled resume/reveal, cleanup confirmation, launch modal.
 - MCP: a tool call against a guarded Index returns the error; `removed` appears in results.
 

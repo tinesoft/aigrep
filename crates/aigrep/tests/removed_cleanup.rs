@@ -128,12 +128,20 @@ fn removed_row(h: &mut Harness) {
     panic!("no removed sessions row:\n{}", h.screen());
 }
 
+/// On the `removed sessions` row: switches to `delete`, until the sessions are counted. Then the
+/// modal asks, or a toast says it switched.
+fn switch_to_delete(h: &mut Harness, key: KeyCode) {
+    h.key(key);
+    let answered = |h: &mut Harness| h.app.modal().is_some() || h.app.toast().is_some();
+    assert!(h.tick_until(20, answered), "never counted:\n{}", h.screen());
+}
+
 #[test]
 fn switching_to_delete_asks_first_and_saves_only_once_confirmed() {
     let mut h = harness();
     removed_row(&mut h);
     assert!(selected_row(&mut h).contains("◂ keep ▸"));
-    h.key(KeyCode::Right);
+    switch_to_delete(&mut h, KeyCode::Right);
     assert_eq!(h.app.modal(), Some(Modal::Cleanup { setting: true }));
     assert_eq!(config_text(&h), "");
     insta::assert_snapshot!(stable_screen(&mut h));
@@ -143,7 +151,7 @@ fn switching_to_delete_asks_first_and_saves_only_once_confirmed() {
     assert_eq!(config_text(&h), "");
     assert_eq!(h.app.toast(), None);
 
-    h.key(KeyCode::Left);
+    switch_to_delete(&mut h, KeyCode::Left);
     h.key(KeyCode::Enter);
     assert!(selected_row(&mut h).contains("◂ delete ▸"));
     assert_eq!(
@@ -165,10 +173,62 @@ fn switching_to_delete_asks_first_and_saves_only_once_confirmed() {
 }
 
 #[test]
+fn counting_for_the_switch_leaves_the_keys_free_and_asks_once() {
+    let mut h = harness();
+    removed_row(&mut h);
+    h.key(KeyCode::Right);
+    // Nothing waits for the stores: the count comes with a later tick.
+    assert_eq!(h.app.modal(), None);
+    assert!(selected_row(&mut h).contains("◂ keep ▸"));
+    h.key(KeyCode::Right);
+    h.key(KeyCode::Enter);
+    assert_eq!(h.app.modal(), None);
+    assert!(selected_row(&mut h).contains("◂ keep ▸"));
+    assert_eq!(config_text(&h), "");
+
+    assert!(h.tick_until(20, |h| h.app.modal().is_some()));
+    assert_eq!(h.app.modal(), Some(Modal::Cleanup { setting: true }));
+    assert!(h.screen().contains("this drops 3 removed sessions from"));
+    h.key(KeyCode::Esc);
+    assert!(!h.tick_until(1, |h| h.app.modal().is_some()), "asked twice");
+    assert_eq!(config_text(&h), "");
+}
+
+#[test]
+fn leaving_settings_while_it_counts_calls_the_switch_off() {
+    // With removed sessions it would ask, without any it would switch.
+    for mut h in [harness(), Harness::new()] {
+        removed_row(&mut h);
+        h.key(KeyCode::Right);
+        h.key(KeyCode::Esc);
+        assert_ne!(h.app.screen(), Screen::Settings);
+        let answered = |h: &mut Harness| h.app.modal().is_some() || h.app.toast().is_some();
+        assert!(!h.tick_until(1, answered), "{}", h.screen());
+        assert_eq!(config_text(&h), "");
+
+        removed_row(&mut h);
+        switch_to_delete(&mut h, KeyCode::Right);
+    }
+}
+
+#[test]
+fn the_count_waits_for_another_modal_to_close() {
+    let mut h = harness();
+    removed_row(&mut h);
+    h.key(KeyCode::Right);
+    h.key(KeyCode::Char(':'));
+    assert_eq!(h.app.modal(), Some(Modal::Palette));
+    assert!(!h.tick_until(1, |h| h.app.modal() != Some(Modal::Palette)));
+    h.key(KeyCode::Esc);
+    assert!(h.tick_until(20, |h| h.app.modal().is_some()));
+    assert_eq!(h.app.modal(), Some(Modal::Cleanup { setting: true }));
+}
+
+#[test]
 fn with_no_removed_session_the_setting_switches_without_asking() {
     let mut h = Harness::new();
     removed_row(&mut h);
-    h.key(KeyCode::Right);
+    switch_to_delete(&mut h, KeyCode::Right);
     assert_eq!(h.app.modal(), None);
     assert_eq!(
         toast(&h),
@@ -191,7 +251,7 @@ fn a_setting_that_cannot_be_saved_drops_nothing() {
     let mut h = harness();
     removed_row(&mut h);
     write_config(&h, "[index\n");
-    h.key(KeyCode::Right);
+    switch_to_delete(&mut h, KeyCode::Right);
     h.key(KeyCode::Enter);
     let (text, kind) = toast(&h);
     assert!(text.starts_with("couldn't save config · "), "{text}");
@@ -278,7 +338,7 @@ fn live() -> Harness {
 fn while_watching_a_cancelled_switch_keeps_them_and_a_confirmed_one_drops_them() {
     let mut h = live();
     removed_row(&mut h);
-    h.key(KeyCode::Right);
+    switch_to_delete(&mut h, KeyCode::Right);
     // A rescan while the modal asks still keeps them.
     add_claude_session(h.home.path(), 7, "/tmp/live", "quokkabyte");
     let before = sessions(&mut h);
@@ -287,7 +347,7 @@ fn while_watching_a_cancelled_switch_keeps_them_and_a_confirmed_one_drops_them()
     h.key(KeyCode::Esc);
     assert!(!config_text(&h).contains("removed"));
 
-    h.key(KeyCode::Right);
+    switch_to_delete(&mut h, KeyCode::Right);
     h.key(KeyCode::Enter);
     assert!(h.tick_until(20, |h| h.app.toast().is_some()));
     assert_eq!(
@@ -316,7 +376,7 @@ fn switching_to_delete_asks_about_sessions_no_rescan_has_marked_yet() {
     let mut h = Harness::new();
     fs::remove_file(h.home.path().join(CDX)).unwrap();
     removed_row(&mut h);
-    h.key(KeyCode::Right);
+    switch_to_delete(&mut h, KeyCode::Right);
     assert_eq!(h.app.modal(), Some(Modal::Cleanup { setting: true }));
     let screen = h.screen();
     assert!(
@@ -356,7 +416,7 @@ fn the_cleanup_modal_says_how_many_harnesses_do_not_fit() {
         }
     }
     removed_row(&mut h);
-    h.key(KeyCode::Right);
+    switch_to_delete(&mut h, KeyCode::Right);
     insta::assert_snapshot!(stable_screen(&mut h));
 }
 
@@ -369,7 +429,7 @@ fn switching_to_delete_leaves_sessions_whose_store_cannot_be_read() {
     let chmod = |mode| fs::set_permissions(&codex, fs::Permissions::from_mode(mode)).unwrap();
     chmod(0);
     removed_row(&mut h);
-    h.key(KeyCode::Right);
+    switch_to_delete(&mut h, KeyCode::Right);
     chmod(0o755);
     assert_eq!(h.app.modal(), None);
     assert_eq!(toast(&h).0, "each rescan now drops removed sessions");

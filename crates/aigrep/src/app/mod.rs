@@ -325,6 +325,8 @@ pub struct App {
     pub(crate) live: Live,
     /// A confirmed cleanup of the removed sessions, still running.
     cleanup: Option<cleanup::Cleanup>,
+    /// The count for a switch of the `removed` setting to `delete`, still running.
+    counting: Option<cleanup::Counting>,
     /// What the cleanup modal counts, when the `removed` setting asks.
     removable: Vec<(HarnessId, usize)>,
     exit: exit::ExitState,
@@ -382,6 +384,7 @@ impl App {
             context: None,
             live: Live::default(),
             cleanup: None,
+            counting: None,
             removable: vec![],
             exit: Default::default(),
             target: None,
@@ -534,6 +537,7 @@ impl App {
         }
         self.pump();
         self.sources_tick();
+        self.counting_tick();
         self.fill_hits();
         if self.toast.as_ref().is_some_and(|t| self.tick >= t.until) {
             self.toast = None;
