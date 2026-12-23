@@ -6,6 +6,9 @@
 //! joins the one running), waits for it at most [`WAIT`], then answers from the Index as it
 //! stands. No file watcher runs. Each refresh also checks whether the Semantic model is
 //! installed (see [`Index::semantic`]).
+//!
+//! An Index whose rebuild would drop removed Sessions is refused (ADR 0007): every call tries to
+//! open it again, and rescans as soon as the user has settled it.
 
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use aigrep_core::adapters::Adapter;
-use aigrep_core::{semantic, Aigrep, Env};
+use aigrep_core::{semantic, Aigrep, Env, Error};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rmcp::ErrorData;
 use schemars::JsonSchema;
@@ -21,6 +24,7 @@ use serde::Serialize;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+use crate::failure::Failure;
 use crate::Clock;
 
 /// A rescan that finished less than this ago is fresh enough: calls don't start another.
@@ -67,6 +71,8 @@ struct Status {
     indexed_at: Option<DateTime<Utc>>,
     /// When the last rescan finished, failed or not.
     finished_at: Option<DateTime<Utc>>,
+    /// Whether that rescan couldn't open the Index: its rebuild would drop removed Sessions.
+    refused: bool,
 }
 
 impl Index {
@@ -118,6 +124,7 @@ impl Index {
                 let mut status = index.status.lock().unwrap();
                 let now = index.clock.now();
                 status.finished_at = Some(now);
+                status.refused = matches!(outcome, Ok(Err(Error::WouldDropRemoved(_))));
                 let failure = match outcome {
                     Ok(Ok(_)) => None,
                     Ok(Err(e)) => Some(e.to_string()),
@@ -133,15 +140,25 @@ impl Index {
     }
 
     /// The refresh rules: start a rescan unless the last one is fresh (or join the one
-    /// running), then wait for it at most [`WAIT`].
-    async fn refresh(self: &Arc<Self>) {
+    /// running), then wait for it at most [`WAIT`]. Fails while the Index is refused.
+    async fn refresh(self: &Arc<Self>) -> Result<(), Failure> {
         self.check_semantic();
+        if self.status.lock().unwrap().refused {
+            let index = Arc::clone(self);
+            blocking(move || index.opened()).await??;
+            // Settled since: the last rescan read nothing, so it doesn't count.
+            let mut status = self.status.lock().unwrap();
+            if std::mem::take(&mut status.refused) {
+                status.finished_at = None;
+            }
+        }
         let finished_at = self.status.lock().unwrap().finished_at;
         if finished_at.is_none_or(|t| self.clock.now() - t >= FRESH) {
             drop(self.start_rescan());
         }
         let mut running = self.running.subscribe();
         let _ = tokio::time::timeout(WAIT, running.wait_for(|running| !*running)).await;
+        Ok(())
     }
 
     /// Refreshes the Index by the refresh rules, then runs `read` on the reader with the
@@ -150,40 +167,37 @@ impl Index {
     pub async fn read<T: Send + 'static>(
         self: &Arc<Self>,
         read: impl FnOnce(&Aigrep, DateTime<Utc>) -> aigrep_core::Result<T> + Send + 'static,
-    ) -> Result<(Envelope, T), ErrorData> {
-        self.refresh().await;
+    ) -> Result<(Envelope, T), Failure> {
+        self.refresh().await?;
         let index = Arc::clone(self);
-        let answer = tokio::task::spawn_blocking(move || {
+        let answer = blocking(move || {
             let opened = index.opened()?;
             let reader = opened.reader.lock().unwrap();
             read(&reader, index.clock.now())
         })
-        .await
-        .map_err(|e| ErrorData::internal_error(e.to_string(), None))?
-        .map_err(|e| ErrorData::internal_error(format!("aigrep: {e}"), None))?;
+        .await??;
         Ok((self.envelope(), answer))
     }
 
     /// Refreshes the Index by the refresh rules, then gives every user and agent Message
     /// without a vector one from the Semantic model, as a headless semantic search does first.
     /// `false` when no Semantic model is installed: nothing is downloaded.
-    pub async fn embed_missing(self: &Arc<Self>) -> Result<bool, ErrorData> {
-        self.refresh().await;
+    pub async fn embed_missing(self: &Arc<Self>) -> Result<bool, Failure> {
+        self.refresh().await?;
         let index = Arc::clone(self);
-        let embedded = tokio::task::spawn_blocking(move || {
+        let embedded = blocking(move || {
             let opened = index.opened()?;
             let mut writer = opened.writer.lock().unwrap_or_else(PoisonError::into_inner);
             writer.embed_missing(&mut |_, _| {})
         })
-        .await
-        .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+        .await?;
         match embedded {
             Ok(_) => Ok(true),
-            Err(aigrep_core::Error::SemanticOff) => {
+            Err(Error::SemanticOff) => {
                 self.semantic.store(false, Ordering::Relaxed);
                 Ok(false)
             }
-            Err(e) => Err(ErrorData::internal_error(format!("aigrep: {e}"), None)),
+            Err(e) => Err(e.into()),
         }
     }
 
@@ -219,6 +233,15 @@ impl Index {
         *slot = Some(Arc::clone(&opened));
         Ok(opened)
     }
+}
+
+/// Runs `core_call` off the async runtime.
+async fn blocking<T: Send + 'static>(
+    core_call: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, ErrorData> {
+    tokio::task::spawn_blocking(core_call)
+        .await
+        .map_err(|e| ErrorData::internal_error(e.to_string(), None))
 }
 
 /// A time as `aigrep sources --json` prints it.

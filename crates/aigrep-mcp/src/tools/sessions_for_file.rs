@@ -5,12 +5,13 @@ use rmcp::handler::server::tool::schema_for_output;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::service::RequestContext;
-use rmcp::{tool, tool_router, ErrorData, RoleServer};
+use rmcp::{tool, tool_router, RoleServer};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{success, Output};
 use crate::calling::Calling;
+use crate::failure::Failure;
 use crate::index::Envelope;
 use crate::paging::Page;
 use crate::session::CompactSession;
@@ -62,13 +63,13 @@ impl Output for SessionsForFile {
 impl Server {
     /// Lists the Sessions that read, edited or mentioned a file, newest first (as
     /// `aigrep --file`), each with its session reference for `read_session` and its resume
-    /// command.
+    /// command (a removed Session, one its Harness no longer keeps, has none).
     #[tool(output_schema = schema_for_output::<SessionsForFile>())]
     async fn sessions_for_file(
         &self,
         Parameters(input): Parameters<SessionsForFileIn>,
         ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, ErrorData> {
+    ) -> Result<CallToolResult, Failure> {
         let env = self.index.env().clone();
         let calling = Calling::of(&env, &ctx.meta.0 .0, ctx.client_info().as_ref());
         let path = paths::resolve(&env, &input.path);

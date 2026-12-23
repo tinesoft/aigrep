@@ -4,11 +4,12 @@
 use rmcp::handler::server::tool::schema_for_output;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
-use rmcp::{tool, tool_router, ErrorData};
+use rmcp::{tool, tool_router};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{refuse, success, Output};
+use crate::failure::Failure;
 use crate::index::{rfc3339, Envelope};
 use crate::session::{self, CompactSession};
 use crate::{args, Server};
@@ -97,12 +98,13 @@ struct Read {
 impl Server {
     /// Reads a Session's Messages a page at a time, from `offset` (a Message index: pass a
     /// Hit's `msgIdx` minus a few to read around it), optionally only some Roles. Each
-    /// Message's text is capped at 4,000 characters, and secrets are redacted.
+    /// Message's text is capped at 4,000 characters, and secrets are redacted. A removed Session,
+    /// one its Harness no longer keeps, reads like any other.
     #[tool(output_schema = schema_for_output::<ReadSession>())]
     async fn read_session(
         &self,
         Parameters(input): Parameters<ReadSessionIn>,
-    ) -> Result<CallToolResult, ErrorData> {
+    ) -> Result<CallToolResult, Failure> {
         let key = match session::parse_reference(&input.session) {
             Ok(key) => key,
             Err(hint) => return refuse(hint),

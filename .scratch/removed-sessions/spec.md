@@ -133,7 +133,11 @@ without the user's confirmation.
 - Query: `removed:yes|no` facet, in the facet completion and help like the others.
 - Start screen / Sources: the count of removed sessions where the design puts it.
 - Headless CLI and `aigrep-mcp`: a `removed` boolean on each session; no resume command when removed;
-  the facet accepted.
+  the facet accepted. In `search_sessions` the facet is also a boolean `removed` input. A removed
+  subagent session has no resume command, even while its parent has one.
+- `aigrep-mcp` on an Index it refuses: every tool returns an `isError` result that asks the user to run
+  `aigrep`, and names no command that rebuilds. The next call after they settle it works, without a
+  restart.
 
 ## Testing Decisions
 

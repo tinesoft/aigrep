@@ -8,6 +8,7 @@
 mod args;
 mod calling;
 mod clock;
+mod failure;
 mod index;
 mod paging;
 mod paths;
@@ -71,7 +72,8 @@ impl Server {
     router = self.tool_router,
     name = "aigrep-mcp",
     instructions = "Search and read past AI coding sessions from every harness on this machine. \
-                    Read-only: it never resumes a session or writes to a store."
+                    Read-only: it never resumes a session or writes to a store. \
+                    Sessions their harness no longer keeps stay searchable, marked `removed`."
 )]
 #[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for Server {

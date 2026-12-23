@@ -4,12 +4,13 @@
 use aigrep_core::{Source, Support};
 use rmcp::handler::server::tool::schema_for_output;
 use rmcp::model::CallToolResult;
-use rmcp::{tool, tool_router, ErrorData};
+use rmcp::{tool, tool_router};
 use schemars::JsonSchema;
 use schemars::{json_schema, Schema, SchemaGenerator};
 use serde::Serialize;
 
 use super::{success, Output};
+use crate::failure::Failure;
 use crate::index::{rfc3339, Envelope};
 use crate::Server;
 
@@ -95,7 +96,7 @@ impl Server {
     /// Lists every Harness aigrep reads: its support level, where its Stores live, how many
     /// Sessions and bytes the Index holds for it, when it was last indexed and any warnings.
     #[tool(output_schema = schema_for_output::<ListSources>())]
-    async fn list_sources(&self) -> Result<CallToolResult, ErrorData> {
+    async fn list_sources(&self) -> Result<CallToolResult, Failure> {
         let (envelope, (sources, now)) = self
             .index
             .read(|core, now| Ok((core.sources()?, now)))
