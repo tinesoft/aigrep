@@ -1,0 +1,31 @@
+---
+source: crates/aigrep/tests/launch_rebuild.rs
+expression: l.screen()
+---
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                          ╭─────────────╮                                                           
+                                                         ╭╯  ◉   ▲   ◉  ╰╮                                                          
+                                                         ╰╮    ▁▁▁▁▁    ╭╯                                                          
+                                                          ╰─────────────╯▙                                                          
+                                                                          ▜▙                                                        
+                                                                                                                                    
+                                                                                                                                    
+                        ╭─┤ Export 5 removed sessions to a folder ├────────────────────────────────────────╮                        
+                        │                                                                                  │                        
+                        │  folder     ~/Downloads/aigrep-removed                                           │                        
+                        │             writing · 0 of 5 files                                               │                        
+                        │                                                                                  │                        
+                        │  writes     5 Markdown files · secrets redacted · YAML front matter              │                        
+                        │  like       2026-12-02 billing-api cdx 0193a1b2.md                               │                        
+                        │                                                                                  │                        
+                        │  The rebuild starts only once every file is written.                             │                        
+                        │                                                                                  │                        
+                        │                                                                                  │                        
+                        │  [ctrl-c] quit, rebuilding nothing                                               │                        
+                        │                                                                                  │                        
+                        ╰──────────────────────────────────────────────────────────────────────────────────╯

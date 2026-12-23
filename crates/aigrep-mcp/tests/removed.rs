@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use aigrep_core::Aigrep;
+use aigrep_core::{Aigrep, Error};
 use common::{Fixture, Output, TestServer};
 use serde_json::{json, Value};
 
@@ -214,7 +214,10 @@ async fn once_the_user_has_settled_the_rebuild_the_next_call_answers_without_a_r
     refusal(&h).await;
 
     // What `aigrep` does once the user confirms, before it has indexed anything again.
-    drop(Aigrep::open_dropping_removed(h.fixture.env()).unwrap());
+    let Err(Error::WouldDropRemoved(agreed)) = Aigrep::open(h.fixture.env()) else {
+        panic!("the index opens");
+    };
+    drop(Aigrep::open_dropping(h.fixture.env(), &agreed).unwrap());
     let out = h
         .call_ok("search_sessions", json!({ "text": "rate limit" }))
         .await;

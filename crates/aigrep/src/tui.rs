@@ -27,7 +27,7 @@ pub(crate) fn run() -> Result<(), Failure> {
         // Nobody to ask: refuse, as every command does.
         Err(Error::WouldDropRemoved(at_stake)) if io::stdin().is_terminal() => {
             let truecolor = crate::theme::truecolor_supported();
-            let prompt = RebuildPrompt::new(env.clone(), at_stake, &config, truecolor)?;
+            let prompt = RebuildPrompt::new(env.clone(), at_stake, &config, truecolor);
             Launch::Ask(Box::new(prompt))
         }
         opened => Launch::Open(Box::new(app(opened?, &env, &config)?)),
@@ -99,14 +99,17 @@ fn session<B: ratatui::backend::Backend + io::Write>(
 ) -> Result<Option<App>, Failure> {
     let mut app = match launch {
         Launch::Open(app) => *app,
-        Launch::Ask(prompt) => {
-            let Some(done) = ask(term, *prompt)? else {
+        Launch::Ask(mut prompt) => loop {
+            let Some(done) = ask(term, &mut prompt)? else {
                 return Ok(None);
             };
-            let mut app = app(Aigrep::open_dropping_removed(env.clone())?, env, config)?;
-            app.announce_rebuild(done);
-            app
-        }
+            // `None`: more is at stake by now, so the modal asks again.
+            if let Some(core) = prompt.open()? {
+                let mut app = app(core, env, config)?;
+                app.announce_rebuild(done);
+                break app;
+            }
+        },
     };
     event_loop(term, &mut app)?;
     Ok(Some(app))
@@ -116,7 +119,7 @@ fn session<B: ratatui::backend::Backend + io::Write>(
 /// leave the index as it is.
 fn ask<B: ratatui::backend::Backend>(
     term: &mut Terminal<B>,
-    mut prompt: RebuildPrompt,
+    prompt: &mut RebuildPrompt,
 ) -> io::Result<Option<String>> {
     // Keys typed before the modal shows (a search, typed ahead) are no answer to it.
     while event::poll(Duration::ZERO)? {
@@ -126,21 +129,22 @@ fn ask<B: ratatui::backend::Backend>(
     let mut last = Instant::now();
     loop {
         term.draw(|f| prompt.draw(f))?;
+        let mut answer = Answer::Wait;
         if event::poll(tick.saturating_sub(last.elapsed()))? {
-            let answer = match event::read()? {
+            answer = match event::read()? {
                 Event::Key(k) => prompt.key(k),
                 Event::Mouse(m) => prompt.mouse(m),
                 _ => Answer::Wait,
             };
-            match answer {
-                Answer::Wait => {}
-                Answer::Quit => return Ok(None),
-                Answer::Rebuild(done) => return Ok(Some(done)),
-            }
         }
-        if last.elapsed() >= tick {
-            prompt.tick();
+        if answer == Answer::Wait && last.elapsed() >= tick {
+            answer = prompt.tick();
             last = Instant::now();
+        }
+        match answer {
+            Answer::Wait => {}
+            Answer::Quit => return Ok(None),
+            Answer::Rebuild(done) => return Ok(Some(done)),
         }
     }
 }

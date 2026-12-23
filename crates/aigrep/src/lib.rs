@@ -306,10 +306,11 @@ fn sources(json: bool, yes: bool) -> Result<(), Failure> {
 
 fn index(rebuild: bool, yes: bool) -> Result<(), Failure> {
     let mut core = rebuild::open(Consent::from_yes(yes))?;
-    if rebuild {
-        rebuild::confirm(&mut core, Consent::from_yes(yes))?;
-    }
-    let line = update_index(&mut core, rebuild)?;
+    let line = if rebuild {
+        rebuilt(&rebuild::rebuild(&mut core, None, Consent::from_yes(yes))?)
+    } else {
+        update_index(&mut core)?
+    };
     announce_newer_model(&core)?;
     // A rebuild starts the index over, vectors included: they're recomputed with the model
     // already installed, never downloaded again.
@@ -330,14 +331,15 @@ fn index_prune(yes: bool) -> Result<(), Failure> {
         ));
     }
     let mut core = rebuild::open(Consent::from_yes(yes))?;
-    println!("{}", update_index(&mut core, false)?);
+    println!("{}", update_index(&mut core)?);
     let removed = core.removed_count()?;
     if removed > 0 && !yes {
         let mut err = io::stderr().lock();
-        writeln!(
-            err,
-            "their harness no longer keeps them: once dropped, aigrep can't index them again"
-        )?;
+        let why = match removed {
+            1 => "its harness no longer keeps it: once dropped, aigrep can't index it again",
+            _ => "their harness no longer keeps them: once dropped, aigrep can't index them again",
+        };
+        writeln!(err, "{why}")?;
         let sessions = headless::count(removed, "removed session");
         let question = format!("Drop {sessions} from the index?");
         if !download::ask(&question, &mut io::stdin().lock(), &mut err)? {
@@ -349,15 +351,15 @@ fn index_prune(yes: bool) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Brings the index up to date, or starts it over (after [`rebuild::confirm`]): the start of the summary line
-/// (`indexed · 3 files read · …`).
-fn update_index(core: &mut Aigrep, rebuild: bool) -> Result<String, Failure> {
-    let (verb, summary) = if rebuild {
-        ("rebuilt", core.rebuild_dropping_removed(&mut |_| {})?)
-    } else {
-        ("indexed", core.rescan(&mut |_| {})?)
-    };
-    Ok(format!("{verb} · {}", describe(&summary)))
+/// Brings the index up to date: the start of the summary line (`indexed · 3 files read · …`).
+fn update_index(core: &mut Aigrep) -> Result<String, Failure> {
+    let summary = core.rescan(&mut |_| {})?;
+    Ok(format!("indexed · {}", describe(&summary)))
+}
+
+/// The start of the summary line after a rebuild.
+fn rebuilt(summary: &RescanSummary) -> String {
+    format!("rebuilt · {}", describe(summary))
 }
 
 /// Embeds every message without a vector, then prints the summary line `line` began, with the
@@ -431,12 +433,14 @@ fn choose(
 /// `index --semantic`: installs the Semantic model (downloading it once the user confirms),
 /// brings the index up to date and embeds it.
 fn index_semantic(rebuild: bool, named: Option<&str>, yes: bool) -> Result<(), Failure> {
-    let agreed = Consent::for_semantic(rebuild, yes);
-    let mut core = rebuild::open(agreed)?;
-    if rebuild {
+    let consent = Consent::for_semantic(rebuild, yes);
+    let mut core = rebuild::open(consent)?;
+    let agreed = if rebuild {
         // Before anything is downloaded or installed.
-        rebuild::confirm(&mut core, agreed)?;
-    }
+        rebuild::confirm(&core, consent)?
+    } else {
+        None
+    };
     let installed = semantic::installed(core.env())?;
     let pinned = semantic::Pinned::for_env(core.env())?;
     let id = match choose(named, &pinned, installed.as_ref()) {
@@ -455,7 +459,7 @@ fn index_semantic(rebuild: bool, named: Option<&str>, yes: bool) -> Result<(), F
         }
         Choice::Pinned(model) => {
             let newer = installed.as_ref().is_some_and(|m| m.id == model.id);
-            consent(&model, &pinned, newer, yes)?;
+            agree_to_download(&model, &pinned, newer, yes)?;
             let dir = core.env().semantic_dir();
             std::fs::create_dir_all(&dir)?;
             let mut line = download::Progress::new(&model.id);
@@ -467,13 +471,17 @@ fn index_semantic(rebuild: bool, named: Option<&str>, yes: bool) -> Result<(), F
             core.install_semantic_model_as(file.path(), &model.id)?.id
         }
     };
-    let line = update_index(&mut core, rebuild)?;
+    let line = if rebuild {
+        rebuilt(&rebuild::rebuild(&mut core, agreed, consent)?)
+    } else {
+        update_index(&mut core)?
+    };
     embed_and_report(&mut core, &line, &id)
 }
 
 /// States the download (model, size, host) on stderr and asks for it. `--yes` skips the
 /// question; without a terminal to ask on, nothing is downloaded.
-fn consent(
+fn agree_to_download(
     model: &semantic::PinnedModel,
     pinned: &semantic::Pinned,
     newer: bool,

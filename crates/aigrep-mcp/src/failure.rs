@@ -43,18 +43,26 @@ impl IntoCallToolResult for Failure {
 }
 
 /// Says what is at stake and sends the decision to the user. It names no command that rebuilds
-/// the Index: an agent could run it.
+/// the Index: the model could run it.
 fn ask_the_user(at_stake: &AtStake) -> String {
     let (why, choice) = match at_stake {
-        AtStake::Removed(n) => {
-            let (s, their) = match n {
-                1 => ("", "its Harness no longer keeps it"),
-                _ => ("s", "their Harness no longer keeps them"),
+        AtStake::Sessions(dropped) => {
+            let n = dropped.count();
+            let s = if n == 1 { "" } else { "s" };
+            let removed = if dropped.unreadable == 0 {
+                "removed "
+            } else {
+                ""
             };
             (
                 format!(
-                    "aigrep's Index must be rebuilt, which would drop {n} removed Session{s} for \
-                     good ({their})"
+                    "aigrep's Index must be rebuilt, which would drop {n} {removed}Session{s} for \
+                     good ({})",
+                    // The core's words, with the glossary's capitals this text uses.
+                    dropped
+                        .why()
+                        .replace("harness", "Harness")
+                        .replace("store", "Store")
                 ),
                 "it asks first, and can export them",
             )

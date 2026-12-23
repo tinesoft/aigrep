@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use aigrep::app::{Answer, App, AppOptions, RebuildPrompt, Screen};
 use aigrep::config::Config;
 use aigrep_core::{
-    Aigrep, AtStake, Env, Error, IndexEvent, IndexState, RemovedSessions, RescanSummary, Trigger,
+    Aigrep, AtStake, DroppedSessions, Env, Error, IndexEvent, IndexState, RescanSummary, Trigger,
 };
 use common::{lines, Harness, H, W};
 use ratatui::backend::TestBackend;
@@ -69,7 +69,7 @@ impl Launch {
         let Err(Error::WouldDropRemoved(at_stake)) = Aigrep::open(env.clone()) else {
             panic!("the index opens");
         };
-        let prompt = RebuildPrompt::new(env, at_stake, &Config::default(), true).unwrap();
+        let prompt = RebuildPrompt::new(env, at_stake, &Config::default(), true);
         Launch {
             home,
             aigrep_home,
@@ -87,11 +87,29 @@ impl Launch {
         let Err(Error::WouldDropRemoved(at_stake)) = Aigrep::open(self.env()) else {
             panic!("the index opens");
         };
-        self.prompt = RebuildPrompt::new(self.env(), at_stake, &Config::default(), true).unwrap();
+        self.prompt = RebuildPrompt::new(self.env(), at_stake, &Config::default(), true);
     }
 
-    fn at_stake(&self) -> RemovedSessions {
-        Aigrep::describe_removed(&self.env()).unwrap()
+    fn at_stake(&self) -> DroppedSessions {
+        match Aigrep::open(self.env()) {
+            Err(Error::WouldDropRemoved(AtStake::Sessions(dropped))) => dropped,
+            Err(e) => panic!("{e}"),
+            Ok(_) => panic!("the index opens"),
+        }
+    }
+
+    /// What the prompt answers once the export `answer` may have started is over.
+    fn exported(&mut self, mut answer: Answer) -> Answer {
+        while answer == Answer::Wait && self.prompt.exporting() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            answer = self.prompt.tick();
+        }
+        answer
+    }
+
+    /// The rebuilt index, with everything at stake agreed to.
+    fn rebuilt(&mut self) -> Aigrep {
+        self.prompt.open().unwrap().expect("asked again")
     }
 
     fn screen(&mut self) -> String {
@@ -141,7 +159,8 @@ impl Launch {
         for c in folder.chars() {
             assert_eq!(self.key(KeyCode::Char(c)), Answer::Wait);
         }
-        self.key(KeyCode::Enter)
+        let answer = self.key(KeyCode::Enter);
+        self.exported(answer)
     }
 
     /// Every file under `AIGREP_HOME`, with its bytes.
@@ -229,7 +248,7 @@ fn nothing_but_an_answer_leaves_the_modal() {
 #[test]
 fn r_rebuilds_without_exporting() {
     let mut l = Launch::new();
-    let dropped: usize = l.at_stake().by_harness.iter().map(|(_, n)| n).sum();
+    let dropped: usize = l.at_stake().count();
     let Answer::Rebuild(done) = l.key(KeyCode::Char('r')) else {
         panic!("no rebuild");
     };
@@ -244,9 +263,10 @@ fn r_rebuilds_without_exporting() {
 fn export_writes_every_removed_session_then_rebuilds() {
     let mut l = Launch::new();
     let before = l.index_files();
-    let removed: usize = l.at_stake().by_harness.iter().map(|(_, n)| n).sum();
+    let removed: usize = l.at_stake().count();
     l.key(KeyCode::Enter);
-    let Answer::Rebuild(done) = l.click("[enter] export and rebuild") else {
+    let answer = l.click("[enter] export and rebuild");
+    let Answer::Rebuild(done) = l.exported(answer) else {
         panic!("no rebuild:\n{}", l.screen());
     };
     assert_eq!(
@@ -273,8 +293,8 @@ fn sessions_that_vanished_since_the_last_rescan_are_counted_and_exported() {
     l.relaunch();
 
     let now = l.at_stake();
-    let total: usize = now.by_harness.iter().map(|(_, n)| n).sum();
-    let vanished = total - before.by_harness.iter().map(|(_, n)| n).sum::<usize>();
+    let total = now.count();
+    let vanished = total - before.count();
     assert!(vanished > 0);
     assert_eq!(now.others, before.others - vanished);
     let screen = l.screen();
@@ -324,7 +344,8 @@ fn a_failed_export_stays_in_the_prompt_and_drops_nothing() {
     // Typing again clears the error, and another folder works.
     l.key(KeyCode::Char('s'));
     assert!(!l.screen().contains('✗'));
-    assert!(matches!(l.key(KeyCode::Enter), Answer::Rebuild(_)));
+    let answer = l.key(KeyCode::Enter);
+    assert!(matches!(l.exported(answer), Answer::Rebuild(_)));
 }
 
 #[test]
@@ -340,7 +361,8 @@ fn an_export_that_fails_for_another_reason_says_so() {
     });
     let before = l.index_files();
     l.key(KeyCode::Enter);
-    assert_eq!(l.key(KeyCode::Enter), Answer::Wait);
+    let answer = l.key(KeyCode::Enter);
+    assert_eq!(l.exported(answer), Answer::Wait);
     let screen = l.screen();
     assert!(
         screen.contains("✗ nothing dropped · can't export the sessions of `new`, a harness"),
@@ -379,8 +401,8 @@ fn a_damaged_index_offers_no_export() {
 
 #[test]
 fn after_the_rebuild_a_toast_says_where_the_files_went() {
-    let l = Launch::new();
-    let core = Aigrep::open_dropping_removed(l.env()).unwrap();
+    let mut l = Launch::new();
+    let core = l.rebuilt();
     let mut app = App::new(core, AppOptions::from_env(&l.env()));
     app.announce_rebuild("index rebuilt · 2 removed sessions exported to ~/kept".into());
     app.index_event(IndexEvent::Started(Trigger::Open(IndexState::Rebuilt)));
@@ -401,8 +423,8 @@ fn after_the_rebuild_a_toast_says_where_the_files_went() {
 
 #[test]
 fn leaving_the_splash_early_keeps_the_toast_for_the_end_of_the_rebuild() {
-    let l = Launch::new();
-    let core = Aigrep::open_dropping_removed(l.env()).unwrap();
+    let mut l = Launch::new();
+    let core = l.rebuilt();
     let mut app = App::new(core, AppOptions::from_env(&l.env()));
     app.announce_rebuild("index rebuilt".into());
     app.index_event(IndexEvent::Started(Trigger::Open(IndexState::Rebuilt)));
@@ -416,9 +438,9 @@ fn leaving_the_splash_early_keeps_the_toast_for_the_end_of_the_rebuild() {
 
 #[test]
 fn an_index_another_aigrep_rebuilt_meanwhile_is_not_announced_as_rebuilt() {
-    let l = Launch::new();
-    drop(Aigrep::open_dropping_removed(l.env()).unwrap());
-    let core = Aigrep::open_dropping_removed(l.env()).unwrap();
+    let mut l = Launch::new();
+    drop(l.rebuilt());
+    let core = l.rebuilt();
     assert_eq!(core.state(), IndexState::Existing);
     let mut app = App::new(core, AppOptions::from_env(&l.env()));
     app.announce_rebuild("index rebuilt".into());
@@ -429,13 +451,79 @@ fn an_index_another_aigrep_rebuilt_meanwhile_is_not_announced_as_rebuilt() {
 }
 
 #[test]
-fn an_index_found_damaged_only_when_described_is_unreadable() {
-    let l = Launch::new();
+fn a_session_that_vanishes_while_the_modal_waits_is_asked_about_before_the_rebuild() {
+    let mut l = Launch::new();
+    let before = l.index_files();
+    let asked = l.at_stake().count();
+    assert!(matches!(l.export_to("~/kept"), Answer::Rebuild(_)));
+    fs::remove_dir_all(l.home.path().join(".claude/projects")).unwrap();
+
+    assert!(l.prompt.open().unwrap().is_none());
+    assert!(l.index_files() == before);
+    let now = l.at_stake().count();
+    assert!(now > asked);
+    let screen = l.screen();
+    assert!(
+        screen.contains(&format!("rebuilding drops {now} removed sessions")),
+        "{screen}"
+    );
+    assert!(matches!(l.key(KeyCode::Char('r')), Answer::Rebuild(_)));
+    assert_eq!(l.rebuilt().state(), IndexState::Rebuilt);
+}
+
+#[test]
+fn an_index_damaged_while_the_modal_waits_is_asked_about_as_unreadable() {
+    let mut l = Launch::new();
     fs::write(l.aigrep_home.path().join("index.db"), "damaged since").unwrap();
-    let mut prompt =
-        RebuildPrompt::new(l.env(), AtStake::Removed(1), &Config::default(), true).unwrap();
-    let mut term = Terminal::new(TestBackend::new(W, H)).unwrap();
-    term.draw(|f| prompt.draw(f)).unwrap();
-    let screen = lines(term.backend().buffer()).join("\n");
-    assert!(screen.contains("Index can't be read"), "{screen}");
+    assert!(l.prompt.open().unwrap().is_none());
+    assert!(l.screen().contains("Index can't be read"));
+    assert!(matches!(l.key(KeyCode::Char('r')), Answer::Rebuild(_)));
+    let mut app = App::new(l.rebuilt(), AppOptions::from_env(&l.env()));
+    app.announce_rebuild("index rebuilt".into());
+    app.index_event(IndexEvent::Started(Trigger::Open(IndexState::StartedOver)));
+    l.term.draw(|f| app.draw(f)).unwrap();
+    let screen = lines(l.term.backend().buffer()).join("\n");
+    assert!(
+        screen.contains("index was damaged · rebuilding"),
+        "{screen}"
+    );
+    assert!(!screen.contains("format changed"));
+    app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    app.index_event(IndexEvent::Finished(Ok(RescanSummary::default())));
+    app.tick();
+    assert_eq!(app.toast().map(|t| t.text.as_str()), Some("index rebuilt"));
+}
+
+#[test]
+fn an_export_shows_its_progress_and_only_quits_meanwhile() {
+    let mut l = Launch::new();
+    l.key(KeyCode::Enter);
+    assert_eq!(l.key(KeyCode::Enter), Answer::Wait);
+    // Nothing is taken from the export before the next tick.
+    insta::assert_snapshot!(l.screen());
+    for code in [KeyCode::Esc, KeyCode::Char('q'), KeyCode::Enter] {
+        assert_eq!(l.key(code), Answer::Wait);
+    }
+    assert_eq!(l.click_at(0, 0), Answer::Wait);
+    assert!(l.screen().contains("writing · 0 of"));
+    assert_eq!(l.click("[ctrl-c] quit"), Answer::Quit);
+    assert_eq!(l.ctrl('c'), Answer::Quit);
+    assert!(matches!(l.exported(Answer::Wait), Answer::Rebuild(_)));
+}
+
+#[cfg(unix)]
+#[test]
+fn sessions_in_a_store_that_cannot_be_read_are_said_to_be() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut l = Launch::new();
+    let projects = l.home.path().join(".claude/projects");
+    let chmod = |mode| fs::set_permissions(&projects, fs::Permissions::from_mode(mode)).unwrap();
+    chmod(0);
+    l.relaunch();
+    let screen = l.screen();
+    l.key(KeyCode::Enter);
+    let export = l.screen();
+    chmod(0o755);
+    insta::assert_snapshot!(screen);
+    assert!(!export.contains("removed session"), "{export}");
 }

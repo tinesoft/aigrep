@@ -36,8 +36,7 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
     let (cols, rows) = (c.cols(), c.rows());
     let cx = cols / 2;
     let y = head(c);
-    if app.live().rebuilding {
-        let rb = "index format changed · rebuilding";
+    if let Some(rb) = app.live().rebuilding {
         c.text(cx - width(rb) / 2, y + 10, rb, p.warn, None, false);
     }
 

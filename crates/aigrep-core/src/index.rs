@@ -190,8 +190,10 @@ pub enum IndexState {
     Existing,
     /// No index yet: a first run.
     Created,
-    /// An index of another format (or a damaged one, once confirmed), deleted and created again.
+    /// An index of another format, deleted and created again.
     Rebuilt,
+    /// A damaged index, deleted and created again once the user confirmed.
+    StartedOver,
 }
 
 /// Which store files a rescan reads.
@@ -291,30 +293,39 @@ pub(crate) fn is_partial(warnings: &[AdapterWarning]) -> bool {
 }
 
 impl Index {
-    /// Opens the index `env` locates, creating it, or replacing one of another format. An index
-    /// that holds removed sessions (marked, or vanished from the stores of `adapters` since), or
-    /// too damaged to tell, is only replaced when `drop_removed`: else
-    /// [`crate::Error::WouldDropRemoved`], and its files stay byte-identical.
-    pub(crate) fn open(env: &Env, adapters: &[&dyn Adapter], drop_removed: bool) -> Result<Self> {
-        let dir = env.index_dir();
-        fs::create_dir_all(&dir)?;
-        let path = dir.join("index.db");
+    /// Opens the index `env` locates, creating it, or replacing one of another format, or a damaged
+    /// one. When that would drop sessions for good, or nobody can tell, it takes that the user
+    /// `agreed` to lose them: else [`crate::Error::WouldDropRemoved`], and its files stay
+    /// byte-identical.
+    pub(crate) fn open(
+        env: &Env,
+        adapters: &[&dyn Adapter],
+        agreed: Option<&AtStake>,
+    ) -> Result<Self> {
+        fs::create_dir_all(env.index_dir())?;
+        let path = env.index_path();
+        let agreed = |now: &AtStake| agreed.is_some_and(|agreed| agreed.covers(now));
         let version = match Format::of(&path)? {
-            Format::Missing => return Self::create(path, IndexState::Created),
-            Format::Empty => return Self::create(path, IndexState::Rebuilt),
+            // An empty file is one a stopped aigrep had only begun.
+            Format::Missing | Format::Empty => return Self::create(path, IndexState::Created),
             Format::Version(version) => version,
-            Format::Unknown if drop_removed => return Self::create(path, IndexState::Rebuilt),
             Format::Unknown => {
-                return Err(Error::WouldDropRemoved(AtStake::Unreadable(
-                    "not a SQLite file".into(),
-                )))
+                let at_stake = AtStake::Unreadable("not a SQLite file".into());
+                if agreed(&at_stake) {
+                    return Self::create(path, IndexState::StartedOver);
+                }
+                return Err(Error::WouldDropRemoved(at_stake));
             }
         };
         if version != format_version(SCHEMA_VERSION, ruleset_version()) {
-            if !drop_removed {
-                rebuild::check_other_format(&path, env, adapters)?;
-            }
-            return Self::create(path, IndexState::Rebuilt);
+            let state = match rebuild::check_other_format(&path, env, adapters) {
+                Err(Error::WouldDropRemoved(now)) if agreed(&now) => match now {
+                    AtStake::Sessions(_) => IndexState::Rebuilt,
+                    AtStake::Unreadable(_) => IndexState::StartedOver,
+                },
+                checked => checked.map(|()| IndexState::Rebuilt)?,
+            };
+            return Self::create(path, state);
         }
         let opened = Connection::open(&path)
             .map_err(Error::from)
@@ -326,8 +337,8 @@ impl Index {
                 path,
                 state: IndexState::Existing,
             }),
-            Err(Error::WouldDropRemoved(_)) if drop_removed => {
-                Self::create(path, IndexState::Rebuilt)
+            Err(Error::WouldDropRemoved(now)) if agreed(&now) => {
+                Self::create(path, IndexState::StartedOver)
             }
             Err(e) => Err(e),
         }
@@ -363,15 +374,6 @@ impl Index {
         self.conn = Connection::open_in_memory()?;
         *self = Self::create(self.path.clone(), IndexState::Created)?;
         Ok(())
-    }
-
-    /// Whether the index holds no session at all.
-    pub(crate) fn is_empty(&self) -> Result<bool> {
-        Ok(self
-            .conn
-            .query_row("SELECT NOT EXISTS (SELECT 1 FROM sessions)", [], |r| {
-                r.get(0)
-            })?)
     }
 
     /// Brings the index in step with the stores of `adapters`.

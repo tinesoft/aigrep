@@ -9,8 +9,8 @@ pub enum Error {
     Io(std::io::Error),
     Index(rusqlite::Error),
     /// The index must be rebuilt, which would drop its removed sessions for good. Nothing was
-    /// changed. [`crate::Aigrep::export_removed`] saves them first;
-    /// [`crate::Aigrep::open_dropping_removed`] or [`crate::Aigrep::rebuild_dropping_removed`]
+    /// changed. [`crate::Aigrep::export_dropped`] saves them first;
+    /// [`crate::Aigrep::open_dropping`] or [`crate::Aigrep::rebuild_dropping`]
     /// goes on once the user has confirmed.
     WouldDropRemoved(AtStake),
     /// An export can't write this file or folder.

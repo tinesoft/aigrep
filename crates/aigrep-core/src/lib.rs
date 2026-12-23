@@ -38,7 +38,7 @@ pub use query::{
     Grouping, HitMessage, ProjectInfo, Query, Search, SessionGroup, SessionHits, SessionSummary,
     Sort, HITS_PER_SESSION, SEMANTIC_HITS,
 };
-pub use rebuild::{AtStake, RemovedSessions};
+pub use rebuild::{AtStake, DroppedSessions};
 pub use redact::{redact, secrets, MARK as REDACTION_MARK};
 pub use sources::{note, reads, table as sources_table, Source, Status as SourceStatus};
 
@@ -55,7 +55,7 @@ pub struct Aigrep {
 impl Aigrep {
     /// Opens the index under `AIGREP_HOME` (or the platform data dir), creating it, or rebuilding
     /// it when its format changed. [`Error::WouldDropRemoved`], leaving it untouched, when that
-    /// rebuild would drop removed sessions.
+    /// rebuild would drop sessions for good.
     pub fn open(env: Env) -> Result<Self> {
         Self::open_with_adapters(env, adapters::registry())
     }
@@ -65,30 +65,32 @@ impl Aigrep {
         env: Env,
         adapters: &'static [&'static dyn adapters::Adapter],
     ) -> Result<Self> {
-        Self::open_index(env, adapters, false)
+        Self::open_index(env, adapters, None)
     }
 
     /// [`Aigrep::open`] once the user has confirmed [`Error::WouldDropRemoved`]: an index of
-    /// another format, or a damaged one, is deleted and created again, whatever it holds. An
-    /// index of the current format opens as it is.
-    pub fn open_dropping_removed(env: Env) -> Result<Self> {
-        Self::open_dropping_removed_with_adapters(env, adapters::registry())
+    /// another format, or a damaged one, is deleted and created again. It refuses again, over
+    /// what is at stake now, when that is more than they `agreed` to. An index of the current
+    /// format opens as it is.
+    pub fn open_dropping(env: Env, agreed: &AtStake) -> Result<Self> {
+        Self::open_dropping_with_adapters(env, adapters::registry(), agreed)
     }
 
-    /// Like [`Aigrep::open_dropping_removed`], but indexing only `adapters`.
-    pub fn open_dropping_removed_with_adapters(
+    /// Like [`Aigrep::open_dropping`], but indexing only `adapters`.
+    pub fn open_dropping_with_adapters(
         env: Env,
         adapters: &'static [&'static dyn adapters::Adapter],
+        agreed: &AtStake,
     ) -> Result<Self> {
-        Self::open_index(env, adapters, true)
+        Self::open_index(env, adapters, Some(agreed))
     }
 
     fn open_index(
         env: Env,
         adapters: &'static [&'static dyn adapters::Adapter],
-        drop_removed: bool,
+        agreed: Option<&AtStake>,
     ) -> Result<Self> {
-        let index = index::Index::open(&env, adapters, drop_removed)?;
+        let index = index::Index::open(&env, adapters, agreed)?;
         Ok(Aigrep {
             env,
             index,
@@ -167,48 +169,47 @@ impl Aigrep {
         sources::sources(&self.index.conn, self.adapters)
     }
 
-    /// What a rebuild of the index `env` locates would drop and read again. Works on an index
-    /// [`Aigrep::open`] refuses, and leaves it untouched.
-    pub fn describe_removed(env: &Env) -> Result<RemovedSessions> {
-        rebuild::describe_removed(&env.index_dir().join("index.db"), env, adapters::registry())
-    }
-
-    /// Writes every removed session of the index `env` locates to `dir` (created if missing), as
-    /// one redacted Markdown file each, with front matter: the sessions [`AtStake::Removed`]
-    /// counts. Works on an index [`Aigrep::open`] refuses, and leaves it untouched. Never
-    /// overwrites a file. Returns the files written.
-    pub fn export_removed(env: &Env, dir: &Path) -> Result<Vec<PathBuf>> {
-        rebuild::export_removed(
-            &env.index_dir().join("index.db"),
-            dir,
-            env,
-            adapters::registry(),
-        )
+    /// Writes each of the `dropped` sessions, from the index `env` locates, to `dir` (created if
+    /// missing), as one redacted Markdown file with front matter. Works on an index
+    /// [`Aigrep::open`] refuses, and leaves it untouched. Never overwrites a file. Reports how
+    /// many are written after each, and returns the files.
+    pub fn export_dropped(
+        env: &Env,
+        dropped: &DroppedSessions,
+        dir: &Path,
+        on_progress: &mut dyn FnMut(usize),
+    ) -> Result<Vec<PathBuf>> {
+        rebuild::export(&env.index_path(), dropped, dir, on_progress)
     }
 
     /// Deletes the index and rebuilds it from every store, unless [`Aigrep::check_rebuild`]
     /// refuses.
     pub fn rebuild(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
         self.check_rebuild()?;
-        self.rebuild_dropping_removed(on_progress)
+        self.start_over(on_progress)
     }
 
-    /// [`Error::WouldDropRemoved`] when a rebuild would drop removed sessions, the ones whose
-    /// store files vanished since the last rescan included. When none is marked yet, it rescans
-    /// first, which also finds the sessions a store file no longer holds.
-    pub fn check_rebuild(&mut self) -> Result<()> {
-        let marked = self.removed_count().map_err(rebuild::damaged)?;
-        if marked == 0 && !self.index.is_empty().map_err(rebuild::damaged)? {
-            self.rescan(&mut |_| {}).map_err(rebuild::damaged)?;
-        }
+    /// [`Error::WouldDropRemoved`] when a rebuild would drop sessions for good. What is at stake is
+    /// what the stores hold now, whatever the last rescan saw. The index stays as it is.
+    pub fn check_rebuild(&self) -> Result<()> {
         rebuild::check(&self.index.conn, &self.env, self.adapters)
     }
 
-    /// [`Aigrep::rebuild`] once the user has confirmed: drops the removed sessions too.
-    pub fn rebuild_dropping_removed(
+    /// [`Aigrep::rebuild`] once the user has confirmed [`Error::WouldDropRemoved`]. It refuses
+    /// again, over what is at stake now, when that is more than they `agreed` to.
+    pub fn rebuild_dropping(
         &mut self,
+        agreed: &AtStake,
         on_progress: &mut dyn FnMut(IndexProgress),
     ) -> Result<RescanSummary> {
+        match self.check_rebuild() {
+            Err(Error::WouldDropRemoved(now)) if agreed.covers(&now) => {}
+            checked => checked?,
+        }
+        self.start_over(on_progress)
+    }
+
+    fn start_over(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
         self.index.reset()?;
         self.rescan(on_progress)
     }

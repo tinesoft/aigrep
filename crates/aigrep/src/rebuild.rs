@@ -5,7 +5,7 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
-use aigrep_core::{Aigrep, AtStake, Env, Error};
+use aigrep_core::{Aigrep, AtStake, DroppedSessions, Env, Error, RescanSummary};
 
 use crate::{download, env, headless, Failure};
 
@@ -41,32 +41,56 @@ impl Consent {
     }
 }
 
-/// Opens the index, asking first when its format changed and the rebuild would drop removed
-/// sessions.
+/// Opens the index, asking first when its format changed and the rebuild would drop sessions for
+/// good.
 pub(crate) fn open(consent: Consent) -> Result<Aigrep, Failure> {
-    match Aigrep::open(env()) {
+    let mut opened = Aigrep::open(env());
+    while let Err(Error::WouldDropRemoved(at_stake)) = opened {
+        settle(&at_stake, consent)?;
+        // Refused again, and asked again, when more is at stake by now.
+        opened = Aigrep::open_dropping(env(), &at_stake);
+    }
+    Ok(opened?)
+}
+
+/// Asks before `index --rebuild` drops sessions for good. `Ok` means go on, with what the user
+/// agreed to lose.
+pub(crate) fn confirm(core: &Aigrep, consent: Consent) -> Result<Option<AtStake>, Failure> {
+    match core.check_rebuild() {
         Err(Error::WouldDropRemoved(at_stake)) => {
             settle(&at_stake, consent)?;
-            Ok(Aigrep::open_dropping_removed(env())?)
+            Ok(Some(at_stake))
         }
-        opened => Ok(opened?),
+        checked => {
+            checked?;
+            Ok(None)
+        }
     }
 }
 
-/// Asks before `index --rebuild` drops removed sessions. `Ok` means go on.
-pub(crate) fn confirm(core: &mut Aigrep, consent: Consent) -> Result<(), Failure> {
-    match core.check_rebuild() {
-        Err(Error::WouldDropRemoved(at_stake)) => settle(&at_stake, consent),
-        checked => Ok(checked?),
+/// Rebuilds the index, asking first when that would drop more for good than the user `agreed` to.
+pub(crate) fn rebuild(
+    core: &mut Aigrep,
+    agreed: Option<AtStake>,
+    consent: Consent,
+) -> Result<RescanSummary, Failure> {
+    let mut rebuilt = match agreed {
+        Some(agreed) => core.rebuild_dropping(&agreed, &mut |_| {}),
+        None => core.rebuild(&mut |_| {}),
+    };
+    while let Err(Error::WouldDropRemoved(at_stake)) = rebuilt {
+        settle(&at_stake, consent)?;
+        rebuilt = core.rebuild_dropping(&at_stake, &mut |_| {});
     }
+    Ok(rebuilt?)
 }
 
-/// `Ok` once the user agrees to the rebuild, their removed sessions exported if they chose so.
+/// `Ok` once the user agrees to the rebuild, the sessions it drops exported if they chose so.
 fn settle(at_stake: &AtStake, consent: Consent) -> Result<(), Failure> {
     let mut err = io::stderr().lock();
     let Consent::Missing(flags) = consent else {
         let what = match at_stake {
-            AtStake::Removed(n) => format!("dropping {}", headless::count(*n, "removed session")),
+            AtStake::Sessions(dropped) => format!("dropping {}", counted(dropped)),
             AtStake::Unreadable(why) => format!("it can't be read ({why})"),
         };
         writeln!(err, "aigrep: rebuilding the index · {what}")?;
@@ -81,7 +105,7 @@ fn settle(at_stake: &AtStake, consent: Consent) -> Result<(), Failure> {
     writeln!(err, "{at_stake}")?;
     let mut input = io::stdin().lock();
     let go_on = match at_stake {
-        AtStake::Removed(_) => ask(&env(), &mut input, &mut err)?,
+        AtStake::Sessions(dropped) => ask(&env(), dropped, &mut input, &mut err)?,
         AtStake::Unreadable(_) => download::ask("Rebuild it?", &mut input, &mut err)?,
     };
     if go_on {
@@ -91,12 +115,23 @@ fn settle(at_stake: &AtStake, consent: Consent) -> Result<(), Failure> {
     }
 }
 
+/// `2 removed sessions`
+fn counted(dropped: &DroppedSessions) -> String {
+    headless::count(dropped.count(), dropped.noun())
+}
+
 /// Export first, rebuild or quit: whether to go on with the rebuild. Anything but the first two
 /// is a quit.
-fn ask(env: &Env, input: &mut dyn BufRead, output: &mut dyn Write) -> Result<bool, Failure> {
+fn ask(
+    env: &Env,
+    dropped: &DroppedSessions,
+    input: &mut dyn BufRead,
+    output: &mut dyn Write,
+) -> Result<bool, Failure> {
+    let them = if dropped.count() == 1 { "it" } else { "them" };
     write!(
         output,
-        "[e]xport them as Markdown, then rebuild · [r]ebuild now · [q]uit: "
+        "[e]xport {them} as Markdown, then rebuild · [r]ebuild now · [q]uit: "
     )?;
     output.flush()?;
     let answer = read_line(input)?.unwrap_or_default().to_ascii_lowercase();
@@ -114,9 +149,9 @@ fn ask(env: &Env, input: &mut dyn BufRead, output: &mut dyn Write) -> Result<boo
         "" => typed_folder(env, EXPORT_DIR),
         typed => typed_folder(env, typed),
     };
-    let files = Aigrep::export_removed(env, &folder)
+    let files = Aigrep::export_dropped(env, dropped, &folder, &mut |_| {})
         .map_err(|e| format!("nothing rebuilt: the export failed: {e}"))?;
-    let sessions = headless::count(files.len(), "removed session");
+    let sessions = headless::count(files.len(), dropped.noun());
     writeln!(output, "exported {sessions} to {}", folder.display())?;
     Ok(true)
 }

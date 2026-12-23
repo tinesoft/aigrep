@@ -6,7 +6,7 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aigrep_core::{Aigrep, AtStake, Error, HarnessId, IndexState};
+use aigrep_core::{Aigrep, AtStake, DroppedSessions, Env, Error, HarnessId, IndexState};
 use common::lines::{found, pair, LinesHome};
 use common::{manifest, Fixture};
 use rusqlite::Connection;
@@ -50,6 +50,28 @@ fn at_stake<T>(result: aigrep_core::Result<T>) -> AtStake {
     }
 }
 
+/// The sessions a refused `result` says are at stake.
+fn dropped<T>(result: aigrep_core::Result<T>) -> DroppedSessions {
+    match at_stake(result) {
+        AtStake::Sessions(dropped) => dropped,
+        AtStake::Unreadable(why) => panic!("unreadable: {why}"),
+    }
+}
+
+fn count<T>(result: aigrep_core::Result<T>) -> usize {
+    dropped(result).count()
+}
+
+/// Exports the sessions a refused `result` says are at stake.
+fn export<T>(env: &Env, result: aigrep_core::Result<T>, dir: &Path) -> Vec<PathBuf> {
+    let dropped = dropped(result);
+    let mut written = vec![];
+    let files = Aigrep::export_dropped(env, &dropped, dir, &mut |n| written.push(n)).unwrap();
+    assert_eq!(files.len(), dropped.count());
+    assert_eq!(written, (1..=files.len()).collect::<Vec<_>>());
+    files
+}
+
 fn read_dir(dir: &Path) -> Vec<(String, String)> {
     manifest(dir)
         .into_iter()
@@ -66,7 +88,7 @@ fn another_format_with_removed_sessions_is_refused_and_left_byte_identical() {
         let before = manifest(home.fx.aigrep_home.path());
 
         for _ in 0..2 {
-            assert_eq!(at_stake(home.try_open()), AtStake::Removed(1));
+            assert_eq!(count(home.try_open()), 1);
             assert_eq!(manifest(home.fx.aigrep_home.path()), before);
         }
     }
@@ -81,10 +103,13 @@ fn removed_sessions_still_in_the_wal_are_counted_without_touching_it() {
     other
         .execute_batch("PRAGMA wal_autocheckpoint = 0; UPDATE sessions SET removed = 1;")
         .unwrap();
+    // Under `delete`, only a session marked removed counts.
+    home.remove("new/b.txt");
+    home.config("[index]\nremoved = \"delete\"\n");
     let before = manifest(home.fx.aigrep_home.path());
     assert!(before.keys().any(|p| p.ends_with("index.db-wal")));
 
-    assert_eq!(at_stake(home.try_open()), AtStake::Removed(2));
+    assert_eq!(count(home.try_open()), 2);
     assert_eq!(manifest(home.fx.aigrep_home.path()), before);
 }
 
@@ -93,7 +118,7 @@ fn a_confirmed_open_rebuilds_from_the_stores() {
     let home = home_with_a_removed_session();
     bump(&db(&home), 1);
 
-    let mut core = home.open_dropping_removed();
+    let mut core = home.open_dropping(&at_stake(home.try_open())).unwrap();
     assert_eq!(core.state(), IndexState::Rebuilt);
     core.rescan(&mut |_| {}).unwrap();
     assert_eq!(found(&core, "alpha"), [pair("s2", "new")]);
@@ -103,9 +128,56 @@ fn a_confirmed_open_rebuilds_from_the_stores() {
 fn a_confirmed_open_of_the_current_format_drops_nothing() {
     // Another aigrep rebuilt it while the user was being asked.
     let home = home_with_a_removed_session();
-    let core = home.open_dropping_removed();
+    bump(&db(&home), 1);
+    let agreed = at_stake(home.try_open());
+    bump(&db(&home), -1);
+    let core = home.open_dropping(&agreed).unwrap();
     assert_eq!(core.state(), IndexState::Existing);
     assert_eq!(core.removed_count().unwrap(), 1);
+}
+
+#[test]
+fn a_session_that_vanished_since_the_user_agreed_is_asked_about() {
+    // An index of another format.
+    let home = home_with_a_removed_session();
+    bump(&db(&home), 1);
+    let agreed = at_stake(home.try_open());
+    home.remove("new/b.txt");
+    let before = manifest(home.fx.aigrep_home.path());
+    let now = at_stake(home.open_dropping(&agreed));
+    assert_eq!(count(home.open_dropping(&agreed)), 2);
+    assert_eq!(manifest(home.fx.aigrep_home.path()), before);
+    home.open_dropping(&now).unwrap();
+
+    // One of the current format; `s1`, back in a store, is at stake no more.
+    let home = home_with_a_removed_session();
+    let mut core = home.open();
+    let agreed = at_stake(core.check_rebuild());
+    home.write("new/a.txt", &[("s1", "alpha")]);
+    home.remove("new/b.txt");
+    let now = at_stake(core.rebuild_dropping(&agreed, &mut |_| {}));
+    assert_eq!(found(&core, "alpha").len(), 2);
+    core.rebuild_dropping(&now, &mut |_| {}).unwrap();
+    assert_eq!(found(&core, "alpha"), [pair("s1", "new")]);
+}
+
+#[test]
+fn agreeing_to_lose_sessions_is_not_agreeing_to_lose_an_index_damaged_since() {
+    let home = home_with_a_removed_session();
+    bump(&db(&home), 1);
+    let agreed = at_stake(home.try_open());
+    fs::write(db(&home), "damaged since").unwrap();
+    assert!(matches!(
+        at_stake(home.open_dropping(&agreed)),
+        AtStake::Unreadable(_)
+    ));
+}
+
+#[test]
+fn an_empty_index_file_is_a_first_run() {
+    let home = LinesHome::new();
+    fs::write(db(&home), "").unwrap();
+    assert_eq!(home.open().state(), IndexState::Created);
 }
 
 #[test]
@@ -155,8 +227,8 @@ fn an_index_that_cannot_be_read_is_never_taken_for_one_without_removed_sessions(
         assert!(matches!(why, AtStake::Unreadable(_)), "{i}: {why:?}");
         assert_eq!(manifest(home.fx.aigrep_home.path()), before, "{i}");
 
-        let core = home.open_dropping_removed();
-        assert_eq!(core.state(), IndexState::Rebuilt, "{i}");
+        let core = home.open_dropping(&why).unwrap();
+        assert_eq!(core.state(), IndexState::StartedOver, "{i}");
     }
 }
 
@@ -164,10 +236,10 @@ fn an_index_that_cannot_be_read_is_never_taken_for_one_without_removed_sessions(
 fn rebuild_refuses_to_drop_removed_sessions_unless_told_to() {
     let home = home_with_a_removed_session();
     let mut core = home.open();
-    assert_eq!(at_stake(core.rebuild(&mut |_| {})), AtStake::Removed(1));
+    let agreed = at_stake(core.rebuild(&mut |_| {}));
     assert_eq!(found(&core, "alpha").len(), 2);
 
-    core.rebuild_dropping_removed(&mut |_| {}).unwrap();
+    core.rebuild_dropping(&agreed, &mut |_| {}).unwrap();
     assert_eq!(found(&core, "alpha"), [pair("s2", "new")]);
 }
 
@@ -179,7 +251,7 @@ fn rebuild_counts_sessions_removed_since_the_last_rescan() {
     core.rescan(&mut |_| {}).unwrap();
     home.remove("new/a.txt");
 
-    assert_eq!(at_stake(core.rebuild(&mut |_| {})), AtStake::Removed(1));
+    assert_eq!(count(core.rebuild(&mut |_| {})), 1);
     assert_eq!(found(&core, "alpha"), [pair("s1", "new")]);
 }
 
@@ -190,7 +262,7 @@ fn export_writes_every_removed_session_of_another_format() {
     let before = manifest(home.fx.aigrep_home.path());
     let out = home.fx.home.path().join("new folder/export");
 
-    let files = Aigrep::export_removed(&home.fx.env(), &out).unwrap();
+    let files = export(&home.fx.env(), home.try_open(), &out);
 
     assert_eq!(files, [out.join("2026-11-01 no-project aid s1.md")]);
     let text = fs::read_to_string(&files[0]).unwrap();
@@ -220,7 +292,7 @@ fn exports_never_share_a_name_nor_overwrite_a_file() {
     fs::write(&mine, "mine").unwrap();
 
     // With the index still open, its last commits in the WAL.
-    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    let files = export(&home.fx.env(), core.check_rebuild(), out.path());
 
     assert_eq!(files.len(), 2);
     assert_eq!(fs::read_to_string(&mine).unwrap(), "mine");
@@ -247,6 +319,8 @@ INSERT INTO sessions VALUES
      '/no/such/vanished.jsonl');
 INSERT INTO messages VALUES
     (1, 1, 'code', NULL, 'let x = 1;', 'rust', '[\"src/a.rs\"]'),
+    (1, 2, 'tool', NULL, 'Read src/a.rs', NULL, '[]'),
+    (1, 3, 'shell', NULL, 'ls' || char(10) || 'a.rs', NULL, '[]'),
     (1, 0, 'user', 1793534400000,
      'use ghp_bY6eNZV0oEhTzxePtzPeV0RFSWNAO9kndyTZ please', NULL, '[]'),
     (3, 0, 'user', 1793534400000, 'still here', NULL, '[]');
@@ -266,7 +340,7 @@ fn a_long_project_folder_name_still_exports() {
         .unwrap();
     drop(old);
     let out = tempfile::TempDir::new().unwrap();
-    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    let files = export(&home.fx.env(), home.try_open(), out.path());
     assert!(files[0].is_file());
 }
 
@@ -279,9 +353,9 @@ fn counting_and_exporting_read_only_the_stable_columns_and_redact_again() {
         .unwrap();
     drop(old);
 
-    assert_eq!(at_stake(home.try_open()), AtStake::Removed(2));
+    assert_eq!(count(home.try_open()), 2);
     let out = tempfile::TempDir::new().unwrap();
-    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    let files = export(&home.fx.env(), home.try_open(), out.path());
     let text = fs::read_to_string(&files[0]).unwrap();
     assert_eq!(files.len(), 2);
     assert!(fs::read_to_string(&files[1])
@@ -291,6 +365,8 @@ fn counting_and_exporting_read_only_the_stable_columns_and_redact_again() {
         "project: \"/tmp/demo\"\nmodel: \"opus\"\nbranch: \"main\"\n",
         aigrep_core::REDACTION_MARK,
         "`src/a.rs`\n\n```rust\nlet x = 1;\n```\n",
+        "`Read src/a.rs`\n",
+        "$ ls\na.rs\n",
     ] {
         assert!(text.contains(part), "no {part:?} in {text}");
     }
@@ -318,7 +394,7 @@ fn a_refused_index_says_what_a_rebuild_drops_and_reads_again() {
     drop(old);
     let before = manifest(home.fx.aigrep_home.path());
 
-    let at_stake = Aigrep::describe_removed(&home.fx.env()).unwrap();
+    let at_stake = dropped(home.try_open());
 
     assert_eq!(
         at_stake.by_harness,
@@ -337,7 +413,8 @@ fn an_export_says_which_file_it_cannot_write() {
     let home = home_with_a_removed_session();
     let out = home.fx.home.path().join("a file");
     fs::write(&out, "").unwrap();
-    match Aigrep::export_removed(&home.fx.env(), &out) {
+    let dropped = dropped(home.open().check_rebuild());
+    match Aigrep::export_dropped(&home.fx.env(), &dropped, &out, &mut |_| {}) {
         Err(Error::CantWrite { path, .. }) => assert_eq!(path, out),
         other => panic!("{other:?}"),
     }
@@ -374,9 +451,9 @@ fn sessions_whose_store_file_vanished_since_the_last_rescan_count_and_export_too
     home.remove("new/b.txt");
     let before = manifest(home.fx.aigrep_home.path());
 
-    assert_eq!(at_stake(home.try_open()), AtStake::Removed(2));
+    assert_eq!(count(home.try_open()), 2);
     let out = tempfile::TempDir::new().unwrap();
-    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    let files = export(&home.fx.env(), home.try_open(), out.path());
     assert_eq!(files.len(), 2);
     assert_eq!(manifest(home.fx.aigrep_home.path()), before);
 }
@@ -391,9 +468,9 @@ fn an_index_older_than_removed_sessions_is_refused_over_vanished_ones() {
     home.remove("new/a.txt");
     let before = manifest(home.fx.aigrep_home.path());
 
-    assert_eq!(at_stake(home.try_open()), AtStake::Removed(1));
+    assert_eq!(count(home.try_open()), 1);
     let out = tempfile::TempDir::new().unwrap();
-    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    let files = export(&home.fx.env(), home.try_open(), out.path());
     assert_eq!(files.len(), 1);
     assert!(fs::read_to_string(&files[0]).unwrap().contains("alpha"));
     assert_eq!(manifest(home.fx.aigrep_home.path()), before);
@@ -430,9 +507,9 @@ fn a_vanished_session_with_several_copies_counts_and_exports_once() {
     let home = home_of_another_format(&[("new/a.txt", "s1"), ("old/a.txt", "s1")]);
     home.remove("new/a.txt");
     home.remove("old/a.txt");
-    assert_eq!(at_stake(home.try_open()), AtStake::Removed(1));
+    assert_eq!(count(home.try_open()), 1);
     let out = tempfile::TempDir::new().unwrap();
-    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    let files = export(&home.fx.env(), home.try_open(), out.path());
     assert_eq!(files.len(), 1);
 }
 
@@ -450,9 +527,9 @@ fn a_rebuild_adds_vanished_sessions_to_the_ones_already_marked() {
     let home = home_with_a_removed_session();
     let mut core = home.open();
     home.remove("new/b.txt");
-    assert_eq!(at_stake(core.rebuild(&mut |_| {})), AtStake::Removed(2));
+    assert_eq!(count(core.rebuild(&mut |_| {})), 2);
     let out = tempfile::TempDir::new().unwrap();
-    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    let files = export(&home.fx.env(), core.check_rebuild(), out.path());
     assert_eq!(files.len(), 2);
 }
 
@@ -493,10 +570,6 @@ fn a_codex_session_archived_since_the_last_rescan_is_not_at_stake() {
 
     let archived = codex.join("archived_sessions").join(name);
     fs::rename(live.join(name), &archived).unwrap();
-    let out = tempfile::TempDir::new().unwrap();
-    assert!(Aigrep::export_removed(&fx.env(), out.path())
-        .unwrap()
-        .is_empty());
     assert_eq!(Aigrep::open(fx.env()).unwrap().state(), IndexState::Rebuilt);
 }
 
@@ -521,4 +594,71 @@ fn sessions_outside_the_project_roots_are_not_at_stake() {
     )
     .unwrap();
     assert_eq!(Aigrep::open(fx.env()).unwrap().state(), IndexState::Rebuilt);
+}
+
+#[test]
+fn a_session_cut_from_a_store_file_that_is_still_there_is_at_stake() {
+    let home = home_of_another_format(&[("new/a.txt", "s1"), ("new/b.txt", "s2")]);
+    home.write("new/b.txt", &[("s3", "alpha")]);
+    let before = manifest(home.fx.aigrep_home.path());
+    assert_eq!(count(home.try_open()), 1);
+    assert_eq!(manifest(home.fx.aigrep_home.path()), before);
+
+    // Another store file has it by now.
+    home.write("old/c.txt", &[("s2", "alpha")]);
+    assert_eq!(home.open().state(), IndexState::Rebuilt);
+}
+
+#[test]
+fn a_store_file_that_changed_without_losing_a_session_is_not_at_stake() {
+    let home = home_of_another_format(&[("new/a.txt", "s1")]);
+    home.write(
+        "new/a.txt",
+        &[("s1", "alpha"), ("s1", "more"), ("s2", "new")],
+    );
+    assert_eq!(home.open().state(), IndexState::Rebuilt);
+}
+
+#[test]
+fn a_rebuild_counts_a_session_cut_while_others_are_already_marked() {
+    let home = home_with_a_removed_session();
+    home.write("new/b.txt", &[("s2", "alpha"), ("s3", "alpha")]);
+    let mut core = home.open();
+    core.rescan(&mut |_| {}).unwrap();
+    home.write("new/b.txt", &[("s2", "alpha")]);
+    assert_eq!(count(core.check_rebuild()), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn sessions_a_rebuild_could_not_read_again_are_at_stake_under_delete_too() {
+    use std::os::unix::fs::PermissionsExt;
+    let chmod = |path: &Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    for config in ["", "[index]\nremoved = \"delete\"\n"] {
+        // The store file, then the folder it is in: listable no more, and closed.
+        for (path, mode, after) in [
+            ("new/a.txt", 0, 0o644),
+            ("new", 0o311, 0o755),
+            ("new", 0, 0o755),
+        ] {
+            let home = LinesHome::new();
+            home.config(config);
+            home.write("new/a.txt", &[("s1", "alpha")]);
+            let mut core = home.open();
+            core.rescan(&mut |_| {}).unwrap();
+            chmod(&home.path(path), mode);
+            let current = count(core.check_rebuild());
+            drop(core);
+            bump(&db(&home), 1);
+            let other = home.try_open().map(drop);
+            chmod(&home.path(path), after);
+            assert_eq!(current, 1, "{path} {mode:o}");
+            let other = dropped(other);
+            assert_eq!((other.count(), other.unreadable), (1, 1), "{path} {mode:o}");
+            // Nothing is at stake once it can be read.
+            assert_eq!(home.open().state(), IndexState::Rebuilt);
+        }
+    }
 }

@@ -1,7 +1,7 @@
-//! What a rebuild would drop (ADR 0007): the format of an index file, how many removed sessions
-//! an index of any format holds, and their export as Markdown. Those are the sessions marked
-//! removed, and the ones whose store files vanished since the last rescan: [`Holdings::sort`]
-//! decides, for the count, the launch modal and the export alike.
+//! What a rebuild would drop (ADR 0007): the format of an index file, which sessions of an index
+//! of any format no rebuild can bring back, and their export as Markdown. Those are the sessions
+//! marked removed, the ones no store holds any more though no rescan has seen it yet, and the
+//! ones whose store can't be read now: [`Holdings::sort`] decides.
 //!
 //! An index of another format is read without touching it. Opening it normally, even read-only,
 //! creates or checkpoints its `-wal` and `-shm` files.
@@ -17,10 +17,12 @@ use std::time::Duration;
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row};
 
 use crate::adapters::snapshot::{sidecar, Snapshot};
-use crate::adapters::{discover, read_store, Adapter, Collect};
+use crate::adapters::{discover, read_store, Adapter, Collect, Missing, StoreFile};
 use crate::config::{Config, Removed};
 use crate::export::{self, ExportOptions};
-use crate::index::{file_key, path_text, rescan_key, schema_of, Key, FIRST_SCHEMA_WITH_REMOVED};
+use crate::index::{
+    file_key, is_partial, path_text, rescan_key, schema_of, Key, FIRST_SCHEMA_WITH_REMOVED,
+};
 use crate::model::{HarnessId, Message, Role, SessionKey, SessionKind};
 use crate::query::{time, SessionSummary};
 use crate::{Env, Error, Result};
@@ -28,24 +30,35 @@ use crate::{Env, Error, Result};
 /// What a refused rebuild would have dropped from the index for good.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AtStake {
-    /// This many removed sessions (at least one), whether or not a rescan has marked them yet.
-    /// [`crate::Aigrep::export_removed`] writes them out first.
-    Removed(usize),
+    /// These sessions (at least one). [`crate::Aigrep::export_dropped`] writes them out first.
+    Sessions(DroppedSessions),
     /// The index is damaged, so nobody can tell whether it holds removed sessions; says why.
     Unreadable(String),
+}
+
+impl AtStake {
+    /// Whether the user, having agreed to lose `self`, has agreed to lose `now`: every session
+    /// in it was already there.
+    pub(crate) fn covers(&self, now: &AtStake) -> bool {
+        match (self, now) {
+            (AtStake::Sessions(agreed), AtStake::Sessions(now)) => now.keys.is_subset(&agreed.keys),
+            (AtStake::Unreadable(_), AtStake::Unreadable(_)) => true,
+            _ => false,
+        }
+    }
 }
 
 impl fmt::Display for AtStake {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            AtStake::Removed(n) => {
-                let s = if *n == 1 { "" } else { "s" };
-                write!(
-                    f,
-                    "the index must be rebuilt, which would drop {n} removed session{s} for good \
-                     (their harness no longer keeps them)"
-                )
-            }
+            AtStake::Sessions(sessions) => write!(
+                f,
+                "the index must be rebuilt, which would drop {} {}{} for good ({})",
+                sessions.count(),
+                sessions.noun(),
+                if sessions.count() == 1 { "" } else { "s" },
+                sessions.why()
+            ),
             AtStake::Unreadable(why) => write!(
                 f,
                 "the index can't be read ({why}), and rebuilding it would drop any removed \
@@ -55,15 +68,70 @@ impl fmt::Display for AtStake {
     }
 }
 
-/// The sessions a refused rebuild would drop and read again, for the user to decide on.
+/// The harness code and id of a session, as the index writes them.
+type SessionId = (String, String);
+
+/// The sessions a rebuild would drop for good, for the user to decide on: what they agree to lose
+/// is these sessions, and no other.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RemovedSessions {
-    /// How many removed sessions each harness has, most first; none without one.
+pub struct DroppedSessions {
+    keys: HashSet<SessionId>,
+    /// How many of them each harness has, most first; none without one.
     pub by_harness: Vec<(HarnessId, usize)>,
-    /// How many sessions the index holds that aren't removed ones.
+    /// How many of them aren't known to be removed: their store can't be read now.
+    pub unreadable: usize,
+    /// How many sessions the index holds that a rebuild reads again.
     pub others: usize,
-    /// The name an export gives the removed session updated last.
+    /// The name an export gives the one updated last.
     pub file_name: Option<String>,
+}
+
+impl DroppedSessions {
+    /// Its `file_name` left out.
+    fn new(keys: HashSet<SessionId>, unreadable: usize, others: usize) -> Self {
+        let mut by_harness: Vec<(HarnessId, usize)> = HarnessId::ALL
+            .iter()
+            .map(|h| (*h, keys.iter().filter(|(code, _)| code == h.code()).count()))
+            .filter(|(_, n)| *n > 0)
+            .collect();
+        by_harness.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        DroppedSessions {
+            keys,
+            by_harness,
+            unreadable,
+            others,
+            file_name: None,
+        }
+    }
+
+    pub fn count(&self) -> usize {
+        self.keys.len()
+    }
+
+    /// What they are, for one: `removed session`, or `session` when some aren't known to be
+    /// removed.
+    pub fn noun(&self) -> &'static str {
+        if self.unreadable == 0 {
+            "removed session"
+        } else {
+            "session"
+        }
+    }
+
+    /// Why a rebuild can't bring them back.
+    pub fn why(&self) -> String {
+        let n = self.count();
+        match (self.unreadable, n) {
+            (0, 1) => "its harness no longer keeps it".into(),
+            (0, _) => "their harness no longer keeps them".into(),
+            (1, 1) => "its store can't be read now".into(),
+            (unreadable, _) if unreadable == n => "their stores can't be read now".into(),
+            (unreadable, _) => format!(
+                "{} removed, {unreadable} in a store that can't be read now",
+                n - unreadable
+            ),
+        }
+    }
 }
 
 /// `PRAGMA user_version` of an index file, read from the file's header.
@@ -101,10 +169,34 @@ impl Format {
     }
 }
 
-/// [`Error::WouldDropRemoved`] when the index at `path`, of another format, holds removed
-/// sessions or is too damaged to tell. Leaves the index and its sidecar files as they are.
+/// [`Error::WouldDropRemoved`] when a rebuild of the index at `path`, of another format, would
+/// drop sessions for good, or it is too damaged to tell. Leaves the index and its sidecar files as
+/// they are.
 pub(crate) fn check_other_format(path: &Path, env: &Env, adapters: &[&dyn Adapter]) -> Result<()> {
-    read_untouched(path, Holdings::read)?.check(env, adapters)
+    let holdings = read_untouched(path, Holdings::read)?;
+    refuse(holdings.at_stake(env, adapters), |keys| {
+        read_untouched(path, |conn| newest_file_name(conn, keys))
+    })
+}
+
+/// [`Error::WouldDropRemoved`] over `dropped`, once it has its `file_name`; `Ok` when it is empty.
+fn refuse(
+    mut dropped: DroppedSessions,
+    file_name: impl FnOnce(&HashSet<SessionId>) -> Result<Option<String>>,
+) -> Result<()> {
+    if dropped.count() == 0 {
+        return Ok(());
+    }
+    dropped.file_name = file_name(&dropped.keys)?;
+    Err(Error::WouldDropRemoved(AtStake::Sessions(dropped)))
+}
+
+/// The name an export gives the session of `keys` updated last.
+fn newest_file_name(conn: &Connection, keys: &HashSet<SessionId>) -> Result<Option<String>> {
+    // Only an example: what stops it here is reported by the export itself.
+    let sessions = sessions_named(conn, keys).unwrap_or_default();
+    let newest = sessions.iter().map(|(_, s)| s).max_by_key(|s| s.updated);
+    Ok(newest.map(export::file_name))
 }
 
 /// Runs `read` on the index at `path`, leaving the index and its sidecar files as they are.
@@ -125,18 +217,17 @@ fn read_untouched<T>(path: &Path, read: impl Fn(&Connection) -> Result<T>) -> Re
     read(&conn)
 }
 
-/// [`Error::WouldDropRemoved`] when `conn` holds removed sessions, or is too damaged to tell.
+/// [`Error::WouldDropRemoved`] when a rebuild of `conn` would drop sessions for good, or it is too
+/// damaged to tell.
 pub(crate) fn check(conn: &Connection, env: &Env, adapters: &[&dyn Adapter]) -> Result<()> {
-    Holdings::read(conn)?.check(env, adapters)
+    let dropped = Holdings::read(conn)?.at_stake(env, adapters);
+    refuse(dropped, |keys| newest_file_name(conn, keys))
 }
 
 /// What an index of any format holds: its sessions, and the store files they were read from.
 #[derive(Default)]
 struct Holdings {
-    /// The rows of the sessions marked removed.
-    marked: HashSet<i64>,
-    /// The others, by harness code and session id.
-    others: HashMap<(String, String), Copies>,
+    sessions: HashMap<SessionId, Copies>,
     /// The rescan key each store file had when it was last read, by harness code and path.
     files: HashMap<(String, String), Key>,
 }
@@ -144,18 +235,24 @@ struct Holdings {
 /// Every copy of one session.
 #[derive(Default)]
 struct Copies {
-    /// The row of the copy aigrep shows.
-    shown: i64,
-    /// The store file of each copy.
-    paths: Vec<String>,
+    /// The store file of each.
+    paths: Vec<StorePath>,
+    /// One isn't marked removed, so the session isn't.
+    kept: bool,
 }
 
-/// The sessions of an index, as a rebuild would treat them.
+/// The path of a store file, as the index writes it.
+type StorePath = String;
+
+/// The sessions of an index that a rebuild can't be sure to read again.
+#[derive(Default)]
 struct Sorted {
-    /// The rows of the removed sessions it would drop, which the user is asked about.
-    at_stake: HashSet<i64>,
-    /// How many sessions the stores still hold.
-    others: usize,
+    /// Marked removed.
+    marked: Vec<SessionId>,
+    /// No store holds them any more, though they aren't marked yet.
+    vanished: Vec<SessionId>,
+    /// They may still be in a store, which can't be read now.
+    unreadable: Vec<SessionId>,
 }
 
 impl Holdings {
@@ -176,20 +273,13 @@ impl Holdings {
         let mut out = Holdings::default();
         let removed = if marks_removed { "removed" } else { "0" };
         let mut stmt = conn.prepare(&format!(
-            "SELECT id, harness, sid, visible, source_path, {removed} FROM sessions"
+            "SELECT harness, sid, source_path, {removed} FROM sessions"
         ))?;
         let mut rows = stmt.query([])?;
         while let Some(r) = rows.next()? {
-            let id = r.get(0)?;
-            if r.get(5)? {
-                out.marked.insert(id);
-                continue;
-            }
-            let copies = out.others.entry((r.get(1)?, r.get(2)?)).or_default();
-            if copies.paths.is_empty() || r.get(3)? {
-                copies.shown = id;
-            }
-            copies.paths.push(r.get(4)?);
+            let copies = out.sessions.entry((r.get(0)?, r.get(1)?)).or_default();
+            copies.paths.push(r.get(2)?);
+            copies.kept |= !r.get::<_, bool>(3)?;
         }
         let mut stmt = conn.prepare("SELECT harness, path, mtime, size FROM store_files")?;
         let mut rows = stmt.query([])?;
@@ -200,66 +290,194 @@ impl Holdings {
         Ok(out)
     }
 
-    fn check(&self, env: &Env, adapters: &[&dyn Adapter]) -> Result<()> {
-        match self.sort(env, adapters).at_stake.len() {
-            0 => Ok(()),
-            n => Err(Error::WouldDropRemoved(AtStake::Removed(n))),
-        }
-    }
-
-    fn sort(&self, env: &Env, adapters: &[&dyn Adapter]) -> Sorted {
-        let vanished = self.vanished(env, adapters);
-        let others = self.others.len() - vanished.len();
-        let mut at_stake = self.marked.clone();
+    /// What a rebuild would drop, its `file_name` left out.
+    fn at_stake(&self, env: &Env, adapters: &[&dyn Adapter]) -> DroppedSessions {
+        let Sorted {
+            marked,
+            vanished,
+            unreadable,
+        } = self.sort(env, adapters);
         // Under `delete` the next rescan drops vanished sessions without asking, so a rebuild
-        // may too.
-        if Config::read(env).index.removed == Removed::Keep {
-            at_stake.extend(vanished);
-        }
-        Sorted { at_stake, others }
+        // may too. It never drops the ones in a store it can't read.
+        let asked = Config::read(env).index.removed == Removed::Keep;
+        let others = self.sessions.len() - marked.len() - vanished.len() - unreadable.len();
+        let unread = unreadable.len();
+        let vanished = vanished.into_iter().filter(|_| asked);
+        let keys = marked.into_iter().chain(vanished).chain(unreadable);
+        DroppedSessions::new(keys.collect(), unread, others)
     }
 
-    /// The shown rows of the sessions whose every store file is gone, unless a store holds them
-    /// in another file by now (moved, archived, migrated). A store file that still exists keeps
-    /// its sessions out of this, whether or not an adapter finds it: a setting may exclude it.
-    fn vanished(&self, env: &Env, adapters: &[&dyn Adapter]) -> Vec<i64> {
-        let mut lost: HashMap<&str, HashMap<&str, &Copies>> = HashMap::new();
-        for ((harness, sid), copies) in &self.others {
-            // An error (a folder that can't be entered) says nothing: a rescan leaves those alone.
-            let gone = |p: &String| matches!(Path::new(p).try_exists(), Ok(false));
-            if copies.paths.iter().all(gone) {
-                lost.entry(harness).or_default().insert(sid, copies);
-            }
+    /// Finds the sessions no store is known to hold. It reads only store files that are new or
+    /// changed since the index read them, or held a removed session: one adapter per thread, as
+    /// a rescan does.
+    fn sort(&self, env: &Env, adapters: &[&dyn Adapter]) -> Sorted {
+        let mut sorted = Sorted::default();
+        let mut by_harness: HashMap<&str, Unresolved> = HashMap::new();
+        for (key, copies) in &self.sessions {
+            by_harness
+                .entry(&key.0)
+                .or_default()
+                .insert(&key.1, Waiting::new(copies));
         }
-        for adapter in adapters {
-            let code = adapter.info().id.code();
-            let Some(lost) = lost.get_mut(code) else {
-                continue;
+        let outcomes: Vec<(&str, Unresolved)> = thread::scope(|scope| {
+            let threads: Vec<_> = by_harness
+                .into_iter()
+                .map(|(code, sessions)| {
+                    let adapter = adapters.iter().find(|a| a.info().id.code() == code);
+                    scope.spawn(move || match adapter {
+                        Some(adapter) => (code, self.not_found(*adapter, env, sessions)),
+                        None => (code, without_adapter(sessions)),
+                    })
+                })
+                .collect();
+            let join = |t: thread::ScopedJoinHandle<'_, _>| {
+                t.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
             };
-            let files = discover(*adapter, env).files;
-            // The index holds paths as lossy text: one that isn't UTF-8 only seems gone.
-            let found: HashSet<String> = files.iter().map(|f| path_text(&f.path)).collect();
-            lost.retain(|_, copies| !copies.paths.iter().any(|p| found.contains(p)));
-            for file in &files {
-                if lost.is_empty() {
-                    break;
-                }
-                // Unchanged since the index read it, so it holds none of them.
-                let known = self.files.get(&(code.into(), path_text(&file.path)));
-                if known.is_some() && known == rescan_key(file).as_ref() {
-                    continue;
-                }
-                let mut sink = Collect::default();
-                read_store(*adapter, file, env, &mut sink);
-                for session in &sink.sessions {
-                    lost.remove(session.key.id.as_str());
+            threads.into_iter().map(join).collect()
+        });
+        for (code, sessions) in outcomes {
+            for (sid, waiting) in sessions {
+                let key = (code.to_string(), sid.to_string());
+                if !waiting.copies.kept {
+                    sorted.marked.push(key);
+                } else if waiting.unreadable {
+                    sorted.unreadable.push(key);
+                } else {
+                    sorted.vanished.push(key);
                 }
             }
         }
-        lost.values()
-            .flat_map(|sessions| sessions.values().map(|copies| copies.shown))
-            .collect()
+        sorted
     }
+
+    /// Those of `sessions` that no store file of `adapter`'s harness gives.
+    fn not_found<'a>(
+        &self,
+        adapter: &dyn Adapter,
+        env: &Env,
+        mut sessions: Unresolved<'a>,
+    ) -> Unresolved<'a> {
+        let code = adapter.info().id.code();
+        let found = discover(adapter, env);
+        // The index holds paths as lossy text: one that isn't UTF-8 only seems gone.
+        let files: HashMap<String, &StoreFile> = found
+            .files
+            .iter()
+            .map(|f| (path_text(&f.path), f))
+            .collect();
+        let unchanged = |path: &str, file: &StoreFile| {
+            let known = self.files.get(&(code.into(), path.into()));
+            known.is_some() && known == rescan_key(file).as_ref()
+        };
+
+        // What each store file the index read says about its sessions.
+        let mut says: HashMap<&str, Says> = HashMap::new();
+        sessions.retain(|_, waiting| {
+            if !waiting.copies.kept {
+                // Its store file may be back, or hold it again.
+                waiting.on.extend(waiting.copies.paths.iter().cloned());
+                return true;
+            }
+            for path in &waiting.copies.paths {
+                let says = says.entry(path).or_insert_with(|| match files.get(path) {
+                    Some(file) if unchanged(path, file) => match File::open(&file.path) {
+                        Ok(_) => Says::Holds,
+                        Err(_) => Says::Unreadable,
+                    },
+                    Some(_) => Says::Read(path.clone()),
+                    None => match found.missing(Path::new(path)) {
+                        Missing::Gone => Says::Gone,
+                        // The user's choice, not a loss.
+                        Missing::LeftOut => Says::Holds,
+                        Missing::Replaced(by) => Says::Read(path_text(&by)),
+                        Missing::Unknown => Says::Unreadable,
+                    },
+                });
+                match says {
+                    Says::Holds => return false,
+                    Says::Gone => {}
+                    Says::Unreadable => waiting.unreadable = true,
+                    Says::Read(path) => waiting.on.push(path.clone()),
+                }
+            }
+            true
+        });
+
+        // First the files they were in, then the ones they may have moved to.
+        let first: HashSet<String> = sessions
+            .values()
+            .flat_map(|waiting| waiting.on.iter().cloned())
+            .collect();
+        let (first, rest): (Vec<_>, Vec<_>) = files
+            .into_iter()
+            .partition(|(path, _)| first.contains(path));
+        let rest = rest.into_iter().filter(|(path, f)| !unchanged(path, f));
+        for (path, file) in first.into_iter().chain(rest) {
+            if sessions.is_empty() {
+                break;
+            }
+            let mut sink = Collect::default();
+            read_store(adapter, file, env, &mut sink);
+            for session in &sink.sessions {
+                sessions.remove(session.key.id.as_str());
+            }
+            if is_partial(&sink.warnings) {
+                for waiting in sessions.values_mut() {
+                    waiting.unreadable |= waiting.on.contains(&path);
+                }
+            }
+        }
+        sessions
+    }
+}
+
+/// Sessions not found in a store yet, by id.
+type Unresolved<'a> = HashMap<&'a str, Waiting<'a>>;
+
+struct Waiting<'a> {
+    copies: &'a Copies,
+    /// The store files to read that may still hold it.
+    on: Vec<StorePath>,
+    /// A store that may hold it can't be read.
+    unreadable: bool,
+}
+
+impl<'a> Waiting<'a> {
+    fn new(copies: &'a Copies) -> Self {
+        Waiting {
+            copies,
+            on: vec![],
+            unreadable: false,
+        }
+    }
+}
+
+/// What a store file says about the sessions the index read from it.
+enum Says {
+    /// A rebuild reads them again, or leaves them out as the user's settings ask.
+    Holds,
+    Gone,
+    Unreadable,
+    /// This store file must be read to know.
+    Read(StorePath),
+}
+
+/// Those of `sessions`, of a harness this aigrep doesn't know, whose store files are gone.
+fn without_adapter(mut sessions: Unresolved) -> Unresolved {
+    sessions.retain(|_, waiting| {
+        if !waiting.copies.kept {
+            return true;
+        }
+        for path in &waiting.copies.paths {
+            match Path::new(path).try_exists() {
+                Ok(true) => return false,
+                Ok(false) => {}
+                Err(_) => waiting.unreadable = true,
+            }
+        }
+        true
+    });
+    sessions
 }
 
 /// An error that says the index itself is broken becomes [`AtStake::Unreadable`]. Any other (a
@@ -340,71 +558,31 @@ fn keys(path: &Path) -> [Option<Key>; 2] {
     [file_key(path), file_key(&sidecar(path, "-wal"))]
 }
 
-/// See [`crate::Aigrep::describe_removed`].
-pub(crate) fn describe_removed(
+/// Writes each session of `dropped` in the index at `path`, of any format, to its own new file in
+/// `dir`. See [`crate::Aigrep::export_dropped`].
+pub(crate) fn export(
     path: &Path,
-    env: &Env,
-    adapters: &[&dyn Adapter],
-) -> Result<RemovedSessions> {
-    let Sorted { at_stake, others } = read_untouched(path, Holdings::read)?.sort(env, adapters);
-    let (counts, sessions) = read_untouched(path, |conn| {
-        let counts = by_harness_code(conn, &at_stake).map_err(damage)?;
-        // Only an example: what stops it here is reported by the export itself.
-        Ok((
-            counts,
-            removed_sessions(conn, &at_stake).unwrap_or_default(),
-        ))
-    })?;
-    let mut by_harness: Vec<(HarnessId, usize)> = HarnessId::ALL
-        .iter()
-        .filter_map(|h| Some((*h, *counts.get(h.code())?)))
-        .collect();
-    by_harness.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-    let newest = sessions.iter().map(|(_, s)| s).max_by_key(|s| s.updated);
-    Ok(RemovedSessions {
-        by_harness,
-        others,
-        file_name: newest.map(export::file_name),
-    })
-}
-
-/// How many of the sessions at `rows` each harness code has.
-fn by_harness_code(
-    conn: &Connection,
-    rows: &HashSet<i64>,
-) -> rusqlite::Result<HashMap<String, usize>> {
-    let mut counts = HashMap::new();
-    let mut stmt = conn.prepare("SELECT id, harness FROM sessions")?;
-    let mut all = stmt.query([])?;
-    while let Some(r) = all.next()? {
-        if rows.contains(&r.get(0)?) {
-            *counts.entry(r.get(1)?).or_default() += 1;
-        }
-    }
-    Ok(counts)
-}
-
-/// Writes every removed session of the index at `path`, of any format, to its own new file in
-/// `dir`: the very sessions [`AtStake::Removed`] counts. See [`crate::Aigrep::export_removed`].
-pub(crate) fn export_removed(
-    path: &Path,
+    dropped: &DroppedSessions,
     dir: &Path,
-    env: &Env,
-    adapters: &[&dyn Adapter],
+    on_progress: &mut dyn FnMut(usize),
 ) -> Result<Vec<PathBuf>> {
     let snapshot = settled_snapshot(path)?;
     let conn = Connection::open(snapshot.db()).map_err(damage)?;
-    let at_stake = Holdings::read(&conn)?.sort(env, adapters).at_stake;
-    let sessions = removed_sessions(&conn, &at_stake)?;
+    let sessions = sessions_named(&conn, &dropped.keys)?;
+    // Everything an export can hold: this is the only copy left.
     let options = ExportOptions {
+        tools: true,
+        shell_output: true,
+        redact: true,
+        bold_hits: false,
         front_matter: true,
-        ..ExportOptions::default()
     };
     fs::create_dir_all(dir).map_err(|e| cant_write(dir, e))?;
     let mut files = vec![];
     for (id, session) in &sessions {
         let text = export::markdown(session, &messages(&conn, *id)?, &[], &options);
         files.push(write_new(&dir.join(export::file_name(session)), &text)?);
+        on_progress(files.len());
     }
     Ok(files)
 }
@@ -441,25 +619,28 @@ fn cant_write(path: &Path, source: io::Error) -> Error {
     }
 }
 
-/// The removed sessions at `rows`, oldest first, each with its row. Reads only the stable columns
-/// that `SCHEMA_VERSION` lists; what they don't hold is left empty (the export doesn't show it).
-fn removed_sessions(conn: &Connection, rows: &HashSet<i64>) -> Result<Vec<(i64, SessionSummary)>> {
-    if rows.is_empty() {
+/// The sessions `keys` names, oldest first, each with the row of the copy aigrep shows. Reads only
+/// the stable columns that `SCHEMA_VERSION` lists; what they don't hold is left empty (the export
+/// doesn't show it).
+fn sessions_named(
+    conn: &Connection,
+    keys: &HashSet<SessionId>,
+) -> Result<Vec<(i64, SessionSummary)>> {
+    if keys.is_empty() {
         return Ok(vec![]);
     }
+    let mut seen = HashSet::new();
     let read = |r: &Row| {
-        if !rows.contains(&r.get(0)?) {
+        let key: SessionId = (r.get(1)?, r.get(2)?);
+        if !keys.contains(&key) || !seen.insert(key.clone()) {
             return Ok(None);
         }
-        let code: String = r.get(1)?;
+        let (code, id) = key;
         let Some(harness) = HarnessId::from_code(&code) else {
             return Ok(Some(Err(code)));
         };
         let session = SessionSummary {
-            key: SessionKey {
-                harness,
-                id: r.get(2)?,
-            },
+            key: SessionKey { harness, id },
             synthetic_id: false,
             store: String::new(),
             source_path: PathBuf::new(),
@@ -479,7 +660,7 @@ fn removed_sessions(conn: &Connection, rows: &HashSet<i64>) -> Result<Vec<(i64, 
     let sessions = conn
         .prepare(
             "SELECT id, harness, sid, project, branch, models, started, updated
-             FROM sessions ORDER BY started, id",
+             FROM sessions ORDER BY visible DESC, started, id",
         )
         .and_then(|mut stmt| {
             stmt.query_map([], read)?

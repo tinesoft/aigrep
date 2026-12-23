@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use aigrep_core::adapters::{Adapter, AdapterWarning, Listing, Sink, StoreFile};
 use aigrep_core::{
-    AdapterInfo, Aigrep, Env, Family, HarnessId, Message, Query, ResumeSpec, Role, Session,
-    SessionKey, SessionKind, StoreDesc, Support,
+    AdapterInfo, Aigrep, AtStake, Env, Family, HarnessId, Message, Query, ResumeSpec, Role,
+    Session, SessionKey, SessionKind, StoreDesc, Support,
 };
 use chrono::{TimeZone, Utc};
 
@@ -158,8 +158,8 @@ impl LinesHome {
         Aigrep::open_with_adapters(self.fx.env(), LINES)
     }
 
-    pub fn open_dropping_removed(&self) -> Aigrep {
-        Aigrep::open_dropping_removed_with_adapters(self.fx.env(), LINES).unwrap()
+    pub fn open_dropping(&self, agreed: &AtStake) -> aigrep_core::Result<Aigrep> {
+        Aigrep::open_dropping_with_adapters(self.fx.env(), LINES, agreed)
     }
 }
 

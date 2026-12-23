@@ -21,8 +21,8 @@ pub struct Live {
     pub(crate) progress: Option<IndexProgress>,
     pub(crate) indexing: bool,
     pub(crate) watching: Watching,
-    /// The splash says "index format changed · rebuilding".
-    pub(crate) rebuilding: bool,
+    /// Why the splash says the index is being rebuilt.
+    pub(crate) rebuilding: Option<&'static str>,
     /// The screen the splash returns to.
     pub(crate) back_to: Screen,
     /// The tick at which the splash moves on by itself.
@@ -46,7 +46,7 @@ impl Default for Live {
             progress: None,
             indexing: false,
             watching: Watching::Off,
-            rebuilding: false,
+            rebuilding: None,
             back_to: Screen::Start,
             leave_at: None,
             harness_pending: None,
@@ -99,8 +99,9 @@ impl App {
                 self.live.indexing = true;
                 self.live.running = Some(why);
                 match why {
-                    Trigger::Open(IndexState::Created) => self.show_splash(false),
-                    Trigger::Open(IndexState::Rebuilt) => self.show_splash(true),
+                    Trigger::Open(state) if state != IndexState::Existing => {
+                        self.show_splash(why_rebuilt(state));
+                    }
                     _ => {}
                 }
             }
@@ -117,7 +118,11 @@ impl App {
                 let summary = result.as_ref().ok().copied();
                 let running = self.live.running.take();
                 let rebuilt = self.live.rebuilt.take();
-                if result.is_ok() && running == Some(Trigger::Open(IndexState::Rebuilt)) {
+                let opened = match running {
+                    Some(Trigger::Open(state)) => why_rebuilt(state),
+                    _ => None,
+                };
+                if result.is_ok() && opened.is_some() {
                     self.live.after_splash = rebuilt;
                 }
                 match running {
@@ -201,7 +206,7 @@ impl App {
         self.run();
     }
 
-    fn show_splash(&mut self, rebuilding: bool) {
+    fn show_splash(&mut self, rebuilding: Option<&'static str>) {
         if self.screen != Screen::Splash {
             self.live.back_to = self.screen;
         }
@@ -213,7 +218,7 @@ impl App {
     /// `ctrl-r`: the splash, and every store file read again.
     pub(crate) fn replay_splash(&mut self) {
         self.modals.clear();
-        self.show_splash(false);
+        self.show_splash(None);
         match &self.live.indexer {
             Some(ix) => ix.reindex(),
             None => self.live.leave_at = Some(self.tick + SPLASH_LINGER),
@@ -227,6 +232,15 @@ impl App {
             self.focus = true;
         }
         self.live.leave_at = None;
-        self.live.rebuilding = false;
+        self.live.rebuilding = None;
+    }
+}
+
+/// What the splash says when opening replaced the index.
+fn why_rebuilt(state: IndexState) -> Option<&'static str> {
+    match state {
+        IndexState::Existing | IndexState::Created => None,
+        IndexState::Rebuilt => Some("index format changed · rebuilding"),
+        IndexState::StartedOver => Some("index was damaged · rebuilding"),
     }
 }
