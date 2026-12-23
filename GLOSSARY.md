@@ -55,6 +55,12 @@ A new session started as a copy of an existing one; it has its own id and is a s
 **Imported session**:
 A session one harness copied from another harness's store (Cline importing Claude Code); both stay in aigrep.
 
+**Removed session**:
+A session its harness no longer keeps: its store file is gone, or no longer holds it. aigrep can keep it
+searchable and readable, but can't resume or reveal it. A session that was only rewritten (shortened,
+compacted) is not removed; one whose harness keeps another copy elsewhere is not removed either.
+_Avoid_: Orphan, stale session, deleted session
+
 **Message**:
 One turn inside a session, with exactly one role. A harness record that mixes roles (text and a tool call)
 becomes several messages.
@@ -88,8 +94,8 @@ _Avoid_: Shell integration, cd wrapper, alias
 
 **Index**:
 aigrep's own local copy of all sessions, built from the stores and kept up to date; the stores are
-never written. It mirrors the stores: a session deleted from its store leaves the index too. Secrets are
-redacted before they reach it.
+never written. By default it keeps removed sessions; the user can choose to have them leave the index
+instead, or clean them up on request. Secrets are redacted before they reach it.
 _Avoid_: Cache, database
 
 **Query**:
@@ -97,7 +103,7 @@ What the user types to search: free text plus facets.
 
 **Facet**:
 A `key:value` filter in a query (`harness:`, `role:`, `after:`, `before:`, `project:`, `branch:`,
-`model:`).
+`model:`, `removed:`).
 _Avoid_: Filter, tag
 
 **Date facet**:

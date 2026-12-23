@@ -1,0 +1,128 @@
+# Spec: removed sessions
+
+Status: ready-for-agent
+
+aigrep keeps a **Removed session** (a session its harness no longer keeps) in the **Index** by
+default, instead of deleting it with its store file. Vocabulary is from [`GLOSSARY.md`](../../GLOSSARY.md);
+the new term is **Removed session**, and the new facet is `removed:`. The decision that shapes it is
+[ADR 0007](../../docs/adr/0007-removed-sessions-are-kept-and-a-rebuild-asks-before-dropping-them.md).
+The prototype (`docs/design/Main.dc.html`) stays canonical for every screen and piece of copy once the
+design ticket has been confirmed and synced.
+
+## Problem Statement
+
+Harnesses delete their own sessions: Claude Code, for example, deletes transcripts after 30 days by
+default. The Index mirrors the stores, so each rescan deletes those sessions from aigrep too, and the
+old sessions a user comes to aigrep for are exactly the ones that are gone.
+
+## Solution
+
+A new setting, `[index] removed = "keep" | "delete"` (default `keep`), decides what a rescan does with
+removed sessions. Kept ones stay searchable and readable, are marked, and can't be resumed or revealed.
+A cleanup action drops them on request. A rebuild, which can't bring them back, never drops them
+without the user's confirmation.
+
+## User Stories
+
+### Keeping
+
+1. As a user, I want sessions my harness deleted to stay searchable and readable, so that aigrep
+   outlives the harness's own clean-up.
+2. As a user, I want removed sessions marked in results and in the reader, so that I know their
+   store no longer has them.
+3. As a user, I want resume and reveal off on a removed session, with a one-line reason, so that I
+   don't try what can't work.
+4. As a user, I want `removed:yes` and `removed:no` in my query, so that I can find or exclude them.
+   Without the facet, removed sessions show.
+5. As a user, I want a removed session whose store file comes back to become a normal session again.
+
+### Deleting
+
+6. As a user, I want `[index] removed = "delete"` to bring back the old behaviour, so that the Index
+   mirrors the stores if I prefer that.
+7. As a user, I want switching to `delete` in Settings to tell me how many removed sessions it drops
+   and ask first.
+8. As a user, I want a cleanup action in the Sources screen, in the command palette and as
+   `aigrep index --prune`, always confirmed, so that I can drop removed sessions once without
+   changing the setting.
+
+### Rebuilds
+
+9. As a user, I want aigrep to stop at launch before a rebuild that would drop removed sessions, and
+   offer to export them first, so that a release never deletes my archive silently.
+10. As a user, I want `aigrep index --rebuild` to ask the same, and `--yes` to skip the question.
+11. As a user scripting aigrep, I want non-interactive commands to refuse such a rebuild and exit
+    non-zero, leaving the Index untouched, so that cron never deletes my archive.
+12. As an agent using `aigrep-mcp`, I want a clear error telling the user to run `aigrep` when the
+    Index needs a rebuild that would drop removed sessions.
+13. As an agent, I want each session to say whether it's removed, and no resume command for a removed
+    one, so that I don't offer what can't work.
+
+## Implementation Decisions
+
+### What counts as removed
+
+- Removed: the store file is gone, or the file no longer emits the session. A session is removed only
+  once every copy of it (across a harness's stores) is gone.
+- Not removed: a session whose content changed (shortened, compacted) is rewritten as today, without
+  keeping old messages.
+- Not removed: sessions the user's own settings drop (`subagents = false`, and any later setting that
+  narrows what is indexed). They leave the Index whatever `removed` says.
+- A removed session that a store emits again is written as usual and stops being removed.
+- Store files keep their rows while any of their sessions is kept, so the rescan can tell a file
+  that comes back.
+
+### Setting
+
+- `[index] removed = "keep" | "delete"`, default `keep`, independent of `[index] watch`.
+- It applies to every removed session, not only new ones. In Settings, switching to `delete` opens
+  the cleanup confirmation with the count. Typed into `config.toml`, it applies at the next rescan
+  without asking; a running TUI shows a toast with the count afterwards.
+
+### Cleanup
+
+- One core operation drops every removed session (messages, vectors and store-file rows with them) and
+  returns the count. Surfaces: Sources screen action, command palette entry, `aigrep index --prune`.
+  Always available (with `delete`, the count is 0). Always confirmed; `--prune --yes` skips the
+  question, and without a terminal `--prune` refuses unless `--yes`.
+- A per-harness reindex in Sources is a rescan: it keeps removed sessions under `keep`.
+
+### Rebuilds (ADR 0007)
+
+- The Index is still never migrated. Opening an Index of another format no longer deletes it at once:
+  the core reports the format mismatch and the count of removed sessions in the old Index.
+- No removed sessions: rebuild silently, as today.
+- Some: the caller decides. The interactive TUI shows a launch modal (export first / rebuild / quit).
+  `aigrep index --rebuild` asks the same on a terminal. `--yes` confirms. Every other non-interactive
+  caller (`aigrep-mcp`, headless commands without `--yes`) refuses and leaves the Index untouched.
+- Export writes one Markdown file per removed session (the existing export, redacted, with front
+  matter) into a folder the user picks, before the rebuild runs.
+- Reading the old Index: what counting and export read (the removed state, and the session and
+  message columns the export uses) stays stable across schema versions. A schema change may add to
+  it, never rename or drop it, so the export works whatever changed the format.
+
+### Surfaces
+
+- Results and reader: a mark on removed sessions (glyph and copy from the design); resume and reveal
+  off with a one-line reason.
+- Query: `removed:yes|no` facet, in the facet completion and help like the others.
+- Start screen / Sources: the count of removed sessions where the design puts it.
+- Headless CLI and `aigrep-mcp`: a `removed` boolean on each session; no resume command when removed;
+  the facet accepted.
+
+## Testing Decisions
+
+- Core tests on the fixture corpus with `Env`: delete a store file, drop a session from a file,
+  restore a file, two copies with one gone, `subagents = false`, `keep` vs `delete`, switching from
+  `keep` to `delete`, cleanup counts.
+- Rebuild guard: an Index with a bumped format version and removed sessions is refused by a
+  non-interactive open and left byte-identical; with `--yes` it rebuilds; with none removed it
+  rebuilds silently.
+- TUI through its test harness: marks, disabled resume/reveal, cleanup confirmation, launch modal.
+- MCP: a tool call against a guarded Index returns the error; `removed` appears in results.
+
+## Out of Scope
+
+- An archive of removed sessions that survives a rebuild (ADR 0007, rejected for now).
+- Migrating the Index.
+- Restoring a removed session into its harness's store (the stores are never written).

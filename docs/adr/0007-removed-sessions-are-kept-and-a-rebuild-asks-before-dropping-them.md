@@ -1,0 +1,36 @@
+# Removed sessions are kept, and a rebuild asks before dropping them
+
+Harnesses delete their own sessions (Claude Code, for example, deletes transcripts after 30 days by
+default), so an Index that mirrors the stores loses exactly the old sessions users come to aigrep to
+find. By default aigrep now keeps a Removed session: searchable and readable, marked, but not
+resumable or revealable. `[index] removed = "delete"` restores the old mirroring, and a cleanup
+action (Sources screen, command palette, `aigrep index --prune`) drops removed sessions on request.
+
+The Index is still never migrated: a change of format (the schema, or the redaction ruleset, which
+changes with any new or edited secret pattern) still deletes it and rebuilds it from the stores, and a
+rebuild can't bring back sessions the stores no longer hold. So a rebuild that would drop removed
+sessions never runs silently. An interactive `aigrep` launch stops on a modal that offers to export
+them first; `aigrep index --rebuild` asks too; `aigrep-mcp` and every other non-interactive command
+refuse and leave the Index untouched, unless `--yes` is given. With no removed sessions, rebuilds stay
+silent as before.
+
+## Considered options
+
+- **A separate archive of removed sessions that survives a rebuild** (their redacted, serialised
+  sessions, re-inserted after it). Rejected for now: a second store of session data, with its own
+  format to keep readable across releases.
+- **Migrate the Index instead of rebuilding it.** Rejected: it reverses "the Index is never migrated"
+  and makes every schema or ruleset change carry a migration.
+- **Keep mirroring the stores.** Rejected: harness clean-ups silently empty the archive.
+
+## Consequences
+
+- A release that changes the redaction rules can stop aigrep at launch with a confirmation, and can
+  make `aigrep-mcp` refuse tool calls until the user runs `aigrep` once.
+- To count and export removed sessions from an Index of an older format, the columns that reads (the
+  removed state, and the session and message columns the export uses) stay stable across schema
+  versions: a schema change may add to them, never rename or drop them.
+- Setting `removed = "delete"` in Settings asks for confirmation; the same change typed into
+  `config.toml` applies at the next rescan without asking (a toast reports it when the TUI runs).
+- Sessions dropped because of the user's own settings (`subagents = false`) are not removed
+  sessions: they leave the Index whatever `removed` says.
