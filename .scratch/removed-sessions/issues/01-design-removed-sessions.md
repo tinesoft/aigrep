@@ -6,7 +6,7 @@ See the [removed sessions spec](../spec.md), "Surfaces", "Setting", "Cleanup" an
 
 **Blocked by:** none
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] Results and reader: the removed mark (glyph, colour, copy), shown at least once in the sample data
 - [x] Resume and reveal off on a removed session, with the one-line reason (toast or hint)
@@ -18,7 +18,7 @@ See the [removed sessions spec](../spec.md), "Surfaces", "Setting", "Cleanup" an
 - [x] Launch modal: "Index format changed · rebuilding drops N removed sessions", export / rebuild / quit, and the export folder prompt; a gallery entry for it
 - [x] Start screen Index block: the removed count, if the design wants it there
 - [x] Script checked with `node --check`; published; version noted below
-- [ ] Confirmed by the maintainer in the artifact
+- [x] Confirmed by the maintainer in the artifact
 
 ## Comments
 
@@ -51,3 +51,5 @@ Open https://claude.ai/artifact/5wr7Lfg5tWtgYBmcumiodt, click the terminal, pres
 **Verified:** `node --check`; every gallery state drawn in both themes; scripted key presses through each new flow; the page run in headless Chromium with the artifact's own runtime (1280×800, 132×40 cells), new states looked at in dark and light, no page errors. The live file's hash equals the tested one.
 **Not verified:** the page opened on claude.ai itself (needs the owner's sign-in).
 **Seen, not changed:** in Sources, `↓` past the last harness breaks the prototype (it stops at row 21; there are 19).
+
+- 2026-12-23: the maintainer confirmed the design in the artifact, at version `1798060452-3502`. That accepts the choices listed above as designed.
