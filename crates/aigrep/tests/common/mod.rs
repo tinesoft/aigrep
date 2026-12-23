@@ -236,6 +236,13 @@ impl Harness {
         Self::build_with(Config::default(), W, H, extra, vars, false, Semantic::Off)
     }
 
+    /// The fixtures plus whatever `extra` writes into the home, launched with `config` once the
+    /// store files `gone` (relative to the home) were indexed, then deleted: their sessions are
+    /// removed ones.
+    pub fn with_removed(config: Config, extra: &dyn Fn(&Path), gone: &[&str]) -> Self {
+        Self::build_gone(config, W, H, extra, &[], false, Semantic::Off, gone)
+    }
+
     fn build(config: Config, w: u16, h: u16, extra: &dyn Fn(&Path)) -> Self {
         Self::build_with(config, w, h, extra, &[], false, Semantic::Off)
     }
@@ -248,6 +255,20 @@ impl Harness {
         vars: &[(&str, &str)],
         live: bool,
         semantic: Semantic,
+    ) -> Self {
+        Self::build_gone(config, w, h, extra, vars, live, semantic, &[])
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_gone(
+        config: Config,
+        w: u16,
+        h: u16,
+        extra: &dyn Fn(&Path),
+        vars: &[(&str, &str)],
+        live: bool,
+        semantic: Semantic,
+        gone: &[&str],
     ) -> Self {
         // Day grouping and every time shown use the local zone.
         std::env::set_var("TZ", "UTC");
@@ -278,6 +299,12 @@ impl Harness {
         }
         let mut core = Aigrep::open(env.clone()).unwrap();
         if !live {
+            core.rescan(&mut |_| {}).unwrap();
+        }
+        if !gone.is_empty() {
+            for file in gone {
+                fs::remove_file(home.path().join(file)).unwrap();
+            }
             core.rescan(&mut |_| {}).unwrap();
         }
         if semantic != Semantic::Off {

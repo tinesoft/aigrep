@@ -180,6 +180,9 @@ pub fn rich(
     n
 }
 
+/// Marks removed sessions, in the warning colour.
+pub const REMOVED_GLYPH: &str = "⊘";
+
 /// `1 hit`, `1,284 hits`.
 pub fn plural(n: usize, word: &str) -> String {
     format!("{} {word}{}", thousands(n), if n == 1 { "" } else { "s" })

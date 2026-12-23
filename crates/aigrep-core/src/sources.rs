@@ -19,6 +19,8 @@ pub struct Source {
     pub info: &'static AdapterInfo,
     /// Visible sessions.
     pub sessions: usize,
+    /// Removed sessions among them.
+    pub removed: usize,
     /// Store files found on this machine.
     pub files: usize,
     /// Summed size of those files.
@@ -327,6 +329,13 @@ pub(crate) fn sources(conn: &Connection, adapters: &[&dyn Adapter]) -> Result<Ve
         let (h, n) = row?;
         sessions.insert(h, n as usize);
     }
+    let mut removed: HashMap<String, usize> = HashMap::new();
+    let mut stmt =
+        conn.prepare("SELECT harness, COUNT(*) FROM sessions WHERE removed = 1 GROUP BY harness")?;
+    for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+        let (h, n) = row?;
+        removed.insert(h, n as usize);
+    }
     let mut scanned: HashMap<String, i64> = HashMap::new();
     let mut stmt = conn.prepare("SELECT harness, scanned FROM harness_scans")?;
     for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
@@ -366,6 +375,7 @@ pub(crate) fn sources(conn: &Connection, adapters: &[&dyn Adapter]) -> Result<Ve
             Source {
                 info,
                 sessions: sessions.get(code).copied().unwrap_or(0),
+                removed: removed.get(code).copied().unwrap_or(0),
                 files: n_files,
                 bytes,
                 indexed,
