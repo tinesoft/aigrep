@@ -16,8 +16,10 @@ use crate::ui::text::plural;
 pub(crate) struct Cleanup {
     /// It also set `[index] removed` to `delete`.
     setting: bool,
-    /// Removed sessions a rescan dropped before the cleanup got to them.
+    /// Removed sessions dropped so far, by a rescan or an earlier cleanup.
     dropped: usize,
+    /// How many times [`App::cleaned_up`] is still to be called.
+    running: usize,
 }
 
 impl App {
@@ -34,16 +36,25 @@ impl App {
         out
     }
 
-    /// Asks before dropping the removed sessions; `setting` when the `removed` setting asks, on
-    /// its way to `delete`.
-    pub(super) fn open_cleanup(&mut self, setting: bool) {
+    /// What the cleanup modal asks about, per harness, most first. When the setting asks, that
+    /// includes the sessions no rescan has marked removed yet.
+    pub(crate) fn asked_to_drop(&self, setting: bool) -> Vec<(HarnessId, usize)> {
+        if setting {
+            self.removable.clone()
+        } else {
+            self.removed_by_harness()
+        }
+    }
+
+    /// Asks before dropping the removed sessions.
+    pub(super) fn open_cleanup(&mut self) {
         self.read_removed_setting();
         self.stats = self.core.stats().unwrap_or_default();
         self.load_sources();
         if self.stats.removed == 0 {
             return self.show_toast("no removed sessions to clean up", ToastKind::Info);
         }
-        self.modals.push(Modal::Cleanup { setting });
+        self.modals.push(Modal::Cleanup { setting: false });
     }
 
     /// `enter` in the cleanup modal. The indexer drops the sessions when there is one, and
@@ -53,27 +64,42 @@ impl App {
         if setting && !self.set_removed(Removed::Delete) {
             return;
         }
-        if let Some(running) = &mut self.cleanup {
-            running.setting |= setting;
-            return;
-        }
-        self.cleanup = Some(Cleanup {
+        let cleanup = self.cleanup.get_or_insert(Cleanup {
             setting,
             dropped: 0,
+            running: 0,
         });
+        cleanup.setting |= setting;
+        cleanup.running += 1;
         match &self.live.indexer {
-            Some(ix) => ix.prune_removed(),
+            Some(ix) => {
+                if setting {
+                    // It drops the sessions no rescan has marked yet, and they are counted.
+                    ix.rescan();
+                }
+                ix.prune_removed();
+            }
             None => {
-                let result = self.core.prune_removed().map_err(|e| e.to_string());
-                self.cleaned_up(result);
+                let rescanned = match setting {
+                    true => self.core.rescan(&mut |_| {}).map(|s| self.rescanned(&s)),
+                    false => Ok(()),
+                };
+                let result = rescanned.and_then(|()| self.core.prune_removed());
+                self.cleaned_up(result.map_err(|e| e.to_string()));
             }
         }
     }
 
     pub(super) fn cleaned_up(&mut self, result: Result<usize, String>) {
-        let Some(cleanup) = self.cleanup.take() else {
+        let Some(mut cleanup) = self.cleanup.take() else {
             return;
         };
+        cleanup.running -= 1;
+        cleanup.dropped += result.as_ref().map_or(0, |n| *n);
+        if cleanup.running > 0 {
+            self.cleanup = Some(cleanup);
+            return;
+        }
         self.sel = None;
         self.split.sel = 0;
         self.tree.sel = None;
@@ -81,9 +107,8 @@ impl App {
         self.load_sources();
         self.leave_dropped_reader();
         match result {
-            Ok(n) => {
-                let mut text =
-                    format!("dropped {}", plural(cleanup.dropped + n, "removed session"));
+            Ok(_) => {
+                let mut text = format!("dropped {}", plural(cleanup.dropped, "removed session"));
                 if cleanup.setting && self.config.index.removed == Removed::Delete {
                     text += " · removed is now \"delete\"";
                 }
@@ -117,11 +142,11 @@ impl App {
     pub(super) fn rescanned(&mut self, summary: &RescanSummary) {
         self.read_removed_setting();
         let n = summary.kept_sessions_deleted;
-        if n == 0 {
+        if let Some(cleanup) = &mut self.cleanup {
+            cleanup.dropped += n + summary.lost_sessions_deleted;
             return;
         }
-        if let Some(cleanup) = &mut self.cleanup {
-            cleanup.dropped += n;
+        if n == 0 {
             return;
         }
         let dropped = plural(n, "removed session");
@@ -131,10 +156,23 @@ impl App {
         );
     }
 
-    /// The `removed` row's new value: `delete` asks first while there are removed sessions.
+    /// The `removed` row's new value: `delete` asks first when it would drop a session, marked
+    /// removed or not yet.
     pub(super) fn choose_removed(&mut self, removed: Removed) {
-        if removed == Removed::Delete && self.core.removed_count().is_ok_and(|n| n > 0) {
-            return self.open_cleanup(true);
+        if removed == Removed::Delete {
+            match self.core.removable() {
+                Ok(sessions) if sessions.count() == 0 => {}
+                Ok(sessions) => {
+                    self.removable = sessions.by_harness;
+                    self.modals.push(Modal::Cleanup { setting: true });
+                    return;
+                }
+                Err(e) => {
+                    let text =
+                        format!("couldn't count the removed sessions · nothing changed · {e}");
+                    return self.show_toast(&text, ToastKind::Warn);
+                }
+            }
         }
         if self.set_removed(removed) {
             let text = match removed {

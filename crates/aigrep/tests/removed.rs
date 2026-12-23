@@ -119,8 +119,17 @@ fn the_reader_marks_a_removed_session_and_says_what_is_off() {
         "{screen}"
     );
     insta::assert_snapshot!(screen);
+    // Neither the reason nor a turned-off hint costs the way out.
+    let hints = h.row(37);
+    assert!(hints.contains("esc back"), "{hints}");
+    h.resize(180, 40);
+    let hints = h.row(37);
+    assert!(
+        hints.contains("R reveal  ·  r resume  ·  esc back"),
+        "{hints}"
+    );
     // The hints say it too, where they have the room.
-    h.resize(220, 40);
+    h.resize(230, 40);
     let screen = h.screen();
     let hints = "R reveal (removed from its store)  ·  r resume (removed from its store)";
     assert!(screen.contains(hints), "{screen}");
@@ -130,6 +139,12 @@ fn the_reader_marks_a_removed_session_and_says_what_is_off() {
 fn resume_is_off_with_the_reason() {
     let mut h = results();
     h.resize(170, 40);
+    let hints = h.row(37);
+    assert!(
+        hints.contains("r resume  ·  e editor  ·  v read"),
+        "{hints}"
+    );
+    h.resize(200, 40);
     assert!(h.screen().contains("r resume (removed from its store)"));
     h.key(KeyCode::Char('r'));
     assert_eq!(h.app.modal(), None);

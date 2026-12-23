@@ -7,7 +7,7 @@ use std::fs;
 
 use aigrep::app::{Modal, Screen, ToastKind, Watch};
 use aigrep::config::Config;
-use common::{add_claude_session, config_text, selected_row, stable_screen, Harness};
+use common::{add_claude_session, add_fixture, config_text, selected_row, stable_screen, Harness};
 use ratatui::crossterm::event::KeyCode;
 
 const CDX: &str = ".codex/sessions/2026/12/01/\
@@ -309,4 +309,68 @@ fn while_watching_a_hand_edited_delete_applies_at_the_next_rescan_with_a_toast()
     );
     removed_row(&mut h);
     assert!(selected_row(&mut h).contains("◂ delete ▸"));
+}
+
+#[test]
+fn switching_to_delete_asks_about_sessions_no_rescan_has_marked_yet() {
+    let mut h = Harness::new();
+    fs::remove_file(h.home.path().join(CDX)).unwrap();
+    removed_row(&mut h);
+    h.key(KeyCode::Right);
+    assert_eq!(h.app.modal(), Some(Modal::Cleanup { setting: true }));
+    let screen = h.screen();
+    assert!(
+        screen.contains("this drops 1 removed session from the index"),
+        "{screen}"
+    );
+    assert!(screen.contains("[enter] drop 1 session "), "{screen}");
+    assert_eq!(config_text(&h), "");
+
+    // One more vanishes before the answer: it is dropped too, and counted.
+    let other = ".claude/projects/-tmp-gone/22222222-2222-4222-8222-222222222222.jsonl";
+    fs::remove_file(h.home.path().join(other)).unwrap();
+    h.key(KeyCode::Enter);
+    assert_eq!(
+        toast(&h).0,
+        "dropped 2 removed sessions · removed is now \"delete\""
+    );
+    h.key(KeyCode::Char('S'));
+    assert!(h
+        .screen()
+        .contains("┤ removed sessions are dropped on rescan ├"));
+}
+
+#[test]
+fn the_cleanup_modal_says_how_many_harnesses_do_not_fit() {
+    let mut h = Harness::with_home(&|home| {
+        for code in [
+            "agy", "cln", "cnt", "cpc", "cur", "fdr", "grk", "qwn", "vib",
+        ] {
+            add_fixture(home, code);
+        }
+    });
+    for entry in fs::read_dir(h.home.path()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            fs::remove_dir_all(path).unwrap();
+        }
+    }
+    removed_row(&mut h);
+    h.key(KeyCode::Right);
+    insta::assert_snapshot!(stable_screen(&mut h));
+}
+
+#[cfg(unix)]
+#[test]
+fn switching_to_delete_leaves_sessions_whose_store_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut h = Harness::new();
+    let codex = h.home.path().join(".codex/sessions");
+    let chmod = |mode| fs::set_permissions(&codex, fs::Permissions::from_mode(mode)).unwrap();
+    chmod(0);
+    removed_row(&mut h);
+    h.key(KeyCode::Right);
+    chmod(0o755);
+    assert_eq!(h.app.modal(), None);
+    assert_eq!(toast(&h).0, "each rescan now drops removed sessions");
 }

@@ -3,27 +3,15 @@
 
 use std::ops::Range;
 
-use aigrep_core::{tokenize, MatchMode, TokenKind};
+use aigrep_core::{tokenize, MatchMode, TokenKind, FACETS};
 use chrono::{DateTime, Utc};
 use ratatui::style::Color;
 
 use super::canvas::Canvas;
 
-/// Every facet's `key:` and what the query box offers while it is typed (the prototype's
-/// `FACET_VALS`), in the order a prefix picks from.
-const FACET_VALUES: [(&str, &str); 8] = [
-    ("harness:", "cla · cdx · cur · … (3-letter codes)"),
-    ("role:", "user · agent · tool · shell · diff · code"),
-    ("after:", "7d · 2w · 3m · 2026-12-01"),
-    ("before:", "7d · 2w · 3m · 2026-12-01"),
-    ("project:", "any part of the folder"),
-    ("branch:", "any part of the name"),
-    ("model:", "any part of the name"),
-    ("removed:", "yes only removed sessions · no leave them out"),
-];
-
-/// The facet being typed at the end of `query`, as `key:` and its values: once its `:` is
-/// there, or from the second letter of its name (the prototype's `facetHint`).
+/// The facet being typed at the end of `query`, as `key:` and what the query box offers for its
+/// values (the prototype's `FACET_VALS`): once its `:` is there, or from the second letter of its
+/// name (the prototype's `facetHint`).
 pub fn facet_hint(query: &str) -> Option<(&'static str, &'static str)> {
     let word = query.rsplit(char::is_whitespace).next()?;
     let word = word.strip_prefix('-').unwrap_or(word).to_ascii_lowercase();
@@ -32,9 +20,10 @@ pub fn facet_hint(query: &str) -> Option<(&'static str, &'static str)> {
         None if word.len() > 1 => &word,
         None => return None,
     };
-    FACET_VALUES
-        .into_iter()
-        .find(|(key, _)| key.starts_with(typed))
+    FACETS
+        .iter()
+        .find(|f| f.key.starts_with(typed))
+        .map(|f| (f.key, f.values))
 }
 
 /// Draws the query bar's text from `x`, at most `max` cells; returns the column after it.

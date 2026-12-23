@@ -73,7 +73,7 @@ impl LiveOptions {
 pub enum Trigger {
     /// The rescan every run starts with; says what opening found.
     Open(IndexState),
-    /// A watched store changed.
+    /// A watched store changed, or [`Indexer::rescan`].
     Changed,
     /// The polling interval came round.
     Poll,
@@ -113,6 +113,7 @@ pub enum IndexEvent {
 
 enum Cmd {
     Reindex,
+    Rescan,
     Harness(HarnessId),
     Changed(Vec<PathBuf>),
     Follow(bool),
@@ -143,6 +144,11 @@ impl Indexer {
     /// Re-reads every store file (`ctrl-r`).
     pub fn reindex(&self) {
         let _ = self.cmds.send(Cmd::Reindex);
+    }
+
+    /// Brings the index in step with every store.
+    pub fn rescan(&self) {
+        let _ = self.cmds.send(Cmd::Rescan);
     }
 
     /// Rescans one harness's stores (Sources' `enter`).
@@ -282,6 +288,7 @@ impl Worker {
             match cmds.recv_timeout(wait) {
                 Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Cmd::Reindex) => self.rescan(Trigger::Reindex, None),
+                Ok(Cmd::Rescan) => self.rescan(Trigger::Changed, None),
                 Ok(Cmd::Harness(h)) => self.rescan(Trigger::Harness(h), Some(&[h])),
                 Ok(Cmd::Prune) => {
                     let result = self.core.prune_removed().map_err(|e| e.to_string());

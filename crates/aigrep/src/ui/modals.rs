@@ -312,12 +312,16 @@ fn cleanup(c: &mut Canvas, app: &mut App, setting: bool) {
     let b = centered_in(c, app, 84, 15, title, warn);
     let p = c.p;
     let panel = Some(p.panel);
-    let n = app.stats.removed;
+    let removed = app.asked_to_drop(setting);
+    let n = removed.iter().map(|(_, n)| n).sum();
     c.text(b.x + 3, b.y + 2, "⚠", p.warn, panel, true);
     let what = format!("this drops {} from the index", plural(n, "removed session"));
     c.text(b.x + 5, b.y + 2, &what, p.warn, panel, true);
-    removed_chips(c, b.x + 5, b.y + 4, b.w - 8, &app.removed_by_harness());
-    let gone = "Their harnesses no longer keep them, so a reindex can't bring them back.";
+    removed_chips(c, b.x + 5, b.y + 4, b.w - 8, &removed);
+    let gone = match n {
+        1 => "Its harness no longer keeps it, so a reindex can't bring it back.",
+        _ => "Their harnesses no longer keep them, so a reindex can't bring them back.",
+    };
     c.text(b.x + 3, b.y + 6, gone, p.fg, panel, false);
     let export = "To keep one, open it and press x to export it first.";
     c.text(b.x + 3, b.y + 7, export, p.dim, panel, false);
@@ -341,7 +345,11 @@ fn cleanup(c: &mut Canvas, app: &mut App, setting: bool) {
         b.y + 12,
         &[
             ("enter", &drop, KeyCode::Enter),
-            ("esc", "keep them", KeyCode::Esc),
+            (
+                "esc",
+                if n == 1 { "keep it" } else { "keep them" },
+                KeyCode::Esc,
+            ),
         ],
     );
 }

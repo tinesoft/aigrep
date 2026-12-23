@@ -33,7 +33,7 @@ pub use error::{Error, Result, SEMANTIC_OFF};
 pub use index::{IndexProgress, IndexState, RescanSummary, StoreProgress};
 pub use live::{IndexEvent, Indexer, LiveOptions, Trigger, Watching};
 pub use model::*;
-pub use parse::{time_of, tokenize, MatchMode, Token, TokenKind};
+pub use parse::{time_of, tokenize, FacetInfo, MatchMode, Token, TokenKind, FACETS};
 pub use query::{
     Grouping, HitMessage, ProjectInfo, Query, Search, SessionGroup, SessionHits, SessionSummary,
     Sort, HITS_PER_SESSION, SEMANTIC_HITS,
@@ -217,6 +217,13 @@ impl Aigrep {
     /// How many removed sessions the index holds, the ones [`Aigrep::prune_removed`] drops.
     pub fn removed_count(&self) -> Result<usize> {
         index::removed_count(&self.index.conn)
+    }
+
+    /// The sessions no store holds any more, whether or not a rescan has marked them removed: the
+    /// ones that go once `[index] removed` is `delete`. Those in a store that can't be read now
+    /// aren't among them.
+    pub fn removable(&self) -> Result<DroppedSessions> {
+        rebuild::removable(&self.index.conn, &self.env, self.adapters)
     }
 
     /// Drops every removed session from the index, with its messages and vectors, whatever

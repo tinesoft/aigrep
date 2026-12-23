@@ -47,6 +47,12 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
+/// Adds the core's fixture of the harness `code`.
+#[allow(dead_code)]
+pub fn add_fixture(home: &Path, code: &str) {
+    copy_tree(&fixture_home(code), home);
+}
+
 /// Adds the core's `secrets` fixture (session 5555…, project /tmp/vault, planted tokens).
 pub fn add_secrets(home: &Path) {
     copy_tree(&fixture_home("secrets"), home);

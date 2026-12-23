@@ -122,7 +122,7 @@ impl App {
             PaletteCommand::Sources if start => self.browse('S'),
             PaletteCommand::Sources => self.open_sources(),
             PaletteCommand::Settings => self.open_settings(),
-            PaletteCommand::Cleanup => self.open_cleanup(false),
+            PaletteCommand::Cleanup => self.open_cleanup(),
             PaletteCommand::Grouping => self.cycle_grouping(),
             PaletteCommand::Sort => self.cycle_sort(),
             PaletteCommand::Mode => self.cycle_mode(),

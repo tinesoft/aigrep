@@ -106,7 +106,7 @@ impl App {
                     self.src.reindex = Some((s.info.id, false));
                 }
             }
-            KeyCode::Char('D') => self.open_cleanup(false),
+            KeyCode::Char('D') => self.open_cleanup(),
             KeyCode::Esc | KeyCode::Char('S') => self.close_sources(),
             KeyCode::Char(c @ '1'..='4') => {
                 self.src.back = None;

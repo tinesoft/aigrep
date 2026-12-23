@@ -325,11 +325,11 @@ fn hints_for(app: &App) -> Vec<Hint> {
                 hint("esc", "cancel"),
             ],
             Modal::Reveal => vec![hint("enter", "reveal"), hint("esc", "keep hidden")],
-            Modal::Cleanup { .. } => {
-                let n = plural(app.stats.removed, "session");
+            Modal::Cleanup { setting } => {
+                let n = app.asked_to_drop(setting).iter().map(|(_, n)| n).sum();
                 vec![
-                    hint("enter", &format!("drop {n}")),
-                    hint("esc", "keep them"),
+                    hint("enter", &format!("drop {}", plural(n, "session"))),
+                    hint("esc", if n == 1 { "keep it" } else { "keep them" }),
                 ]
             }
             Modal::Palette => vec![
@@ -509,6 +509,34 @@ const COMMANDS_FROM_RIGHT: i32 = SETTINGS_FROM_RIGHT + BUTTON_STEP;
 const HINTS_END_WITH_BUTTONS: i32 = COMMANDS_FROM_RIGHT + BUTTON_STEP + 3;
 const HINTS_END: i32 = 13;
 
+/// `hints` made to fit in `room` cells on a removed session: the reason resume and reveal are off
+/// goes first, and `esc` keeps its place over the hints before it. Any other hint that doesn't
+/// fit is left out by the caller, with the ones after it.
+fn fitted(mut hints: Vec<Hint>, room: i32) -> Vec<Hint> {
+    let cells = |hints: &[Hint]| -> i32 {
+        let cells = |(k, d, off): &Hint| {
+            let why = off.as_deref().filter(|w| !w.is_empty());
+            width(k) + 1 + width(d) + why.map_or(0, |w| width(w) + 3)
+        };
+        hints.iter().map(|h| cells(h) + 5).sum::<i32>() - 5
+    };
+    let removed = |off: &Option<String>| off.as_deref() == Some(REMOVED_WHY);
+    if !hints.iter().any(|(_, _, off)| removed(off)) {
+        return hints;
+    }
+    for i in (0..hints.len()).rev() {
+        if cells(&hints) > room && removed(&hints[i].2) {
+            hints[i].2 = Some(String::new());
+        }
+    }
+    if hints.last().is_some_and(|(k, _, _)| *k == "esc") {
+        while cells(&hints) > room && hints.len() > 1 {
+            hints.remove(hints.len() - 2);
+        }
+    }
+    hints
+}
+
 pub fn hints(c: &mut Canvas, app: &mut App) {
     let p = c.p;
     let (cols, y) = (c.cols(), c.rows() - 3);
@@ -522,7 +550,7 @@ pub fn hints(c: &mut Canvas, app: &mut App) {
         } else {
             HINTS_END
         };
-    for (k, d, off) in hints_for(app) {
+    for (k, d, off) in fitted(hints_for(app), lim - x) {
         let dis = off.is_some();
         let extra = match &off {
             Some(why) if !why.is_empty() => format!(" ({why})"),

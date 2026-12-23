@@ -325,6 +325,8 @@ pub struct App {
     pub(crate) live: Live,
     /// A confirmed cleanup of the removed sessions, still running.
     cleanup: Option<cleanup::Cleanup>,
+    /// What the cleanup modal counts, when the `removed` setting asks.
+    removable: Vec<(HarnessId, usize)>,
     exit: exit::ExitState,
     /// The session the resume or orphan modal is about.
     target: Option<launch::Target>,
@@ -380,6 +382,7 @@ impl App {
             context: None,
             live: Live::default(),
             cleanup: None,
+            removable: vec![],
             exit: Default::default(),
             target: None,
             exists: RefCell::default(),

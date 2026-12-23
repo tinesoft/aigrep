@@ -82,7 +82,7 @@ pub struct DroppedSessions {
     pub unreadable: usize,
     /// How many sessions the index holds that a rebuild reads again.
     pub others: usize,
-    /// The name an export gives the one updated last.
+    /// The name an export gives the one updated last, when a rebuild was refused over them.
     pub file_name: Option<String>,
 }
 
@@ -222,6 +222,19 @@ fn read_untouched<T>(path: &Path, read: impl Fn(&Connection) -> Result<T>) -> Re
 pub(crate) fn check(conn: &Connection, env: &Env, adapters: &[&dyn Adapter]) -> Result<()> {
     let dropped = Holdings::read(conn)?.at_stake(env, adapters);
     refuse(dropped, |keys| newest_file_name(conn, keys))
+}
+
+/// See [`crate::Aigrep::removable`].
+pub(crate) fn removable(
+    conn: &Connection,
+    env: &Env,
+    adapters: &[&dyn Adapter],
+) -> Result<DroppedSessions> {
+    let holdings = Holdings::read(conn)?;
+    let sorted = holdings.sort(env, adapters);
+    let keys: HashSet<SessionId> = sorted.marked.into_iter().chain(sorted.vanished).collect();
+    let others = holdings.sessions.len() - keys.len();
+    Ok(DroppedSessions::new(keys, 0, others))
 }
 
 /// What an index of any format holds: its sessions, and the store files they were read from.
