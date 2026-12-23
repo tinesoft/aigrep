@@ -31,9 +31,9 @@ expression: h.screen()
    │    store     ~/.cla╰──────────────────────────────────────────────────────────────────────────────────╯                    │   
    │    reads     messages, tool calls, diffs, shell commands, model, cwd, git branch                                           │   
    │    resume    $ claude --resume <session-id> · from the project folder only                                                 │   
+   │    removed   ⊘ 2 sessions Claude Code no longer keeps · still searchable and readable                                      │   
    │    warning   1 unreadable record · first: line 21: key must be a string at line 1 column 2                                 │   
    │    status    up to date · rescanned when aigrep starts                                                                     │   
-   │                                                                                                                            │   
    │                                                                                                                            │   
    │                                                                                                                            │   
    │                                                                                                                            │   

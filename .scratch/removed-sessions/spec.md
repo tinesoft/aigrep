@@ -135,9 +135,10 @@ without the user's confirmation.
 ### Surfaces
 
 - Results and reader: a mark on removed sessions (glyph and copy from the design); resume and reveal
-  off with a one-line reason.
+  off with a one-line reason. Reveal covers truncated messages too: the index only has them cut.
 - Query: `removed:yes|no` facet, in the facet completion and help like the others.
-- Start screen / Sources: the count of removed sessions where the design puts it.
+- Start screen / Sources: the count of removed sessions where the design puts it. A harness none of
+  whose stores is found any more reads `not found`, with the count of its removed sessions.
 - Headless CLI and `aigrep-mcp`: a `removed` boolean on each session; no resume command when removed;
   the facet accepted. In `search_sessions` the facet is also a boolean `removed` input. A removed
   subagent session has no resume command, even while its parent has one.

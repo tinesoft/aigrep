@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use aigrep_core::actions::REMOVED_WHY;
 use aigrep_core::{adapters, HarnessId, MatchMode, ResumeSpec, SessionSummary};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
@@ -175,6 +176,9 @@ pub fn query(c: &mut Canvas, app: &mut App) {
     if let Outcome::Error(e) = app.outcome() {
         let e = e.clone();
         c.inset(x + 2, y + h - 1, &e, p.bad, false);
+    } else if let Some((key, values)) = foc.then(|| text::facet_hint(&q)).flatten() {
+        c.inset(x + 2, y + h - 1, &format!("{key}  {values}"), p.dim, false);
+        c.text(x + 4, y + h - 1, key, p.accent, None, true);
     } else if foc && sem_mode {
         c.inset(
             x + 2,
@@ -387,13 +391,15 @@ fn hints_for(app: &App) -> Vec<Hint> {
             hint("c", "copy code"),
             hint("p", "copy prompt"),
             hint("x", "export"),
-            hint(
+            (
                 "R",
                 if app.revealed() {
                     "hide secret"
                 } else {
                     "reveal"
-                },
+                }
+                .to_string(),
+                (r.session.removed && !app.revealed()).then(|| REMOVED_WHY.to_string()),
             ),
             ("r", "resume".to_string(), resume_off(&r.session)),
             hint("esc", "back"),

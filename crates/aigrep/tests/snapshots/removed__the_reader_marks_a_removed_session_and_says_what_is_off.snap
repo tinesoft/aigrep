@@ -1,0 +1,44 @@
+---
+source: crates/aigrep/tests/removed.rs
+expression: screen
+---
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                       ≣ Transcript   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ Transcript ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────╮   
+   │   cla  Claude Code  /tmp/demo  ⎇ main  claude-opus-5-5  2026-11-02 14:03  · 6 min  ⊘ removed                       hit 1/3 │   
+   │  11111111…  ·  10 messages  ·  resume and reveal: n/a — removed from its store                             n next   N prev │   
+   │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
+   │ ▌▸    you  14:03 ◆ hit                                                                                       │  hits       │   
+   │ ▏     Why does the API client keep failing with a Rate Limit error?                                          │  ◆ 14:03    │   
+   │                                                                                                              │  ◇ 14:05    │   
+   │  ◇    claude  14:04                                                                                          │  ◇ 14:09    │   
+   │       Let me look at the client.                                                                             │             │   
+   │                                                                                                              │             │   
+   │  ⚙    Grep /tmp/demo/src retry  ▸ collapsed                                                           14:04  │             │   
+   │                                                                                                              │             │   
+   │  ◇    claude  14:05 ◆ hit                                                                                    │             │   
+   │       The client retries without backoff, so the rate limit trips.                                           │             │   
+   │                                                                                                              │             │   
+   │  ‹›   code · rust  14:05                                                                                     │             │   
+   │       let delay = backoff(attempt);                                                                          │             │   
+   │                                                                                                              │             │   
+   │  ◇    claude  14:05                                                                                          │             │   
+   │       That spaces out the requests.                                                                          │             │   
+   │                                                                                                              │             │   
+   │  ±    /tmp/demo/src/client.rs  14:06                                                                         │             │   
+   │        fn send() {                                                                                           │             │   
+   │       -    retry();                                                                                          │             │   
+   │       +    sleep(backoff(attempt));                                                                          │             │   
+   │        }                                                                                                     │             │   
+   │                                                                                                              │             │   
+   │  $    $ cargo test  14:07                                                                                    │             │   
+   │       test result: ok. 4 passed                                                                              │             │   
+   │                                                                                                              │             │   
+   │  $    $ cargo clippy  14:08                                                                                  │             │   
+   │       Finished dev profile                                                                                   │             │   
+   │                                                                                                              │             │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   n/N next/prev hit  ·  j/k scroll  ·  c copy code  ·  p copy prompt            1–4 layout   : commands   ⚙ s settings    ? help   
+                                                                                                                                    
+   ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

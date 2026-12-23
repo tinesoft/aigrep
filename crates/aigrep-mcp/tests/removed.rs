@@ -20,7 +20,7 @@ const S2_FILE: &str = ".claude/projects/-tmp-gone/22222222-2222-4222-8222-222222
 const SUBAGENT_FILE: &str = ".claude/projects/-tmp-demo/11111111-1111-4111-8111-111111111111/\
                              subagents/agent-a1b2c3.jsonl";
 
-const OFF: &str = "removed · its harness no longer keeps it";
+const OFF: &str = "removed from its store";
 
 /// Claude Code's fixture, indexed before Claude Code deletes the store file at `path`.
 fn without(path: &str) -> Fixture {

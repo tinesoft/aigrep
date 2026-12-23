@@ -184,13 +184,19 @@ impl App {
     /// Re-reads what the index changed: totals, the selected session's messages and the query.
     pub(super) fn refresh(&mut self) {
         self.stats = self.core.stats().unwrap_or_default();
-        if matches!(self.modal(), Some(Modal::Cleanup { .. })) {
+        if self.screen == Screen::Sources || matches!(self.modal(), Some(Modal::Cleanup { .. })) {
             self.load_sources();
         }
         self.semantic = self.core.semantic_status().ok().flatten();
         // `aigrep index --no-semantic` ran meanwhile: back to literal.
         self.mode = self.runnable(self.mode);
         self.context = None;
+        // The session being read may be a removed one by now.
+        if let Some(r) = &mut self.reader {
+            if let Ok(Some(s)) = self.core.session(&r.session.key) {
+                r.session = s;
+            }
+        }
         self.check_projects();
         self.run();
     }

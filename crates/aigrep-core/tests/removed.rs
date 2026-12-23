@@ -333,10 +333,7 @@ fn a_removed_session_can_be_neither_resumed_nor_revealed() {
 
     let after = find(&core);
     assert!(after.removed);
-    assert_eq!(
-        Resume::of(&after).off(),
-        Some("removed · its harness no longer keeps it")
-    );
+    assert_eq!(Resume::of(&after).off(), Some("removed from its store"));
     // Even with a file at its path again, until a rescan has read it.
     fs::write(&before.source_path, text).unwrap();
     assert!(core.reveal(&after).unwrap().is_none());
@@ -355,6 +352,8 @@ fn a_store_file_that_is_gone_no_longer_counts_in_sources() {
 
     let source = &core.sources().unwrap()[0];
     assert_eq!((source.files, source.sessions), (1, 2));
+    assert_eq!(source.removed, 1);
+    assert_eq!(core.stats().unwrap().removed, 1);
     assert_eq!(source.bytes, bytes / 2);
     assert_eq!(core.stats().unwrap().store_bytes, bytes / 2);
 }

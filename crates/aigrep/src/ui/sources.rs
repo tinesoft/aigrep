@@ -111,8 +111,15 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
             let fg = if nf { p.faint } else { p.info };
             c.text(x, y, &clip(label, w - 2), fg, bg, false);
         }
+        // A harness whose stores are gone may still have removed sessions.
+        let empty = nf && s.removed == 0;
         let (sessions, size, when) = if nf {
-            ("—".to_string(), "—".to_string(), "—".to_string())
+            let sessions = if empty {
+                "—".to_string()
+            } else {
+                thousands(s.sessions)
+            };
+            (sessions, "—".to_string(), "—".to_string())
         } else {
             (
                 thousands(s.sessions),
@@ -120,7 +127,12 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
                 s.indexed.map_or_else(|| "—".into(), |t| ago(now, t)),
             )
         };
-        c.rtext(sess_x, y, &sessions, base_fg, bg, !nf);
+        let sessions_fg = match (empty, on) {
+            (true, _) => p.faint,
+            (false, true) => p.sel_fg,
+            (false, false) => p.fg,
+        };
+        c.rtext(sess_x, y, &sessions, sessions_fg, bg, !empty);
         c.rtext(
             size_x,
             y,
@@ -224,6 +236,14 @@ fn details(app: &App) -> Vec<Detail> {
             Err(why) => line("resume", format!("not available — {why}"), p.faint, false),
         },
     ];
+    if s.removed > 0 {
+        let sessions = plural(s.removed, "session");
+        let text = format!(
+            "{REMOVED_GLYPH} {sessions} {} no longer keeps · still searchable and readable",
+            s.info.name
+        );
+        out.push(line("removed", text, p.fg, false));
+    }
     if let Some(note) = s.note() {
         out.push(line("note", note.to_string(), p.fg, false));
     }

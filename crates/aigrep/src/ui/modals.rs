@@ -435,7 +435,7 @@ const HELP_LEFT: [Group; 3] = [
     ),
 ];
 
-const HELP_RIGHT: [Group; 2] = [
+const HELP_RIGHT: [Group; 3] = [
     (
         "Act on a hit",
         &[
@@ -462,10 +462,18 @@ const HELP_RIGHT: [Group; 2] = [
             ("q", "quit"),
         ],
     ),
+    (
+        "Facets",
+        &[
+            ("key:value", "harness · role · after · before"),
+            ("", "project · branch · model · removed"),
+            ("removed:", "yes only removed · no leaves out"),
+        ],
+    ),
 ];
 
 fn help(c: &mut Canvas, app: &mut App) {
-    let b = centered(c, app, 104, 26, "aigrep · keys");
+    let b = centered(c, app, 104, 28, "aigrep · keys");
     let p = c.p;
     let panel = Some(p.panel);
     let column = |c: &mut Canvas, x: i32, groups: &[Group]| {

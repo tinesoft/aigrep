@@ -3,7 +3,7 @@
 
 use aigrep_core::MatchMode;
 
-use super::canvas::{width, Canvas, Rect32};
+use super::canvas::{clip, width, Canvas, Rect32};
 use super::chrome::{mode_chip, MODES};
 use super::text;
 use crate::app::{App, Click, Outcome, SuggestionColumn, DEFAULT_QUERY};
@@ -141,22 +141,34 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
 
     // facet cheat line
     let fy = by + bh + 1;
-    let facts = [
-        ("harness:", "cla,cdx"),
-        ("role:", "user"),
-        ("after:", "30d"),
-        ("project:", "billing"),
-        ("-harness:", "cur"),
-    ];
-    let fw = 8 + facts
-        .iter()
-        .map(|(k, v)| width(k) + width(v) + 3)
-        .sum::<i32>();
-    let mut fx = cx - fw / 2;
-    fx += c.text(fx, fy, "facets", p.dim, None, false) + 2;
-    for (k, v) in facts {
-        fx += c.text(fx, fy, k, p.accent, None, true);
-        fx += c.text(fx, fy, v, p.fg, None, false) + 3;
+    if let Some((key, values)) = foc.then(|| text::facet_hint(&q)).flatten() {
+        let values = clip(values, bw - width(key) - 2);
+        let mut fx = cx - (width(key) + 2 + width(&values)) / 2;
+        fx += c.text(fx, fy, key, p.accent, None, true) + 2;
+        c.text(fx, fy, &values, p.dim, None, false);
+    } else {
+        let mut facts = vec![
+            ("harness:", "cla,cdx"),
+            ("role:", "user"),
+            ("after:", "30d"),
+            ("project:", "billing"),
+            ("-harness:", "cur"),
+            ("removed:", "no"),
+        ];
+        let line_w = |facts: &[(&str, &str)]| {
+            let each = facts.iter().map(|(k, v)| width(k) + width(v) + 3);
+            8 + each.sum::<i32>()
+        };
+        // Narrow terminals show the first ones only.
+        while line_w(&facts) - 3 > bw {
+            facts.pop();
+        }
+        let mut fx = cx - line_w(&facts) / 2;
+        fx += c.text(fx, fy, "facets", p.dim, None, false) + 2;
+        for (k, v) in facts {
+            fx += c.text(fx, fy, k, p.accent, None, true);
+            fx += c.text(fx, fy, v, p.fg, None, false) + 3;
+        }
     }
 
     // suggestions: try · saved · recent

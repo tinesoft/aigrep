@@ -9,6 +9,34 @@ use ratatui::style::Color;
 
 use super::canvas::Canvas;
 
+/// Every facet's `key:` and what the query box offers while it is typed (the prototype's
+/// `FACET_VALS`), in the order a prefix picks from.
+const FACET_VALUES: [(&str, &str); 8] = [
+    ("harness:", "cla · cdx · cur · … (3-letter codes)"),
+    ("role:", "user · agent · tool · shell · diff · code"),
+    ("after:", "7d · 2w · 3m · 2026-12-01"),
+    ("before:", "7d · 2w · 3m · 2026-12-01"),
+    ("project:", "any part of the folder"),
+    ("branch:", "any part of the name"),
+    ("model:", "any part of the name"),
+    ("removed:", "yes only removed sessions · no leave them out"),
+];
+
+/// The facet being typed at the end of `query`, as `key:` and its values: once its `:` is
+/// there, or from the second letter of its name (the prototype's `facetHint`).
+pub fn facet_hint(query: &str) -> Option<(&'static str, &'static str)> {
+    let word = query.rsplit(char::is_whitespace).next()?;
+    let word = word.strip_prefix('-').unwrap_or(word).to_ascii_lowercase();
+    let typed = match word.find(':') {
+        Some(colon) => &word[..=colon],
+        None if word.len() > 1 => &word,
+        None => return None,
+    };
+    FACET_VALUES
+        .into_iter()
+        .find(|(key, _)| key.starts_with(typed))
+}
+
 /// Draws the query bar's text from `x`, at most `max` cells; returns the column after it.
 /// Facet keys in accent, values in fg, invalid tokens in bad, free text bold (info in regex
 /// mode, bad when the regex doesn't compile).
@@ -180,8 +208,11 @@ pub fn rich(
     n
 }
 
-/// Marks removed sessions, in the warning colour.
+/// Marks removed sessions, in the warning colour. The reason they can't be resumed or revealed is
+/// [`aigrep_core::actions::REMOVED_WHY`].
 pub const REMOVED_GLYPH: &str = "⊘";
+/// The mark on a removed session.
+pub const REMOVED_MARK: &str = "⊘ removed";
 
 /// `1 hit`, `1,284 hits`.
 pub fn plural(n: usize, word: &str) -> String {

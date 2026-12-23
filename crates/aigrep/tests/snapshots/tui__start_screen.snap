@@ -23,7 +23,7 @@ expression: screen
             │                                                                                                          │            
             ╰──┤ literal · regex · fuzzy · semantic ├───────────────────────┤ semantic off · aigrep index --semantic ├─╯            
                                                                                                                                     
-                         facets  harness:cla,cdx   role:user   after:30d   project:billing   -harness:cur                           
+                  facets  harness:cla,cdx   role:user   after:30d   project:billing   -harness:cur   removed:no                     
                                                                                                                                     
              ▍ try                                ▍ saved                              ▍ recent                                     
                                                                                                                                     

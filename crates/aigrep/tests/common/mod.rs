@@ -47,6 +47,11 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
+/// Adds the core's `secrets` fixture (session 5555…, project /tmp/vault, planted tokens).
+pub fn add_secrets(home: &Path) {
+    copy_tree(&fixture_home("secrets"), home);
+}
+
 /// Semantic search in a [`Harness`], with the tiny test model of the core's fixtures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Semantic {

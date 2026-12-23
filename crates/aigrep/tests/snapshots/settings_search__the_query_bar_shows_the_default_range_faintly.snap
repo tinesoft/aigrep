@@ -31,8 +31,8 @@ expression: h.screen()
    │                                                                                                                            │   
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
    ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
-   │                            │  │                                  │  │  $ npx @aigrep/cli "retry" --harness cla --json      │   
-   │                            │  │  sessions  13 in 5 stores        │  │    same hits as JSON                                 │   
+   │                            │  │  sessions  13 in 5 stores        │  │  $ npx @aigrep/cli "retry" --harness cla --json      │   
+   │                            │  │  removed   none                  │  │    same hits as JSON                                 │   
    │                            │  │  on disk   22 KB · index ▒▒ KB   │  │  $ npx @aigrep/cli --file src/auth.rs                │   
    │                            │  │  updated   now · incremental     │  │    every session that touched it                     │   
    │                            │  │  watching  off · rescan on start │  │  $ npx @aigrep/mcp                                   │   
