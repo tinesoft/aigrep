@@ -308,7 +308,8 @@ const STABLE: &str = "
 CREATE TABLE sessions (id INTEGER PRIMARY KEY, harness TEXT, sid TEXT, project TEXT, branch TEXT,
     models TEXT, started INTEGER, updated INTEGER, removed INTEGER, visible INTEGER,
     source_path TEXT);
-CREATE TABLE store_files (harness TEXT, path TEXT, mtime INTEGER, size INTEGER);
+CREATE TABLE store_files (harness TEXT, path TEXT, mtime INTEGER, size INTEGER,
+    beside INTEGER);
 CREATE TABLE messages (session INTEGER, idx INTEGER, role TEXT, ts INTEGER, text TEXT, lang TEXT,
     files TEXT);
 INSERT INTO sessions VALUES
@@ -438,7 +439,8 @@ fn before_removed_sessions(db: &Path) {
         "DROP INDEX sessions_removed;
          ALTER TABLE sessions DROP COLUMN removed;
          ALTER TABLE store_files DROP COLUMN gone;
-         ALTER TABLE store_files DROP COLUMN lost;",
+         ALTER TABLE store_files DROP COLUMN lost;
+         ALTER TABLE store_files DROP COLUMN beside;",
     )
     .unwrap();
     conn.pragma_update(None, "user_version", 6 * NEXT_SCHEMA)

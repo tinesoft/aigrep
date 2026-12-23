@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use super::beside::json_files_or;
 use super::common::{entries_beside, json_beside, str_at, ParseErrors, Unread};
 use super::formats::opencode_db::{read_db, v1_session, Head, Target};
 use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
@@ -83,6 +84,23 @@ impl Adapter for OpenCode {
             .map(|p| StoreFile::sqlite(p, "db"))
             .chain(legacy.map(|p| StoreFile::file(p, "legacy")))
             .collect()
+    }
+
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        if file.sqlite {
+            return vec![];
+        }
+        let Some(storage) = file.path.ancestors().nth(3) else {
+            return vec![];
+        };
+        // A session file is named after its id, and a message file too.
+        let id = |path: &Path| path.file_stem().unwrap_or_default().to_os_string();
+        let messages = json_files_or(&storage.join("message").join(id(&file.path)));
+        let parts = messages
+            .iter()
+            .filter(|m| m.extension().is_some())
+            .flat_map(|m| json_files_or(&storage.join("part").join(id(m))));
+        parts.chain(messages.iter().cloned()).collect()
     }
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {

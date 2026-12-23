@@ -130,13 +130,21 @@ without the user's confirmation.
 - The sessions a rebuild would drop are:
   - those marked removed;
   - those that vanished since the last rescan: their store files are gone, or no longer give them;
-  - those whose store can't be read now, which a rebuild couldn't read again either.
+  - those whose store can't be read now, which a rebuild couldn't read again either;
+  - those made of several files whose main file is as it was, when a file beside it can't be read or is
+    gone and a rebuild would give fewer messages. No rescan notices these, so they aren't removed
+    sessions: they count with those whose store can't be read, under `delete` too.
 
   The count, the launch modal and the export use the same set. A session that a store now holds in
   another file (moved, archived, migrated) isn't in it, nor one a setting excludes.
-- To tell, aigrep reads only the store files that are new or changed since the last rescan (a session
-  can't have left any other), and those that held a removed session. It writes nothing. So a format
-  change with nothing at stake stays silent, and about as fast as before.
+- To tell, aigrep reads only the store files that are new or changed since the last rescan, those that
+  held a removed session, and those that lack a file beside them. For the last it lists and opens the
+  files beside each unchanged store file (opencode's legacy messages and parts, Vibe's chunks, and the
+  metadata files of Copilot CLI, Grok Build, Kiro, Vibe, Cline and Kilo Code), without reading their
+  content, and compares how many are there with the number the Index recorded. An Index older than
+  that number (schema 7 and older) can't be compared: there the store file is read when a file it
+  expects is missing, or when a folder that holds only such files changed after it did. It writes
+  nothing. So a format change with nothing at stake stays silent, and about as fast as before.
 - What the user agrees to is that set of sessions, not a number. If more is at stake when the rebuild
   starts (after an export, or the download of `index --semantic`), aigrep asks again, about all of it.
   `--yes` agrees each time, and prints the new count.

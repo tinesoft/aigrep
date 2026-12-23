@@ -16,6 +16,7 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+use crate::adapters::beside::if_any;
 use crate::adapters::common::{
     append, by_use, dedup_paths, mtime, split_fences, stamp, str_at, ParseErrors, StampCache,
 };
@@ -26,6 +27,7 @@ use crate::Env;
 
 const UI: &str = "ui_messages.json";
 const API: &str = "api_conversation_history.json";
+const META: &str = "task_metadata.json";
 
 /// The existing `User` folders of VS Code-family editors, on every OS (through
 /// [`vscode::user_dirs`], so `VSCODE_APPDATA` counts too), then their remote servers'.
@@ -70,6 +72,16 @@ pub(in crate::adapters) fn discover_tasks(
         .collect()
 }
 
+/// See [`Adapter::beside`](crate::adapters::Adapter::beside).
+pub(in crate::adapters) fn beside_task(file: &StoreFile) -> Vec<PathBuf> {
+    [UI, API, META]
+        .map(|name| file.path.with_file_name(name))
+        .into_iter()
+        .filter(|path| *path != file.path)
+        .filter_map(if_any)
+        .collect()
+}
+
 /// Reads one task (the store file is a file inside its folder).
 pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: &mut dyn Sink) {
     let Some(dir) = file.path.parent() else {
@@ -104,7 +116,7 @@ pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: 
             }
         }
     };
-    let (Ok(ui), Ok(api), Ok(meta)) = (load(UI), load(API), load("task_metadata.json")) else {
+    let (Ok(ui), Ok(api), Ok(meta)) = (load(UI), load(API), load(META)) else {
         return errors.report(Lost::Unknown, out);
     };
     let item = dir

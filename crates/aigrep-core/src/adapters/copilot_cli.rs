@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+use super::beside::if_any;
 use super::common::{
     append, by_use, mtime, parse_ts, read_beside, read_jsonl, split_fences, str_at, tool_text,
     ParseErrors,
@@ -56,6 +57,7 @@ static INFO: AdapterInfo = AdapterInfo {
 const KNOWN_VERSIONS: &[i64] = &[1];
 
 const EVENTS: &str = "events.jsonl";
+const WORKSPACE: &str = "workspace.yaml";
 
 impl Adapter for CopilotCli {
     fn info(&self) -> &'static AdapterInfo {
@@ -96,6 +98,11 @@ impl Adapter for CopilotCli {
             );
         }
         out
+    }
+
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        let workspace = file.path.with_file_name(WORKSPACE);
+        if_any(workspace).into_iter().collect()
     }
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
@@ -144,7 +151,7 @@ impl Adapter for CopilotCli {
             ),
             Some(_) => {}
         }
-        let Ok(ws) = read_beside(&dir.join("workspace.yaml"), out) else {
+        let Ok(ws) = read_beside(&dir.join(WORKSPACE), out) else {
             return;
         };
         let ws = ws.map(|t| flat_yaml(&t)).unwrap_or_default();

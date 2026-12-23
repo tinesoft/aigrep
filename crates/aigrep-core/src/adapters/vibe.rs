@@ -154,6 +154,20 @@ impl Adapter for Vibe {
         unified.chain(legacy).collect()
     }
 
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        let dir = file.path.parent().unwrap_or(Path::new("."));
+        let mut beside = vec![dir.join("meta.json")];
+        if file.store != "legacy" {
+            match unified_files(dir) {
+                Ok(files) => beside.extend(files),
+                Err(Problem::Io(path, _)) => beside.push(path),
+                // It gave no session.
+                Err(Problem::Json(_) | Problem::Schema(_)) => {}
+            }
+        }
+        beside
+    }
+
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
         let dir = file.path.parent().unwrap_or(Path::new("."));
         let mut errors = ParseErrors::default();
@@ -251,6 +265,26 @@ fn read_json(path: &Path) -> Result<Value, Problem> {
 
 /// `CURRENT` → manifest → projection → chunks: the public transcript entries.
 fn unified_entries(dir: &Path) -> Result<Vec<Value>, Problem> {
+    let mut files = unified_files(dir)?.into_iter();
+    let projection = files.next().map_or(Ok(Value::Null), |p| read_json(&p))?;
+    let mut entries: Vec<Value> = projection
+        .pointer("/snapshot/history/entries")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    // Detached entries: the chunks' arrays, concatenated in the descriptor's order.
+    for path in files {
+        match read_json(&path)? {
+            Value::Array(items) => entries.extend(items),
+            _ => return Err(Problem::Json(format!("{}: not an array", file_name(&path)))),
+        }
+    }
+    Ok(entries)
+}
+
+/// The files that hold the transcript, from `CURRENT` and its manifest: the projection, then its
+/// chunks in order.
+fn unified_files(dir: &Path) -> Result<Vec<PathBuf>, Problem> {
     let current = read_json(&dir.join("CURRENT"))?;
     let format = str_at(&current, "store_format").unwrap_or("none");
     let minor = current
@@ -268,40 +302,25 @@ fn unified_entries(dir: &Path) -> Result<Vec<Value>, Problem> {
     let gen_dir = dir.join("generations").join(generation);
     let manifest = read_json(&gen_dir.join("manifest.json"))?;
     let desc = manifest.get("projection_state").unwrap_or(&Value::Null);
-    let projection_path = match str_at(desc, "path") {
+    let mut files = vec![match str_at(desc, "path") {
         Some(p) if dir.join(p).is_file() => dir.join(p),
         Some(p) => gen_dir.join(p),
         None => gen_dir.join("projection-state.json"),
-    };
-    let projection = read_json(&projection_path)?;
-    let mut entries: Vec<Value> = projection
-        .pointer("/snapshot/history/entries")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    // Detached entries: the chunks' arrays, concatenated in the descriptor's order.
-    for chunk in desc
-        .get("chunks")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    }];
+    let chunks = desc.get("chunks").and_then(Value::as_array);
+    for chunk in chunks.into_iter().flatten() {
         let digest = chunk
             .as_str()
             .or_else(|| str_at(chunk, "sha256"))
             .ok_or_else(|| Problem::Json("manifest: bad chunk reference".into()))?;
         let plain = dir.join("chunks").join(format!("{digest}.json"));
-        let path = if plain.is_file() {
+        files.push(if plain.is_file() {
             plain
         } else {
             dir.join("chunks").join(format!("{digest}.json.gz"))
-        };
-        match read_json(&path)? {
-            Value::Array(items) => entries.extend(items),
-            _ => return Err(Problem::Json(format!("{}: not an array", file_name(&path)))),
-        }
+        });
     }
-    Ok(entries)
+    Ok(files)
 }
 
 /// A 2.x `messages.jsonl`. A bad line is counted and skipped (Vibe itself drops the session).

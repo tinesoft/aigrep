@@ -21,14 +21,18 @@ files are gone, or were changed and no longer give them. That includes an Index 
 sessions existed, where the first upgrade would otherwise lose them silently. And it counts those whose
 store can't be read now, since a rebuild couldn't read them either. To tell, aigrep reads only the store
 files that are new or changed since the last rescan, so an ordinary format change stays silent and
-fast. When in doubt it asks. Under `removed = "delete"` sessions no store holds don't count, because the
+fast. A session made of several files can lose its messages while its main file stays as it was, so the
+Index records how many files were beside each store file, and the guard counts and opens them; it reads
+the session only when one is missing or closed. When in doubt it asks. Under `removed = "delete"` sessions no store holds don't count, because the
 next rescan would drop them without asking; those in a store that can't be read do.
 
 The user agrees to lose a given set of sessions. If others are at stake by the time the rebuild starts,
 aigrep asks again.
 
 The same caution holds for rescans: what aigrep couldn't read or list is never taken for what a harness
-no longer keeps.
+no longer keeps. Only an adapter knows what a warning cost, so it says so with each one: no session, the
+ones it names, or it can't tell. The core never guesses it from the kind of warning: taking them all for
+a loss kept every deleted session of a store whose schema is merely newer than aigrep knows.
 
 ## Considered options
 

@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+use super::beside::if_any;
 use super::common::{
     append, json_beside, mtime, parse_ts, percent_decode, read_jsonl, split_fences, str_at,
     ParseErrors, SUBAGENT_RESUME_OFF,
@@ -90,6 +91,12 @@ impl Adapter for GrokBuild {
             }
         }
         out
+    }
+
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        if_any(file.path.with_file_name(SUMMARY))
+            .into_iter()
+            .collect()
     }
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {

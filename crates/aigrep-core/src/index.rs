@@ -21,7 +21,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::adapters::snapshot::sidecar;
 use crate::adapters::{
-    discover, read_store, Adapter, AdapterWarning, Collect, Lost, Missing, StoreFile,
+    beside, discover, read_store, Adapter, AdapterWarning, Collect, Lost, Missing, StoreFile,
 };
 use crate::config::{Config, Removed};
 use crate::model::{AdapterInfo, HarnessId, Session};
@@ -39,11 +39,13 @@ use crate::{Env, Error, Result};
 /// - `sessions`: `id`, `harness`, `sid`, `project`, `branch`, `models`, `started`, `updated`,
 ///   `visible`, `source_path`, and `removed` (since schema 7)
 /// - `messages`: `session`, `idx`, `role`, `ts`, `text`, `lang`, `files`
-/// - `store_files`: `harness`, `path`, `mtime`, `size`
+/// - `store_files`: `harness`, `path`, `mtime`, `size`, and `beside` (since schema 8)
 const SCHEMA_VERSION: i32 = 8;
 
 /// The schema that added `sessions.removed`.
 pub(crate) const FIRST_SCHEMA_WITH_REMOVED: i32 = 7;
+/// The schema that added `store_files.beside`.
+pub(crate) const FIRST_SCHEMA_WITH_BESIDE: i32 = 8;
 
 /// What `PRAGMA user_version` holds: the schema version and the redaction ruleset, so that a
 /// change to either rebuilds the index.
@@ -76,6 +78,8 @@ CREATE TABLE store_files (
     store TEXT NOT NULL,
     mtime INTEGER NOT NULL,
     size INTEGER NOT NULL,
+    -- how many files its session also came from (`Adapter::beside`) were there at the last read
+    beside INTEGER NOT NULL,
     -- the adapter warnings of the last read, as JSON (shown in Sources)
     warnings TEXT NOT NULL DEFAULT '[]',
     -- the sessions the last read may have left out, as JSON (`Lost`)
@@ -272,6 +276,8 @@ struct FileRead {
     harness: HarnessId,
     file: StoreFile,
     key: Option<Key>,
+    /// How many files beside it were there.
+    beside: usize,
     sessions: Vec<Session>,
     warnings: Vec<AdapterWarning>,
     /// The sessions it may hold besides `sessions`.
@@ -482,6 +488,7 @@ impl Index {
                         read_store(adapter, &file, env, &mut sink);
                         let read = FileRead {
                             harness,
+                            beside: beside::count(adapter, &file),
                             file,
                             key,
                             sessions: sink.sessions,
@@ -863,6 +870,7 @@ impl Writer<'_> {
         let (mtime, size) = read.key.unwrap_or((-1, -1));
         let warnings = serde_json::to_string(&read.warnings).expect("warnings serialise");
         let lost = serde_json::to_string(&read.lost).expect("session ids serialise");
+        let beside = read.beside as i64;
         let existing: Option<i64> = conn
             .prepare_cached("SELECT id FROM store_files WHERE harness = ?1 AND path = ?2")?
             .query_row(params![harness.code(), path], |r| r.get(0))
@@ -871,16 +879,16 @@ impl Writer<'_> {
             Some(id) => {
                 conn.execute(
                     "UPDATE store_files SET store = ?2, mtime = ?3, size = ?4, warnings = ?5,
-                     lost = ?6, gone = 0
+                     lost = ?6, beside = ?7, gone = 0
                      WHERE id = ?1",
-                    params![id, read.file.store, mtime, size, warnings, lost],
+                    params![id, read.file.store, mtime, size, warnings, lost, beside],
                 )?;
                 id
             }
             None => {
                 conn.execute(
-                    "INSERT INTO store_files (harness, path, store, mtime, size, warnings, lost)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    "INSERT INTO store_files (harness, path, store, mtime, size, warnings, lost, beside)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                     params![
                         harness.code(),
                         path,
@@ -888,7 +896,8 @@ impl Writer<'_> {
                         mtime,
                         size,
                         warnings,
-                        lost
+                        lost,
+                        beside
                     ],
                 )?;
                 conn.last_insert_rowid()

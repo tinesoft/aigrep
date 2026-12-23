@@ -21,6 +21,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
 use super::antigravity::file_uri_path;
+use super::beside::if_any;
 use super::common::{
     append, by_use, json_beside, mtime, parse_ts, split_fences, str_at, ParseErrors,
     SUBAGENT_RESUME_OFF,
@@ -162,13 +163,22 @@ impl Adapter for Kiro {
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| n.starts_with("sess_"));
                 let messages = sess.join("messages.jsonl");
-                if !named || !messages.is_file() {
+                if !named {
                     continue;
                 }
-                out.push(StoreFile::file(messages, "v3"));
+                let whole = messages.is_file();
+                if whole {
+                    out.push(StoreFile::file(messages, "v3"));
+                }
                 for sub in listing.entries(&sess.join("sub-executions")) {
-                    if has_ext(&sub, "jsonl") {
+                    if !has_ext(&sub, "jsonl") {
+                        continue;
+                    }
+                    if whole {
                         out.push(StoreFile::file(sub, "v3"));
+                    } else {
+                        // Kiro doesn't list a session without its messages.
+                        listing.pass_over(sub, None);
                     }
                 }
             }
@@ -202,6 +212,15 @@ impl Adapter for Kiro {
             }
         }
         out
+    }
+
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        let meta = match file.store {
+            "v3" => session_folder(&file.path).map(|(dir, _)| dir.join("session.json")),
+            "cli2" => Some(file.path.with_extension("json")),
+            _ => None,
+        };
+        meta.and_then(if_any).into_iter().collect()
     }
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
@@ -414,17 +433,20 @@ fn session(file: &StoreFile, store: &'static str, head: Head, b: Builder) -> Opt
 
 // --- v3: sess_<id>/ ---------------------------------------------------------------------------
 
-fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
-    let sub = file
-        .path
-        .parent()
-        .is_some_and(|p| p.file_name().is_some_and(|n| n == "sub-executions"));
-    let sess_dir = if sub {
-        file.path.parent().and_then(Path::parent)
+/// The `sess_<id>` folder a transcript is in, and whether it is one of its `sub-executions`.
+fn session_folder(transcript: &Path) -> Option<(&Path, bool)> {
+    let dir = transcript.parent()?;
+    if dir.file_name().is_some_and(|n| n == "sub-executions") {
+        Some((dir.parent()?, true))
     } else {
-        file.path.parent()
+        Some((dir, false))
+    }
+}
+
+fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
+    let Some((sess_dir, sub)) = session_folder(&file.path) else {
+        return;
     };
-    let Some(sess_dir) = sess_dir else { return };
     let mut errors = ParseErrors::default();
     let Ok(meta) = json_beside(&sess_dir.join("session.json"), &mut errors, out) else {
         return;

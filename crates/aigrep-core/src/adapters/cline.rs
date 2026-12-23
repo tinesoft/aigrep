@@ -19,11 +19,12 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+use super::beside::if_any;
 use super::common::{
     append, by_use, mtime, parse_ts, split_fences, str_at, ParseErrors, SUBAGENT_RESUME_OFF,
 };
 use super::formats::cline_tasks::{
-    content_text, discover_tasks, editor_user_dirs, git_branch, read_task, user_words,
+    beside_task, content_text, discover_tasks, editor_user_dirs, git_branch, read_task, user_words,
 };
 use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
@@ -106,6 +107,14 @@ impl Adapter for Cline {
         out
     }
 
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        if file.store == "sdk" {
+            if_any(manifest(&file.path)).into_iter().collect()
+        } else {
+            beside_task(file)
+        }
+    }
+
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
         if file.store == "sdk" {
             read_sdk(file, out);
@@ -160,11 +169,20 @@ fn imported_harness(tool: &str) -> Option<HarnessId> {
     }
 }
 
+/// The `<id>` of a `<id>.messages.json`.
+fn sdk_id(messages: &Path) -> String {
+    name(messages).trim_end_matches(".messages.json").to_owned()
+}
+
+/// The manifest beside a `<id>.messages.json`.
+fn manifest(messages: &Path) -> PathBuf {
+    messages.with_file_name(format!("{}.json", sdk_id(messages)))
+}
+
 /// One SDK session: `<id>.messages.json` and its manifest `<id>.json` beside it.
 fn read_sdk(file: &StoreFile, out: &mut dyn Sink) {
-    let file_name = name(&file.path);
-    let id = file_name.trim_end_matches(".messages.json").to_owned();
-    let manifest_path = file.path.with_file_name(format!("{id}.json"));
+    let id = sdk_id(&file.path);
+    let manifest_path = manifest(&file.path);
     let mut errors = ParseErrors::default();
     let (Ok(manifest), Ok(messages)) = (
         load(&manifest_path, &mut errors, out),

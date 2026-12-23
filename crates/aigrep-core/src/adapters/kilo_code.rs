@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 
-use super::formats::cline_tasks::{discover_tasks, editor_user_dirs, read_task};
+use super::formats::cline_tasks::{beside_task, discover_tasks, editor_user_dirs, read_task};
 use super::formats::opencode_db::read_db;
 use super::{Adapter, Listing, Sink, StoreFile};
 use crate::model::{AdapterInfo, Family, HarnessId, ResumeSpec, StoreDesc, Support};
@@ -87,6 +87,14 @@ impl Adapter for KiloCode {
             .map(|p| StoreFile::sqlite(p, "db"))
             .chain(legacy)
             .collect()
+    }
+
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        if file.sqlite {
+            vec![]
+        } else {
+            beside_task(file)
+        }
     }
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {

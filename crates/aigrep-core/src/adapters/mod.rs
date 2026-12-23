@@ -13,6 +13,7 @@ pub use listing::{discover, Discovery, Listing};
 
 mod aider;
 mod antigravity;
+pub(crate) mod beside;
 mod claude_code;
 mod cline;
 mod codex;
@@ -175,6 +176,12 @@ pub trait Adapter: Sync {
     /// When a file next to it that a session needs can't be read, it leaves the session out, with
     /// a [`AdapterWarning::StoreUnreadable`], rather than give part of it.
     fn read(&self, file: &StoreFile, env: &Env, out: &mut dyn Sink);
+    /// The other files `read` takes the session of `file` from: those that hold some of its
+    /// messages, whether or not they exist, and those that exist and without which, unreadable,
+    /// it leaves the session out. None (the default) when a session is all in one file.
+    fn beside(&self, _file: &StoreFile) -> Vec<PathBuf> {
+        vec![]
+    }
     /// Folders a watcher follows recursively for new and changed store files. Empty (the
     /// default) lets the core derive them from the files `discover` finds.
     fn watch_roots(&self, _env: &Env) -> Vec<PathBuf> {

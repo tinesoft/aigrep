@@ -17,10 +17,13 @@ use std::time::Duration;
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row};
 
 use crate::adapters::snapshot::{sidecar, Snapshot};
-use crate::adapters::{discover, read_store, Adapter, Collect, Lost, Missing, StoreFile};
+use crate::adapters::{beside, discover, read_store, Adapter, Collect, Lost, Missing, StoreFile};
 use crate::config::{Config, Removed};
 use crate::export::{self, ExportOptions};
-use crate::index::{file_key, path_text, rescan_key, schema_of, Key, FIRST_SCHEMA_WITH_REMOVED};
+use crate::index::{
+    file_key, path_text, rescan_key, schema_of, Key, FIRST_SCHEMA_WITH_BESIDE,
+    FIRST_SCHEMA_WITH_REMOVED,
+};
 use crate::model::{HarnessId, Message, Role, SessionKey, SessionKind};
 use crate::query::{time, SessionSummary};
 use crate::{Env, Error, Result};
@@ -76,7 +79,8 @@ pub struct DroppedSessions {
     keys: HashSet<SessionId>,
     /// How many of them each harness has, most first; none without one.
     pub by_harness: Vec<(HarnessId, usize)>,
-    /// How many of them aren't known to be removed: their store can't be read now.
+    /// How many of them aren't known to be removed: their store can't be read now, or no longer
+    /// gives all their messages, though no rescan would notice.
     pub unreadable: usize,
     /// How many sessions the index holds that a rebuild reads again.
     pub others: usize,
@@ -239,17 +243,31 @@ pub(crate) fn removable(
 #[derive(Default)]
 struct Holdings {
     sessions: HashMap<SessionId, Copies>,
-    /// The rescan key each store file had when it was last read, by harness code and path.
-    files: HashMap<(String, String), Key>,
+    /// The store files it read, by harness code and path.
+    files: HashMap<(String, String), KnownFile>,
+}
+
+/// A store file as it was when the index last read it.
+struct KnownFile {
+    key: Key,
+    /// How many files beside it were there; `None` in an index too old to say.
+    beside: Option<usize>,
 }
 
 /// Every copy of one session.
 #[derive(Default)]
 struct Copies {
-    /// The store file of each.
-    paths: Vec<StorePath>,
+    list: Vec<SessionCopy>,
     /// One isn't marked removed, so the session isn't.
     kept: bool,
+}
+
+/// One copy of a session.
+struct SessionCopy {
+    /// Its store file.
+    path: StorePath,
+    /// How many messages the index holds of it.
+    messages: usize,
 }
 
 /// The path of a store file, as the index writes it.
@@ -272,31 +290,44 @@ impl Holdings {
         let version = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(damage)?;
-        let marks_removed = schema_of(version) >= FIRST_SCHEMA_WITH_REMOVED;
-        match Self::read_rows(conn, marks_removed) {
+        let schema = schema_of(version);
+        let marks_removed = schema >= FIRST_SCHEMA_WITH_REMOVED;
+        match Self::read_rows(conn, schema) {
             // A schema older than the first release, without the columns this needs.
             Err(e) if !marks_removed && lacks_columns(&e) => Ok(Holdings::default()),
             read => read.map_err(damage),
         }
     }
 
-    fn read_rows(conn: &Connection, marks_removed: bool) -> rusqlite::Result<Holdings> {
+    fn read_rows(conn: &Connection, schema: i32) -> rusqlite::Result<Holdings> {
         let mut out = Holdings::default();
-        let removed = if marks_removed { "removed" } else { "0" };
+        let since = |first, column, before| if schema >= first { column } else { before };
+        let removed = since(FIRST_SCHEMA_WITH_REMOVED, "removed", "0");
         let mut stmt = conn.prepare(&format!(
-            "SELECT harness, sid, source_path, {removed} FROM sessions"
+            "SELECT harness, sid, source_path, {removed},
+                (SELECT COUNT(*) FROM messages m WHERE m.session = sessions.id)
+             FROM sessions"
         ))?;
         let mut rows = stmt.query([])?;
         while let Some(r) = rows.next()? {
             let copies = out.sessions.entry((r.get(0)?, r.get(1)?)).or_default();
-            copies.paths.push(r.get(2)?);
+            copies.list.push(SessionCopy {
+                path: r.get(2)?,
+                messages: r.get::<_, i64>(4)? as usize,
+            });
             copies.kept |= !r.get::<_, bool>(3)?;
         }
-        let mut stmt = conn.prepare("SELECT harness, path, mtime, size FROM store_files")?;
+        let beside = since(FIRST_SCHEMA_WITH_BESIDE, "beside", "NULL");
+        let mut stmt = conn.prepare(&format!(
+            "SELECT harness, path, mtime, size, {beside} FROM store_files"
+        ))?;
         let mut rows = stmt.query([])?;
         while let Some(r) = rows.next()? {
-            out.files
-                .insert((r.get(0)?, r.get(1)?), (r.get(2)?, r.get(3)?));
+            let file = KnownFile {
+                key: (r.get(2)?, r.get(3)?),
+                beside: r.get::<_, Option<i64>>(4)?.map(|n| n as usize),
+            };
+            out.files.insert((r.get(0)?, r.get(1)?), file);
         }
         Ok(out)
     }
@@ -319,8 +350,8 @@ impl Holdings {
     }
 
     /// Finds the sessions no store is known to hold. It reads only store files that are new or
-    /// changed since the index read them, or held a removed session: one adapter per thread, as
-    /// a rescan does.
+    /// changed since the index read them, held a removed session, or lack a file beside them: one
+    /// adapter per thread, as a rescan does.
     fn sort(&self, env: &Env, adapters: &[&dyn Adapter]) -> Sorted {
         let mut sorted = Sorted::default();
         let mut by_harness: HashMap<&str, Unresolved> = HashMap::new();
@@ -376,24 +407,36 @@ impl Holdings {
             .iter()
             .map(|f| (path_text(&f.path), f))
             .collect();
+        let known = |path: &str| self.files.get(&(code.into(), path.into()));
         let unchanged = |path: &str, file: &StoreFile| {
-            let known = self.files.get(&(code.into(), path.into()));
-            known.is_some() && known == rescan_key(file).as_ref()
+            known(path).is_some_and(|known| rescan_key(file) == Some(known.key))
         };
+        let is_db = |copy: &SessionCopy| files.get(&copy.path).is_some_and(|f| f.sqlite);
 
         // What each store file the index read says about its sessions.
         let mut says: HashMap<&str, Says> = HashMap::new();
         sessions.retain(|_, waiting| {
             if !waiting.copies.kept {
                 // Its store file may be back, or hold it again.
-                waiting.on.extend(waiting.copies.paths.iter().cloned());
+                let paths = waiting.copies.list.iter().map(|copy| copy.path.clone());
+                waiting.on.extend(paths);
                 return true;
             }
-            for path in &waiting.copies.paths {
+            // A database first: once it holds the session, its other files needn't be looked at.
+            let mut copies: Vec<&SessionCopy> = waiting.copies.list.iter().collect();
+            copies.sort_by_key(|copy| !is_db(copy));
+            for copy in copies {
+                let path = &copy.path;
                 let says = says.entry(path).or_insert_with(|| match files.get(path) {
                     Some(file) if unchanged(path, file) => match File::open(&file.path) {
-                        Ok(_) => Says::Holds,
                         Err(_) => Says::Unreadable,
+                        Ok(_) => {
+                            let known = known(path).and_then(|known| known.beside);
+                            match beside::may_give_less(adapter, file, known) {
+                                true => Says::Compare,
+                                false => Says::Holds,
+                            }
+                        }
                     },
                     Some(_) => Says::Read(path.clone()),
                     None => match found.missing(Path::new(path)) {
@@ -409,6 +452,11 @@ impl Holdings {
                     Says::Gone => {}
                     Says::Unreadable => waiting.unreadable = true,
                     Says::Read(path) => waiting.on.push(path.clone()),
+                    Says::Compare => {
+                        waiting.on.push(path.clone());
+                        waiting.unreadable = true;
+                        waiting.whole = Some(copy);
+                    }
                 }
             }
             true
@@ -430,7 +478,14 @@ impl Holdings {
             let mut sink = Collect::default();
             read_store(adapter, file, env, &mut sink);
             for session in &sink.sessions {
-                sessions.remove(session.key.id.as_str());
+                let id = session.key.id.as_str();
+                let gives_less = |waiting: &Waiting| {
+                    let whole = waiting.whole.filter(|copy| copy.path == path);
+                    whole.is_some_and(|copy| session.messages.len() < copy.messages)
+                };
+                if !sessions.get(id).is_some_and(gives_less) {
+                    sessions.remove(id);
+                }
             }
             for (id, waiting) in &mut sessions {
                 let may_hold = match &sink.lost {
@@ -452,8 +507,11 @@ struct Waiting<'a> {
     copies: &'a Copies,
     /// The store files to read that may still hold it.
     on: Vec<StorePath>,
-    /// A store that may hold it can't be read.
+    /// A store that may hold it can't be read, or no longer gives all its messages.
     unreadable: bool,
+    /// The copy whose store file is unchanged, but lacks a file beside it: it is still held when
+    /// the store file gives as many messages.
+    whole: Option<&'a SessionCopy>,
 }
 
 impl<'a> Waiting<'a> {
@@ -462,6 +520,7 @@ impl<'a> Waiting<'a> {
             copies,
             on: vec![],
             unreadable: false,
+            whole: None,
         }
     }
 }
@@ -474,6 +533,8 @@ enum Says {
     Unreadable,
     /// This store file must be read to know.
     Read(StorePath),
+    /// It is unchanged, but must be read to know whether the files beside it still give as much.
+    Compare,
 }
 
 /// Those of `sessions`, of a harness this aigrep doesn't know, whose store files are gone.
@@ -482,8 +543,8 @@ fn without_adapter(mut sessions: Unresolved) -> Unresolved {
         if !waiting.copies.kept {
             return true;
         }
-        for path in &waiting.copies.paths {
-            match Path::new(path).try_exists() {
+        for copy in &waiting.copies.list {
+            match Path::new(&copy.path).try_exists() {
                 Ok(true) => return false,
                 Ok(false) => {}
                 Err(_) => waiting.unreadable = true,
