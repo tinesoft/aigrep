@@ -1,0 +1,32 @@
+---
+source: crates/aigrep/tests/launch_rebuild.rs
+assertion_line: 287
+expression: l.screen()
+---
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                          ╭─────────────╮                                                           
+                                                         ╭╯  ◉   ▲   ◉  ╰╮                                                          
+                                                         ╰╮    ▁▁▁▁▁    ╭╯                                                          
+                                                          ╰─────────────╯▙                                                          
+                                                                          ▜▙                                                        
+                                                                                                                                    
+                                                                                                                                    
+                        ╭─┤ Export 5 removed sessions to a folder ├────────────────────────────────────────╮                        
+                        │                                                                                  │                        
+                        │  folder     ~/file                                                               │                        
+                        │             ✗ can't write to ~/file · nothing dropped, pick another folder       │                        
+                        │                                                                                  │                        
+                        │  writes     5 Markdown files · secrets redacted · YAML front matter              │                        
+                        │  like       2026-12-02 billing-api cdx 0193a1b2.md                               │                        
+                        │                                                                                  │                        
+                        │  The rebuild starts only once every file is written.                             │                        
+                        │                                                                                  │                        
+                        │                                                                                  │                        
+                        │  [enter] export and rebuild   [ctrl-u] clear   [esc] back                        │                        
+                        │                                                                                  │                        
+                        ╰──────────────────────────────────────────────────────────────────────────────────╯

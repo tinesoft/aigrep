@@ -29,6 +29,10 @@ pub struct Live {
     pub(crate) leave_at: Option<u64>,
     /// A Sources reindex sent to the indexer, until it finishes.
     pub(crate) harness_pending: Option<HarnessId>,
+    /// What to say once the rebuild the user agreed to at launch is done.
+    rebuilt: Option<String>,
+    /// The toast to show as soon as the splash is gone.
+    after_splash: Option<String>,
     /// The trigger of the rescan running.
     running: Option<Trigger>,
     /// When a commit last changed the index, until the query re-runs.
@@ -46,6 +50,8 @@ impl Default for Live {
             back_to: Screen::Start,
             leave_at: None,
             harness_pending: None,
+            rebuilt: None,
+            after_splash: None,
             running: None,
             dirty: None,
         }
@@ -56,6 +62,12 @@ impl App {
     /// Hands the App the background indexer writing the index it reads.
     pub fn attach(&mut self, indexer: Indexer) {
         self.live.indexer = Some(indexer);
+    }
+
+    /// Shows `done` as a toast once the index is rebuilt and the splash gone. Not when the index
+    /// turns out not to need a rebuild any more (another aigrep did it).
+    pub fn announce_rebuild(&mut self, done: String) {
+        self.live.rebuilt = Some(done);
     }
 
     /// `[index] watch`: starts or stops following the stores at once. Off shows at once too.
@@ -103,7 +115,12 @@ impl App {
                 self.live.indexing = false;
                 self.live.dirty.get_or_insert_with(Instant::now);
                 let summary = result.as_ref().ok().copied();
-                match self.live.running.take() {
+                let running = self.live.running.take();
+                let rebuilt = self.live.rebuilt.take();
+                if result.is_ok() && running == Some(Trigger::Open(IndexState::Rebuilt)) {
+                    self.live.after_splash = rebuilt;
+                }
+                match running {
                     Some(Trigger::Harness(h)) if self.live.harness_pending == Some(h) => {
                         self.live.harness_pending = None;
                         self.harness_reindexed(h, result.map(|_| ()));
@@ -156,6 +173,11 @@ impl App {
         }
         if self.screen == Screen::Splash && self.live.leave_at.is_some_and(|t| self.tick >= t) {
             self.leave_splash();
+        }
+        if self.screen != Screen::Splash {
+            if let Some(done) = self.live.after_splash.take() {
+                self.show_toast(&done, ToastKind::Good);
+            }
         }
     }
 

@@ -4,6 +4,7 @@
 use ratatui::crossterm::event::KeyCode;
 
 use super::canvas::{clip, width, Canvas, Rect32};
+use super::hit::HitRegistry;
 use aigrep_core::hook::{BEGIN, END};
 
 use aigrep_core::config::Removed;
@@ -27,13 +28,25 @@ fn centered_in(
     title: &str,
     border: ratatui::style::Color,
 ) -> Rect32 {
+    modal_box(c, &mut app.hits, w, h, title, border)
+}
+
+/// [`centered_in`] without an [`App`] (the launch modal comes before it).
+pub(super) fn modal_box(
+    c: &mut Canvas,
+    hits: &mut HitRegistry,
+    w: i32,
+    h: i32,
+    title: &str,
+    border: ratatui::style::Color,
+) -> Rect32 {
     let p = c.p;
     let (cols, rows) = (c.cols(), c.rows());
     let (x, y) = ((cols - w) / 2, (rows - h) / 2);
     c.dim_all();
-    app.hits.clear();
-    app.hits.reg(0, 0, cols, rows, Click::CloseModal);
-    app.hits.reg(x, y, w, h, Click::Nothing);
+    hits.clear();
+    hits.reg(0, 0, cols, rows, Click::CloseModal);
+    hits.reg(x, y, w, h, Click::Nothing);
     c.fill(x, y, w, h, p.panel);
     let b = Rect32::new(x, y, w, h);
     c.boxed(b, Some(title), border, border, true);
@@ -53,18 +66,26 @@ fn keys(c: &mut Canvas, app: &mut App, mut x: i32, y: i32, list: &[(&str, &str, 
 }
 
 /// `[k] label` buttons; a disabled one is faint and not clickable.
-fn keys_off(
+fn keys_off(c: &mut Canvas, app: &mut App, x: i32, y: i32, list: &[(&str, &str, KeyCode, bool)]) {
+    let list = list
+        .iter()
+        .map(|&(k, label, code, off)| (k, label, Click::Press(code), off));
+    buttons(c, &mut app.hits, x, y, list);
+}
+
+/// [`keys_off`] without an [`App`], for any click.
+pub(super) fn buttons<'a>(
     c: &mut Canvas,
-    app: &mut App,
+    hits: &mut HitRegistry,
     mut x: i32,
     y: i32,
-    list: &[(&str, &str, KeyCode, bool)],
+    list: impl IntoIterator<Item = (&'a str, &'a str, Click, bool)>,
 ) {
     let p = c.p;
     let panel = Some(p.panel);
-    for (k, label, code, off) in list {
+    for (k, label, click, off) in list {
         let x0 = x;
-        let (kc, lc) = if *off {
+        let (kc, lc) = if off {
             (p.faint, p.faint)
         } else {
             (p.accent, p.fg)
@@ -72,7 +93,7 @@ fn keys_off(
         x += c.text(x, y, &format!("[{k}]"), kc, panel, !off) + 1;
         x += c.text(x, y, label, lc, panel, false) + 3;
         if !off {
-            app.hits.reg(x0, y, x - x0 - 3, 1, Click::Press(*code));
+            hits.reg(x0, y, x - x0 - 3, 1, click);
         }
     }
 }

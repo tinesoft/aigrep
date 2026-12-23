@@ -13,6 +13,7 @@ mod launch;
 mod live;
 mod palette;
 mod reader;
+pub(crate) mod rebuild;
 mod results;
 mod searches;
 pub(crate) mod settings;
@@ -44,6 +45,7 @@ pub use launch::{ActionEnv, PendingResume, ResumePlan};
 pub use live::Live;
 pub use palette::{PaletteCommand, PaletteState};
 pub use reader::Reader;
+pub use rebuild::{Answer, RebuildPrompt};
 pub use results::{group_key, session_key, Outcome, Row, Shape};
 pub use sources::Watch;
 pub use split::{FacetRow, Pick, PickLabel, Split, SplitFocus};
@@ -228,6 +230,8 @@ pub enum Click {
     /// The footer's `1–4 layout`: the next layout (from Start, browses layout 1).
     NextLayout,
     CloseModal,
+    /// The launch modal's `ctrl-u clear` (never on an [`App`] screen).
+    ClearFolder,
     /// Swallows the click (a modal's body).
     Nothing,
 }
@@ -515,11 +519,7 @@ impl App {
 
     /// `~/…` for paths under the home directory.
     pub(crate) fn display_path(&self, p: &Path) -> String {
-        match p.strip_prefix(&self.opts.home) {
-            Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
-            Ok(rest) => format!("~/{}", rest.display()),
-            Err(_) => p.display().to_string(),
-        }
+        display_path(&self.opts.home, p)
     }
 
     // ---------- events ----------
@@ -641,7 +641,7 @@ impl App {
             Click::CloseModal => {
                 self.modals.pop();
             }
-            Click::Nothing => {}
+            Click::Nothing | Click::ClearFolder => {}
         }
         Control::Continue
     }
@@ -1315,6 +1315,15 @@ impl App {
 
     pub(crate) fn theme_mode(&self) -> ThemeMode {
         self.config.ui.theme
+    }
+}
+
+/// `~/…` for paths under `home`.
+fn display_path(home: &Path, p: &Path) -> String {
+    match p.strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => p.display().to_string(),
     }
 }
 

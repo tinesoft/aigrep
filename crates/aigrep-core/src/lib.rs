@@ -38,7 +38,7 @@ pub use query::{
     Grouping, HitMessage, ProjectInfo, Query, Search, SessionGroup, SessionHits, SessionSummary,
     Sort, HITS_PER_SESSION, SEMANTIC_HITS,
 };
-pub use rebuild::AtStake;
+pub use rebuild::{AtStake, RemovedSessions};
 pub use redact::{redact, secrets, MARK as REDACTION_MARK};
 pub use sources::{note, reads, table as sources_table, Source, Status as SourceStatus};
 
@@ -165,6 +165,12 @@ impl Aigrep {
     /// Every registered harness in table order, with what the index holds for it.
     pub fn sources(&self) -> Result<Vec<Source>> {
         sources::sources(&self.index.conn, self.adapters)
+    }
+
+    /// What a rebuild of the index `env` locates would drop and read again. Works on an index
+    /// [`Aigrep::open`] refuses, and leaves it untouched.
+    pub fn describe_removed(env: &Env) -> Result<RemovedSessions> {
+        rebuild::describe_removed(&env.index_dir().join("index.db"))
     }
 
     /// Writes every removed session of the index `env` locates to `dir` (created if missing), as

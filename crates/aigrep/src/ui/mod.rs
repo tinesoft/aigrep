@@ -11,6 +11,7 @@ pub mod chrome;
 pub mod hit;
 pub mod modals;
 pub mod reader;
+pub mod rebuild;
 pub mod results;
 pub mod settings;
 pub mod sources;
@@ -24,6 +25,7 @@ pub mod tree;
 use ratatui::Frame;
 
 use crate::app::{App, Screen};
+use crate::theme::Palette;
 use canvas::{Canvas, Rect32};
 
 pub const MIN_W: u16 = 80;
@@ -31,15 +33,10 @@ pub const MIN_H: u16 = 24;
 
 pub fn draw(app: &mut App, frame: &mut Frame) {
     app.hits.clear();
-    let p = app.palette();
-    let area = frame.area();
-    let mut c = Canvas::new(frame.buffer_mut(), p);
-    let (cols, rows) = (c.cols(), c.rows());
-    c.fill(0, 0, cols, rows, p.bg);
-    if area.width < MIN_W || area.height < MIN_H {
-        too_small(&mut c);
+    let Some(mut c) = canvas(frame, app.palette()) else {
         return;
-    }
+    };
+    let (cols, rows) = (c.cols(), c.rows());
     if app.screen() == Screen::Splash {
         splash::draw(&mut c, app);
         return;
@@ -76,6 +73,18 @@ pub fn draw(app: &mut App, frame: &mut Frame) {
     if let Some(modal) = app.modal() {
         modals::draw(&mut c, app, modal);
     }
+}
+
+/// The blank frame to draw on; `None`, with the message drawn, when the terminal is too small.
+fn canvas<'a>(frame: &'a mut Frame, p: Palette) -> Option<Canvas<'a>> {
+    let area = frame.area();
+    let mut c = Canvas::new(frame.buffer_mut(), p);
+    c.fill(0, 0, c.cols(), c.rows(), p.bg);
+    if area.width < MIN_W || area.height < MIN_H {
+        too_small(&mut c);
+        return None;
+    }
+    Some(c)
 }
 
 /// The content area under the query box.

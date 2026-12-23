@@ -81,15 +81,22 @@ fn ask(env: &Env, input: &mut dyn BufRead, output: &mut dyn Write) -> Result<boo
     };
     let folder = match folder.as_str() {
         "" => default,
-        "~" => env.home().clone(),
-        path if path.starts_with("~/") || path.starts_with("~\\") => env.expand(path),
-        path => env.cwd().join(PathBuf::from(path)),
+        typed => typed_folder(env, typed),
     };
     let files = Aigrep::export_removed(env, &folder)
         .map_err(|e| format!("nothing rebuilt: the export failed: {e}"))?;
     let sessions = headless::count(files.len(), "removed session");
     writeln!(output, "exported {sessions} to {}", folder.display())?;
     Ok(true)
+}
+
+/// The folder a user typed: `~` is the home, and a relative path is under the current directory.
+pub(crate) fn typed_folder(env: &Env, typed: &str) -> PathBuf {
+    if typed == "~" || typed.starts_with("~/") || typed.starts_with("~\\") {
+        env.expand(typed)
+    } else {
+        env.cwd().join(typed)
+    }
 }
 
 /// One answer, trimmed; `None` at the end of the input.

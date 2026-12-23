@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 use crate::rebuild::AtStake;
 
@@ -12,6 +13,11 @@ pub enum Error {
     /// [`crate::Aigrep::open_dropping_removed`] or [`crate::Aigrep::rebuild_dropping_removed`]
     /// goes on once the user has confirmed.
     WouldDropRemoved(AtStake),
+    /// An export can't write this file or folder.
+    CantWrite {
+        path: PathBuf,
+        source: std::io::Error,
+    },
     /// The free text of a regex-mode query is not a valid pattern.
     InvalidRegex(String),
     /// A semantic-mode query, while no Semantic model is installed.
@@ -34,6 +40,9 @@ impl fmt::Display for Error {
                 f,
                 "{at_stake}: run `aigrep index --rebuild` in a terminal to choose what to do"
             ),
+            Error::CantWrite { path, source } => {
+                write!(f, "can't write to {}: {source}", path.display())
+            }
             Error::InvalidRegex(e) => write!(f, "invalid regex: {e}"),
             Error::SemanticOff => f.write_str(SEMANTIC_OFF),
             Error::Semantic(e) => write!(f, "semantic model: {e}"),

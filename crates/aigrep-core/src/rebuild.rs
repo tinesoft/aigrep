@@ -4,6 +4,7 @@
 //! An index of another format is read without touching it. Opening it normally, even read-only,
 //! creates or checkpoints its `-wal` and `-shm` files.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -50,6 +51,17 @@ impl fmt::Display for AtStake {
     }
 }
 
+/// The sessions a refused rebuild would drop and read again, for the user to decide on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemovedSessions {
+    /// How many removed sessions each harness has, most first; none without one.
+    pub by_harness: Vec<(HarnessId, usize)>,
+    /// How many sessions the index holds that weren't removed at the last rescan.
+    pub others: usize,
+    /// The name an export gives the removed session updated last.
+    pub file_name: Option<String>,
+}
+
 /// `PRAGMA user_version` of an index file, read from the file's header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Format {
@@ -88,20 +100,25 @@ impl Format {
 /// [`Error::WouldDropRemoved`] when the index at `path`, of another format, holds removed
 /// sessions or is too damaged to tell. Leaves the index and its sidecar files as they are.
 pub(crate) fn check_other_format(path: &Path) -> Result<()> {
+    read_untouched(path, check)
+}
+
+/// Runs `read` on the index at `path`, leaving the index and its sidecar files as they are.
+fn read_untouched<T>(path: &Path, read: impl Fn(&Connection) -> Result<T>) -> Result<T> {
     // Mostly there is no WAL (the last connection to close deletes it), and the file can be read
     // in place, however large it is.
     if fs::metadata(sidecar(path, "-wal")).map_or(0, |m| m.len()) == 0 {
         let before = keys(path);
-        let checked = open_immutable(path)
+        let done = open_immutable(path)
             .map_err(Error::from)
-            .and_then(|conn| check(&conn));
+            .and_then(|conn| read(&conn));
         if keys(path) == before {
-            return checked;
+            return done;
         }
     }
     let snapshot = settled_snapshot(path)?;
     let conn = Connection::open(snapshot.db()).map_err(damage)?;
-    check(&conn)
+    read(&conn)
 }
 
 /// [`Error::WouldDropRemoved`] when `conn` holds removed sessions, or is too damaged to tell.
@@ -183,6 +200,41 @@ fn keys(path: &Path) -> [Option<Key>; 2] {
     [file_key(path), file_key(&sidecar(path, "-wal"))]
 }
 
+/// See [`crate::Aigrep::describe_removed`].
+pub(crate) fn describe_removed(path: &Path) -> Result<RemovedSessions> {
+    read_untouched(path, |conn| {
+        let (counts, others) = counts(conn).map_err(damage)?;
+        let mut by_harness: Vec<(HarnessId, usize)> = HarnessId::ALL
+            .iter()
+            .filter_map(|h| Some((*h, *counts.get(h.code())?)))
+            .collect();
+        by_harness.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        // Only an example: what stops it here is reported by the export itself.
+        let sessions = removed_sessions(conn).unwrap_or_default();
+        let newest = sessions.iter().map(|(_, s)| s).max_by_key(|s| s.updated);
+        Ok(RemovedSessions {
+            by_harness,
+            others,
+            file_name: newest.map(export::file_name),
+        })
+    })
+}
+
+/// The removed sessions by harness code, and how many others there are (each copy of a session
+/// has a row). Reads only the stable columns.
+fn counts(conn: &Connection) -> rusqlite::Result<(HashMap<String, usize>, usize)> {
+    let removed = conn
+        .prepare("SELECT harness, COUNT(*) FROM sessions WHERE removed = 1 GROUP BY harness")?
+        .query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let others: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM (SELECT DISTINCT harness, sid FROM sessions WHERE removed = 0)",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok((removed, others as usize))
+}
+
 /// Writes every removed session of the index at `path`, of any format from schema 7 on, to its
 /// own new file in `dir`. See [`crate::Aigrep::export_removed`].
 pub(crate) fn export_removed(path: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
@@ -193,7 +245,7 @@ pub(crate) fn export_removed(path: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
         front_matter: true,
         ..ExportOptions::default()
     };
-    fs::create_dir_all(dir)?;
+    fs::create_dir_all(dir).map_err(|e| cant_write(dir, e))?;
     let mut files = vec![];
     for (id, session) in &sessions {
         let text = export::markdown(session, &messages(&conn, *id)?, &[], &options);
@@ -216,15 +268,22 @@ fn write_new(path: &Path, text: &str) -> Result<PathBuf> {
                 name.push(format!(" ({n}).md"));
                 to = PathBuf::from(name);
             }
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(cant_write(&to, e)),
         }
     };
     if let Err(e) = file.write_all(text.as_bytes()) {
         drop(file);
         let _ = fs::remove_file(&to);
-        return Err(e.into());
+        return Err(cant_write(&to, e));
     }
     Ok(to)
+}
+
+fn cant_write(path: &Path, source: io::Error) -> Error {
+    Error::CantWrite {
+        path: path.to_path_buf(),
+        source,
+    }
 }
 
 /// The removed sessions, oldest first, by row id. Reads only the stable columns that

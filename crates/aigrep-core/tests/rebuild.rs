@@ -6,7 +6,7 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use aigrep_core::{Aigrep, AtStake, Error, IndexState};
+use aigrep_core::{Aigrep, AtStake, Error, HarnessId, IndexState};
 use common::lines::{found, pair, LinesHome};
 use common::manifest;
 use rusqlite::Connection;
@@ -287,4 +287,47 @@ fn counting_and_exporting_read_only_the_stable_columns_and_redact_again() {
     }
     assert!(!text.contains("bY6eNZV0oEhTzxePtzPeV0RFSWNAO9kndyTZ"));
     assert!(text.find("please") < text.find("let x"), "in message order");
+}
+
+#[test]
+fn a_refused_index_says_what_a_rebuild_drops_and_reads_again() {
+    let home = LinesHome::new();
+    let old = Connection::open(db(&home)).unwrap();
+    old.execute_batch(STABLE).unwrap();
+    // `here` has two copies, `later` is the removed session updated last.
+    old.execute_batch(
+        "INSERT INTO sessions VALUES
+            (3, 'cla', 'here', NULL, NULL, '[]', 1793534400000, 1793534400000, 0),
+            (4, 'cdx', 'x1', NULL, NULL, '[]', 1793534400000, 1793534400000, 1),
+            (5, 'cdx', 'later-than-all', '/tmp/api', NULL, '[]', 1793534400000, 1793707200000, 1);",
+    )
+    .unwrap();
+    old.pragma_update(None, "user_version", 9 * NEXT_SCHEMA)
+        .unwrap();
+    drop(old);
+    let before = manifest(home.fx.aigrep_home.path());
+
+    let at_stake = Aigrep::describe_removed(&home.fx.env()).unwrap();
+
+    assert_eq!(
+        at_stake.by_harness,
+        [(HarnessId::Cdx, 2), (HarnessId::Cla, 1)]
+    );
+    assert_eq!(at_stake.others, 1);
+    assert_eq!(
+        at_stake.file_name.as_deref(),
+        Some("2026-11-03 api cdx later-th.md")
+    );
+    assert_eq!(manifest(home.fx.aigrep_home.path()), before);
+}
+
+#[test]
+fn an_export_says_which_file_it_cannot_write() {
+    let home = home_with_a_removed_session();
+    let out = home.fx.home.path().join("a file");
+    fs::write(&out, "").unwrap();
+    match Aigrep::export_removed(&home.fx.env(), &out) {
+        Err(Error::CantWrite { path, .. }) => assert_eq!(path, out),
+        other => panic!("{other:?}"),
+    }
 }

@@ -701,6 +701,36 @@ fn aigrep_tui_captured(
     aigrep_home: &std::path::Path,
     keys: &[(&str, &str)],
 ) -> Option<String> {
+    let mut index = Command::new(env!("CARGO_BIN_EXE_aigrep"));
+    isolated(&mut index, home, aigrep_home);
+    assert!(index.arg("index").output().unwrap().status.success());
+
+    let out = aigrep_home.join("stdout");
+    aigrep_tui(home, aigrep_home, &format!("> '{}'", out.display()), keys)?;
+    Some(std::fs::read_to_string(out).unwrap())
+}
+
+/// Only these variables: no real harness store leaks in.
+#[cfg(target_os = "linux")]
+fn isolated(cmd: &mut Command, home: &std::path::Path, aigrep_home: &std::path::Path) {
+    cmd.env_clear()
+        .env("PATH", std::env::var("PATH").unwrap_or_default())
+        .env("HOME", home)
+        .env("AIGREP_HOME", aigrep_home)
+        .env("TZ", "UTC")
+        .env("SHELL", "/bin/sh")
+        .env("TERM", "xterm-256color");
+}
+
+/// Runs `aigrep <redirect>` in a pseudo-terminal until it exits, typing `keys` as
+/// [`aigrep_tui_captured`] does. Returns what the terminal showed after the last key.
+#[cfg(target_os = "linux")]
+fn aigrep_tui(
+    home: &std::path::Path,
+    aigrep_home: &std::path::Path,
+    redirect: &str,
+    keys: &[(&str, &str)],
+) -> Option<String> {
     use std::io::{Read, Write};
     use std::process::Stdio;
     use std::sync::{Arc, Mutex};
@@ -710,29 +740,13 @@ fn aigrep_tui_captured(
         eprintln!("skipped: no util-linux `script`");
         return None;
     }
-    let aigrep = env!("CARGO_BIN_EXE_aigrep");
-    // Only these variables: no real harness store leaks in.
-    let isolated = |cmd: &mut Command| {
-        cmd.env_clear()
-            .env("PATH", std::env::var("PATH").unwrap_or_default())
-            .env("HOME", home)
-            .env("AIGREP_HOME", aigrep_home)
-            .env("TZ", "UTC")
-            .env("SHELL", "/bin/sh")
-            .env("TERM", "xterm-256color");
-    };
-    let mut index = Command::new(aigrep);
-    isolated(&mut index);
-    assert!(index.arg("index").output().unwrap().status.success());
-
-    let out = aigrep_home.join("stdout");
     let mut cmd = Command::new("script");
-    isolated(&mut cmd);
+    isolated(&mut cmd, home, aigrep_home);
     let mut child = cmd
         .arg("-qec")
         .arg(format!(
-            "stty rows 40 cols 132; '{aigrep}' > '{}'",
-            out.display()
+            "stty rows 40 cols 132; '{}' {redirect}",
+            env!("CARGO_BIN_EXE_aigrep")
         ))
         .arg("/dev/null")
         .stdin(Stdio::piped())
@@ -742,7 +756,7 @@ fn aigrep_tui_captured(
     let screen = Arc::new(Mutex::new(Vec::new()));
     let mut tty = child.stdout.take().unwrap();
     let sink = Arc::clone(&screen);
-    std::thread::spawn(move || {
+    let reader = std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
         while let Ok(n @ 1..) = tty.read(&mut buf) {
             sink.lock().unwrap().extend_from_slice(&buf[..n]);
@@ -777,7 +791,12 @@ fn aigrep_tui_captured(
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    Some(std::fs::read_to_string(out).unwrap())
+    reader.join().unwrap();
+    let screen = screen.lock().unwrap();
+    Some(
+        csi.replace_all(&String::from_utf8_lossy(&screen), "")
+            .into_owned(),
+    )
 }
 
 #[cfg(target_os = "linux")]
@@ -1080,7 +1099,7 @@ fn without_a_terminal_no_command_drops_removed_sessions_for_a_new_format() {
     let m = RemovedSession::of_another_format();
     let before = m.index_files();
     let commands: [&[&str]; 9] = [
-        // The TUI, until it asks at launch itself.
+        // The TUI, which asks at launch.
         &[],
         &["limit"],
         &["limit", "--json"],
@@ -1202,4 +1221,36 @@ fn a_failed_export_rebuilds_nothing() {
     assert_eq!(code, 1, "{screen}");
     assert!(screen.contains("the export failed"), "{screen}");
     assert!(m.index_files() == before);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_tui_asks_at_launch_before_a_rebuild_drops_removed_sessions() {
+    let m = RemovedSession::of_another_format();
+    let before = m.index_files();
+    let tui = |keys: &[(&str, &str)]| aigrep_tui(m.home.path(), m.aigrep_home.path(), "", keys);
+    let modal = "rebuilding drops 1 removed session";
+
+    let Some(left) = tui(&[(modal, "q")]) else {
+        return;
+    };
+    assert!(
+        left.contains("aigrep · nothing rebuilt, the index is as it was"),
+        "{left}"
+    );
+    assert!(m.index_files() == before);
+
+    tui(&[
+        (modal, "\r"),
+        ("to a folder", "\r"),
+        ("exported to ~/Downloads/aigrep-removed", "\x03"),
+    ])
+    .unwrap();
+    let kept: Vec<_> = std::fs::read_dir(m.home.path().join("Downloads/aigrep-removed"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert!(std::fs::read_to_string(&kept[0]).unwrap().contains(GONE));
+    assert!(m.removed().is_empty());
 }
