@@ -137,6 +137,7 @@ impl Source {
             "note": self.note(),
             "found": self.found(),
             "sessions": self.sessions,
+            "removed": self.removed,
             "files": self.files,
             "bytes": self.bytes,
             "indexed": self.indexed,
@@ -179,6 +180,10 @@ pub fn table(sources: &[Source], now: DateTime<Utc>) -> String {
             s.info.name,
             s.info.support.name()
         );
+        let removed = match s.removed {
+            0 => String::new(),
+            n => format!(", {n} removed"),
+        };
         let status = match s.status() {
             Status::NotFound => None,
             Status::Ok => Some("✓ ok"),
@@ -189,13 +194,17 @@ pub fn table(sources: &[Source], now: DateTime<Utc>) -> String {
                 let indexed = s.indexed.map_or_else(|| "—".into(), |t| ago(now, t));
                 let _ = writeln!(
                     out,
-                    "{head} {}  ·  {}  ·  indexed {indexed}  ·  {status}",
+                    "{head} {}{removed}  ·  {}  ·  indexed {indexed}  ·  {status}",
                     count(s.sessions, "session"),
                     bytes(s.bytes)
                 );
             }
             None => {
-                let _ = writeln!(out, "{head} {}", Status::NotFound.name());
+                let _ = write!(out, "{head} {}", Status::NotFound.name());
+                let _ = match s.removed {
+                    0 => writeln!(out),
+                    n => writeln!(out, "  ·  {} kept", count(n, "removed session")),
+                };
             }
         }
         let _ = writeln!(out, "     store   {}", s.store_labels().join(" · "));
@@ -212,9 +221,13 @@ pub fn table(sources: &[Source], now: DateTime<Utc>) -> String {
     }
     let found = sources.iter().filter(|s| s.found()).count();
     let sessions: usize = sources.iter().map(|s| s.sessions).sum();
+    let removed = match sources.iter().map(|s| s.removed).sum::<usize>() {
+        0 => String::new(),
+        n => format!(", {n} removed"),
+    };
     let _ = writeln!(
         out,
-        "\n{} harness{} · {found} found · {}",
+        "\n{} harness{} · {found} found · {}{removed}",
         sources.len(),
         if sources.len() == 1 { "" } else { "es" },
         count(sessions, "session")

@@ -675,6 +675,29 @@ fn sources_json_prints_one_line_per_harness() {
 }
 
 #[test]
+fn sources_count_removed_sessions_also_of_a_harness_whose_stores_are_gone() {
+    let m = RemovedSession::new();
+    let cla = |args: &[&str]| {
+        let out = stdout_of(&m.run(args));
+        let first = out.lines().next().unwrap().to_string();
+        (first, out)
+    };
+    let (line, out) = cla(&["sources"]);
+    assert!(line.contains("3 sessions, 1 removed  ·  "), "{line}");
+    assert!(out.ends_with(" found · 3 sessions, 1 removed\n"), "{out}");
+    let (json, _) = cla(&["sources", "--json"]);
+    assert_eq!(json_lines(&json)[0]["removed"], 1);
+
+    std::fs::remove_dir_all(m.home.path().join(".claude")).unwrap();
+    let (line, out) = cla(&["sources"]);
+    assert!(
+        line.ends_with("not found  ·  3 removed sessions kept"),
+        "{line}"
+    );
+    assert!(out.ends_with(" 0 found · 3 sessions, 3 removed\n"), "{out}");
+}
+
+#[test]
 fn headless_search_follows_the_saved_case() {
     let aigrep_home = tempfile::TempDir::new().unwrap();
     // Smart (the default): no capital, so case is ignored.
@@ -1188,7 +1211,11 @@ fn a_rebuild_on_a_terminal_offers_export_rebuild_or_quit() {
                 return;
             };
             assert_eq!(code, 1, "{screen}");
-            assert!(screen.contains("1 removed session "), "{screen}");
+            assert!(
+                screen.contains("1 removed session for good (its harness no longer keeps it)"),
+                "{screen}"
+            );
+            assert!(screen.contains("[e]xport it as Markdown"), "{screen}");
             assert!(screen.contains("nothing rebuilt"), "{screen}");
             assert!(m.index_files() == before, "{args} {answer:?}");
         }
