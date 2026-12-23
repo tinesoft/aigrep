@@ -5,24 +5,24 @@ expression: screen
    (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ Settings ├─────────────────────────────────────────────────────────────╮  ╭─┤ About this setting ├───────────────────────╮   
-   │                                                                          │  │                                              │   
-   │  ▍ Appearance ─────────────────────────────────────────────────────────  │  │  theme                                       │   
-   │ ▸ theme                       ◂ dark ▸                                   │  │  current: dark                               │   
-   │   accent                        teal                                     │  │                                              │   
-   │   open on                       start screen                             │  │  Base palette. Light is tuned for            │   
-   │   results layout                results                                  │  │  paper-white terminals and Solarized-ish     │   
-   │   group results by              harness                                  │  │  profiles. Same as t.                        │   
-   │   sort sessions by              relevance                                │  │                                              │   
+   │  ▍ Appearance ─────────────────────────────────────────────────────────  │  │                                              │   
+   │ ▸ theme                       ◂ dark ▸                                   │  │  theme                                       │   
+   │   accent                        teal                                     │  │  current: dark                               │   
+   │   open on                       start screen                             │  │                                              │   
+   │   results layout                results                                  │  │  Base palette. Light is tuned for            │   
+   │   group results by              harness                                  │  │  paper-white terminals and Solarized-ish     │   
+   │   sort sessions by              relevance                                │  │  profiles. Same as t.                        │   
    │                                                                          │  │                                              │   
    │  ▍ Search ─────────────────────────────────────────────────────────────  │  │                                              │   
-   │   match mode                    literal                                  │  ╰──────────────────────────────────────────────╯   
-   │   case                          smart                                    │                                                     
-   │   default date range            any time                                 │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
-   │   sessions per group            3                                        │  │                                              │   
-   │                                                                          │  │  # editor = $VISUAL / $EDITOR                │   
-   │  ▍ Index ──────────────────────────────────────────────────────────────  │  │                                              │   
-   │   watch stores live             [✓] on                                   │  │  [ui]                                        │   
-   │   include subagent sessions     [✓] on                                   │  │  theme = "dark"                              │   
+   │   match mode                    literal                                  │  │                                              │   
+   │   case                          smart                                    │  ╰──────────────────────────────────────────────╯   
+   │   default date range            any time                                 │                                                     
+   │   sessions per group            3                                        │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
+   │                                                                          │  │                                              │   
+   │  ▍ Index ──────────────────────────────────────────────────────────────  │  │  # editor = $VISUAL / $EDITOR                │   
+   │   watch stores live             [✓] on                                   │  │                                              │   
+   │   include subagent sessions     [✓] on                                   │  │  [ui]                                        │   
+   │   removed sessions              keep                                     │  │  theme = "dark"                              │   
    │   index location                set by AIGREP_HOME                       │  │  accent = "teal"                             │   
    │   semantic search               off · aigrep index --semantic            │  │  open_on = "start"                           │   
    │   harness sources               open  S                                  │  │  layout = "results"                          │   

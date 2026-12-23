@@ -1,0 +1,44 @@
+---
+source: crates/aigrep/tests/removed_cleanup.rs
+expression: stable_screen(&mut h)
+---
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 15 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ Settings ├─────────────────────────────────────────────────────────────╮  ╭─┤ About this setting ├───────────────────────╮   
+   │  ▍ Appearance ─────────────────────────────────────────────────────────  │  │                                              │   
+   │   theme                         dark                                     │  │  removed sessions                            │   
+   │   accent                        teal                                     │  │  current: keep                               │   
+   │   open on                       start screen                             │  │                                              │   
+   │   results layout                results                                  │  │  Sessions their harness no longer keeps.     │   
+   │   group results by              harness                                  │  │  keep: they stay searchable and readable,    │   
+   │   sort sessions by              relevance                                │  │  marked ⊘, but can't be resumed or           │   
+   │                                                                          │  │  revealed. delete: each rescan drops them.   │   
+   │  ▍ Search ─────────────────────────────────────────────────────────────  │  │  Switching to delete asks first.             │   
+   │   match mode       ╭─┤ Delete removed sessions from now on? ├─────────────────────────────────────────╮                    │   
+   │   case             │                                                                                  │────────────────────╯   
+   │   default date rang│  ⚠ this drops 3 removed sessions from the index                                  │                        
+   │   sessions per grou│                                                                                  │toml ├──────────────╮   
+   │                    │    ⊘  cla  2    cdx  1                                                           │                    │   
+   │  ▍ Index ──────────│                                                                                  │                  ▲ │   
+   │   watch stores live│  Their harnesses no longer keep them, so a reindex can't bring them back.        │                    │   
+   │   include subagent │  To keep one, open it and press x to export it first.                            │                    │   
+   │ ▸ removed sessions │                                                                                  │                    │   
+   │   index location   │  removed becomes "delete" · each rescan then drops newly removed sessions too.   │                    │   
+   │   semantic search  │                                                                                  │                    │   
+   │   harness sources  │                                                                                  │                    │   
+   │                    │  [enter] drop 3 sessions   [esc] keep them                                       │                    │   
+   │  ▍ Privacy ────────│                                                                                  │                    │   
+   │   redact secrets in╰──────────────────────────────────────────────────────────────────────────────────╯                    │   
+   │   allow R to reveal             [✓] on                                   │  │  location = "data"                           │   
+   │   remember searches             [✓] on                                   │  │                                              │   
+   │                                                                          │  │  [privacy]                                   │   
+   │  ▍ Actions ────────────────────────────────────────────────────────────  │  │  redact = true                               │   
+   │   editor (e)                    $EDITOR                                  │  │  allow_reveal = true                         │   
+   │   new pane (w)                  auto                                     │  │  history = true                              │   
+   │   enter does                    cd on exit                               │  │                                              │   
+   │   shell hook                    not installed                            │  │  [actions]                                 ▼ │   
+   ╰──────────────────────────────────────────────────────────────────────────╯  ╰──────────────────────────────────────────────╯   
+                                                                                                                                    
+   enter drop 3 sessions  ·  esc keep them                                                                                          
+                                                                                                                                    
+   ⌕ 0 hits   ≣ 0 sessions   ◫ 0 projects   ◉ 0/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

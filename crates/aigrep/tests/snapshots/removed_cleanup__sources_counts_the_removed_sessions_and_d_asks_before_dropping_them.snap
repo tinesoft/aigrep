@@ -1,0 +1,44 @@
+---
+source: crates/aigrep/tests/removed_cleanup.rs
+expression: h.screen()
+---
+   (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 15 sessions · 0.00s                          ◫ Sources   ◖ dark  ◆ teal   
+                                                                                                                                    
+   ╭─┤ Sources · 19 harness adapters · 4 found ├─────────────────────────────────────┤ ⊘ 3 removed sessions kept · D clean up ├─╮   
+   │  harness                    support        store                                sessions     size   indexed   status       │   
+   │▌  cla  Claude Code          ● full         ~/.claude/projects                          5    10 KB   just now  ⚠ adapter    │   
+   │   cdx  Codex CLI            ● full         ~/.codex/sessions                           4     6 KB   just now  ⚠ adapter    │   
+   │   agy  Antigravity          ◐ partial      ~/.gemini/antigravity-cli                   —        —   —         not found    │   
+   │   cpc  Copilot CLI          ● full         ~/.copilot/session-state                    —        —   —         not found    │   
+   │   cpv  Copilot VS Code      ◐ partial      <VS Code user dir>/workspaceStora…          —        —   —         not found    │   
+   │   grk  Grok Build           ● full         ~/.grok/sessions · layout provisi…          —        —   —         not found    │   
+   │   vib  Vibe                 ◐ partial      ~/.vibe/logs/session/unified                —        —   —         not found    │   
+   │   cur  Cursor               ◐ partial      ~/.cursor/chats                             —        —   —         not found    │   
+   │   dvn  Devin       ╭─┤ Clean up removed sessions? ├───────────────────────────────────────────────────╮       not found    │   
+   │   kir  Kiro        │                                                                                  │       not found    │   
+   │   zed  Zed         │  ⚠ this drops 3 removed sessions from the index                                  │       not found    │   
+   │   opc  opencode    │                                                                                  │t now  ⚠ adapter    │   
+   │   aid  Aider       │    ⊘  cla  2    cdx  1                                                           │t now  ⚠ adapter    │   
+   │   cln  Cline       │                                                                                  │       not found    │   
+   │   fdr  Factory Droi│  Their harnesses no longer keep them, so a reindex can't bring them back.        │       not found    │   
+   │   qwn  Qwen Code   │  To keep one, open it and press x to export it first.                            │       not found    │   
+   │   kil  Kilo Code   │                                                                                  │       not found    │   
+   │   gse  goose       │  removed stays "keep" · sessions removed from now on are kept.                   │       not found    │   
+   │   cnt  Continue    │  from the shell: aigrep index --prune                                            │       not found    │   
+   │────────────────────│                                                                                  │────────────────────│   
+   │  ▍  cla  Claude Cod│  [enter] drop 3 sessions   [esc] keep them                                       │                    │   
+   │                    │                                                                                  │                    │   
+   │    store     ~/.cla╰──────────────────────────────────────────────────────────────────────────────────╯                    │   
+   │    reads     messages, tool calls, diffs, shell commands, model, cwd, git branch                                           │   
+   │    resume    $ claude --resume <session-id> · from the project folder only                                                 │   
+   │    warning   1 unreadable record · first: line 21: key must be a string at line 1 column 2                                 │   
+   │    status    up to date · rescanned when aigrep starts                                                                     │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   │                                                                                                                            │   
+   ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
+                                                                                                                                    
+   enter drop 3 sessions  ·  esc keep them                                                                                          
+                                                                                                                                    
+   ⌕ 2 hits   ≣ 2 sessions   ◫ 1 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

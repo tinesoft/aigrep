@@ -52,7 +52,7 @@ fn list(c: &mut Canvas, app: &mut App, r: Rect32) {
         .iter()
         .position(|l| matches!(l, Some((i, Entry::Row(_))) if *i == sel))
         .unwrap_or(0);
-    let vis = (r.h - 3).max(1) as usize;
+    let vis = (r.h - 2).max(1) as usize;
     if at < app.settings.scroll {
         // Show the section heading above the first row too.
         app.settings.scroll = at.saturating_sub(1);
@@ -61,7 +61,7 @@ fn list(c: &mut Canvas, app: &mut App, r: Rect32) {
     }
     let scroll = app.settings.scroll;
     for (j, line) in lines.iter().enumerate().skip(scroll).take(vis) {
-        let y = r.y + 2 + (j - scroll) as i32;
+        let y = r.y + 1 + (j - scroll) as i32;
         match line {
             None => {}
             Some((_, Entry::Section(name))) => {
@@ -104,7 +104,7 @@ fn list(c: &mut Canvas, app: &mut App, r: Rect32) {
         }
     }
     if scroll > 0 {
-        c.put(r.x + r.w - 3, r.y + 2, '▲', p.faint, None, false);
+        c.put(r.x + r.w - 3, r.y + 1, '▲', p.faint, None, false);
     }
     if scroll + vis < lines.len() {
         c.put(r.x + r.w - 3, r.y + r.h - 2, '▼', p.faint, None, false);

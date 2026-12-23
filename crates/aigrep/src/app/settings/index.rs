@@ -1,7 +1,7 @@
-//! Index: watch stores live, include subagent sessions, index location, semantic search,
+//! Index: watch stores live, include subagent sessions, removed sessions, index location, semantic search,
 //! harness sources.
 
-use aigrep_core::config::IndexLocation;
+use aigrep_core::config::{IndexLocation, Removed};
 use aigrep_core::format::bytes;
 
 use super::{cycle, Setting, Tone, Value};
@@ -31,6 +31,15 @@ pub(super) const ROWS: &[Setting] = &[
             app.config.index.subagents ^= true;
             app.run();
         },
+    },
+    Setting {
+        key: Some("index.removed"),
+        label: "removed sessions",
+        desc: "Sessions their harness no longer keeps. keep: they stay searchable and readable, \
+               marked ⊘, but can't be resumed or revealed. delete: each rescan drops them. \
+               Switching to delete asks first.",
+        value: |app| Value::choice(app.config.index.removed.name()),
+        step: |app, d| app.choose_removed(cycle(Removed::ALL, app.config.index.removed, d)),
     },
     Setting {
         key: Some("index.location"),

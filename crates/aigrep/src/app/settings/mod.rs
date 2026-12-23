@@ -142,6 +142,7 @@ impl App {
         });
         self.screen = Screen::Settings;
         self.focus = false;
+        self.read_removed_setting();
         actions::remember_custom_editor(self);
     }
 

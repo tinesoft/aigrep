@@ -252,7 +252,7 @@ in `config.toml`:
 | `ctrl-u`       | clear the query                                |
 | `f`            | facets                                         |
 | `1`–`4`        | results · split · tree · timeline              |
-| `S`            | sources                                        |
+| `S`            | sources (`D` there: clean up removed sessions) |
 | `s`            | settings, each change saved to `config.toml`   |
 | `j`/`k` `↑↓`   | move                                           |
 | `h`/`l`        | collapse / expand                              |

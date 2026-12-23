@@ -10,7 +10,7 @@ expression: screen
    │                                                                                                                            │   
    ╰─┤ / to type · facets: harnes╭─┤ Command Palette ├────────────────────────────────────────────╮th aigrep index --semantic ├─╯   
                                  │                                                                │                                 
-   ╭─┤ Results · grouped by harne│  › type to filter…                                17 commands  │────────┤ g group · o sort ├─╮   
+   ╭─┤ Results · grouped by harne│  › type to filter…                                18 commands  │────────┤ g group · o sort ├─╮   
    │  harness  ›  session  ›  hit│ ────────────────────────────────────────────────────────────── │            time  relevance  │   
    │  ▾  cla  Claude Code ● Anthr│▌ Search                                                     /  │        5 hits · 3 sessions  │   
    │    ▾ 2026-11-02 14:03  /tmp/│  Go to start screen                                         H  │           11111111  3 hits  │   
@@ -21,15 +21,15 @@ expression: screen
    │        ▸  Find every place t│  Open transcript                                            v  │            14:05  ▰▰▰▰▰▰▰▱  │   
    │    ▾ 2026-10-20 09:00  /tmp/│  Open Sources                                               S  │    ✗ folder deleted  1 hit  │   
    │─────────────────────────────│  Open Settings                                              s  │─────────────────────────────│   
-   │  ▍ context ±3 ·  cla  /tmp/d│  Cycle grouping                                             g  │          v open transcript  │   
-   │▌   14:03 ▸  Why does the API│  Cycle sort order                                           o  │                             │   
-   │    14:04 ◇  Let me look at t│  Cycle match mode                                         tab  │                             │   
-   │    14:04 ⚙  Grep /tmp/demo/s│  Toggle theme (dark / light)                                t  │                             │   
-   │    14:05 ◇  The client retri│  Cycle accent                                               A  │                             │   
-   │    14:05 ‹› let delay = back│  Replay indexing splash                                ctrl-r  │                             │   
-   │    14:05 ◇  That spaces out │  Help                                                       ?  │                             │   
-   │    14:06 ±  /tmp/demo/src/cl│  Quit                                                       q  │                             │   
-   ╰─────────────────────────────│                                                                │─────────────────────────────╯   
+   │  ▍ context ±3 ·  cla  /tmp/d│  Clean up removed sessions                                     │          v open transcript  │   
+   │▌   14:03 ▸  Why does the API│  Cycle grouping                                             g  │                             │   
+   │    14:04 ◇  Let me look at t│  Cycle sort order                                           o  │                             │   
+   │    14:04 ⚙  Grep /tmp/demo/s│  Cycle match mode                                         tab  │                             │   
+   │    14:05 ◇  The client retri│  Toggle theme (dark / light)                                t  │                             │   
+   │    14:05 ‹› let delay = back│  Cycle accent                                               A  │                             │   
+   │    14:05 ◇  That spaces out │  Replay indexing splash                                ctrl-r  │                             │   
+   │    14:06 ±  /tmp/demo/src/cl│  Help                                                       ?  │                             │   
+   ╰─────────────────────────────│  Quit                                                       q  │─────────────────────────────╯   
    ╭─┤ By harness ├─────────────╮│                                                                │─────────────────────────────╮   
    │                            ││                                                                │y" --harness cla --json      │   
    │   cla  ███████████       5 ││                                                                │                             │   

@@ -1,29 +1,28 @@
 ---
 source: crates/aigrep/tests/semantic.rs
-assertion_line: 174
 expression: stable_screen(&mut h)
 ---
    (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 14 sessions · 0.00s                         ⚙ Settings   ◖ dark  ◆ teal   
                                                                                                                                     
    ╭─┤ Settings ├─────────────────────────────────────────────────────────────╮  ╭─┤ About this setting ├───────────────────────╮   
+   │  ▍ Appearance ─────────────────────────────────────────────────────────  │  │                                              │   
+   │   theme                         dark                                     │  │  semantic search                             │   
+   │   accent                        teal                                     │  │  current: tiny-test · 97% covered            │   
+   │   open on                       start screen                             │  │                                              │   
+   │   results layout                results                                  │  │  Matches messages by meaning. Turn it on     │   
+   │   group results by              harness                                  │  │  with aigrep index --semantic (english, 46   │   
+   │   sort sessions by              relevance                                │  │  MB; --semantic-model multilingual, 250 MB)  │   
+   │                                                                          │  │  and off with --no-semantic. Shows the       │   
+   │  ▍ Search ─────────────────────────────────────────────────────────────  │  │  model, coverage and disk space.             │   
+   │   match mode                    literal                                  │  │                                              │   
+   │   case                          smart                                    │  ╰──────────────────────────────────────────────╯   
+   │   default date range            any time                                 │                                                     
+   │   sessions per group            3                                        │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
    │                                                                          │  │                                              │   
-   │  ▍ Appearance ─────────────────────────────────────────────────────────  │  │  semantic search                             │   
-   │   theme                         dark                                     │  │  current: tiny-test · 97% covered            │   
-   │   accent                        teal                                     │  │                                              │   
-   │   open on                       start screen                             │  │  Matches messages by meaning. Turn it on     │   
-   │   results layout                results                                  │  │  with aigrep index --semantic (english, 46   │   
-   │   group results by              harness                                  │  │  MB; --semantic-model multilingual, 250 MB)  │   
-   │   sort sessions by              relevance                                │  │  and off with --no-semantic. Shows the       │   
-   │                                                                          │  │  model, coverage and disk space.             │   
-   │  ▍ Search ─────────────────────────────────────────────────────────────  │  │                                              │   
-   │   match mode                    literal                                  │  ╰──────────────────────────────────────────────╯   
-   │   case                          smart                                    │                                                     
-   │   default date range            any time                                 │  ╭─┤ $AIGREP_HOME/config.toml ├─────────────────╮   
-   │   sessions per group            3                                        │  │                                              │   
-   │                                                                          │  │  # editor = $VISUAL / $EDITOR                │   
-   │  ▍ Index ──────────────────────────────────────────────────────────────  │  │                                              │   
-   │   watch stores live             [✓] on                                   │  │  [ui]                                        │   
-   │   include subagent sessions     [✓] on                                   │  │  theme = "dark"                              │   
+   │  ▍ Index ──────────────────────────────────────────────────────────────  │  │  # editor = $VISUAL / $EDITOR                │   
+   │   watch stores live             [✓] on                                   │  │                                              │   
+   │   include subagent sessions     [✓] on                                   │  │  [ui]                                        │   
+   │   removed sessions              keep                                     │  │  theme = "dark"                              │   
    │   index location                set by AIGREP_HOME                       │  │  accent = "teal"                             │   
    │ ▸ semantic search             ◂ tiny-test · 97% covered ▸                │  │  open_on = "start"                           │   
    │   harness sources               open  S                                  │  │  layout = "results"                          │   

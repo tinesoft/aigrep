@@ -291,9 +291,9 @@ pub struct Index {
     #[serde(default = "yes", deserialize_with = "or_yes")]
     pub subagents: bool,
     #[serde(default, deserialize_with = "or_default")]
-    pub location: IndexLocation,
-    #[serde(default, deserialize_with = "or_default")]
     pub removed: Removed,
+    #[serde(default, deserialize_with = "or_default")]
+    pub location: IndexLocation,
 }
 
 impl Default for Index {
@@ -301,8 +301,8 @@ impl Default for Index {
         Index {
             watch: true,
             subagents: true,
-            location: IndexLocation::default(),
             removed: Removed::default(),
+            location: IndexLocation::default(),
         }
     }
 }

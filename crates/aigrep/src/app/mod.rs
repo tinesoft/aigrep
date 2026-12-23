@@ -6,6 +6,7 @@
 //! dispatched from `ui::draw`, and its hints in `ui::chrome::hints`. Adding a modal: a [`Modal`]
 //! variant, its keys in [`App::modal_key`], and its body in `ui::modals`.
 
+mod cleanup;
 mod exit;
 mod hit_actions;
 mod launch;
@@ -155,6 +156,11 @@ pub enum Modal {
     Export,
     /// `R`: the warning before showing a redacted secret.
     Reveal,
+    /// Before dropping the removed sessions: Sources' `D`, the palette, or the `removed` setting
+    /// going to `delete` (`setting`).
+    Cleanup {
+        setting: bool,
+    },
     /// `:` or `` ` ``: every command by name, filtered as you type.
     Palette,
 }
@@ -313,6 +319,8 @@ pub struct App {
     pub(crate) tree: Tree,
     context: Option<(SessionKey, Vec<Message>)>,
     pub(crate) live: Live,
+    /// A confirmed cleanup of the removed sessions, still running.
+    cleanup: Option<cleanup::Cleanup>,
     exit: exit::ExitState,
     /// The session the resume or orphan modal is about.
     target: Option<launch::Target>,
@@ -367,6 +375,7 @@ impl App {
             tree: Tree::default(),
             context: None,
             live: Live::default(),
+            cleanup: None,
             exit: Default::default(),
             target: None,
             exists: RefCell::default(),
@@ -730,6 +739,7 @@ impl App {
             (Modal::Orphan, code) => return self.orphan_key(code),
             (Modal::Export, code) => self.export_key(code),
             (Modal::Reveal, KeyCode::Enter) => self.reveal_confirm(),
+            (Modal::Cleanup { setting }, KeyCode::Enter) => self.confirm_cleanup(setting),
             (Modal::Palette, code) => return self.palette_key(code),
             _ => {}
         }
@@ -924,8 +934,14 @@ impl App {
         self.save_config();
     }
 
-    /// Writes the config; a warn toast (and `false`) when it can't.
+    /// Writes the config, leaving `[index] removed` as the file has it; a warn toast (and
+    /// `false`) when it can't.
     fn save_config(&mut self) -> bool {
+        self.read_removed_setting();
+        self.write_config()
+    }
+
+    fn write_config(&mut self) -> bool {
         match self.config.save(&self.opts.config_path) {
             Ok(()) => true,
             Err(e) => {

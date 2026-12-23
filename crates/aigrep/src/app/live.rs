@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use aigrep_core::{HarnessId, IndexEvent, IndexProgress, IndexState, Indexer, Trigger, Watching};
 
-use super::{App, Screen, ToastKind, Watch};
+use super::{App, Modal, Screen, ToastKind, Watch};
 
 /// Commits closer together than this re-run the query once.
 const RERUN_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -102,6 +102,7 @@ impl App {
             IndexEvent::Finished(result) => {
                 self.live.indexing = false;
                 self.live.dirty.get_or_insert_with(Instant::now);
+                let summary = result.as_ref().ok().copied();
                 match self.live.running.take() {
                     Some(Trigger::Harness(h)) if self.live.harness_pending == Some(h) => {
                         self.live.harness_pending = None;
@@ -112,6 +113,9 @@ impl App {
                             self.show_toast(&format!("indexing failed · {e}"), ToastKind::Warn);
                         }
                     }
+                }
+                if let Some(summary) = summary {
+                    self.rescanned(&summary);
                 }
                 if self.screen == Screen::Splash {
                     self.live.leave_at = Some(self.tick + SPLASH_LINGER);
@@ -125,6 +129,7 @@ impl App {
                 });
                 self.live.watching = w;
             }
+            IndexEvent::Pruned(result) => self.cleaned_up(result),
             IndexEvent::Embedded { .. } => {
                 self.semantic = self.core.semantic_status().ok().flatten();
                 // More Messages have a vector: a semantic search finds more.
@@ -155,8 +160,11 @@ impl App {
     }
 
     /// Re-reads what the index changed: totals, the selected session's messages and the query.
-    fn refresh(&mut self) {
+    pub(super) fn refresh(&mut self) {
         self.stats = self.core.stats().unwrap_or_default();
+        if matches!(self.modal(), Some(Modal::Cleanup { .. })) {
+            self.load_sources();
+        }
         self.semantic = self.core.semantic_status().ok().flatten();
         // `aigrep index --no-semantic` ran meanwhile: back to literal.
         self.mode = self.runnable(self.mode);

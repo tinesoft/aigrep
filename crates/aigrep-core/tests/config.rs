@@ -233,8 +233,8 @@ per_group = 10
 [index]
 watch = false
 subagents = false
-location = \"cache\"
 removed = \"delete\"
+location = \"cache\"
 
 [privacy]
 redact = false
@@ -355,8 +355,8 @@ fn the_preview_lists_every_setting_with_its_value_as_saved() {
             "[index]",
             "watch = true  (index.watch)",
             "subagents = true  (index.subagents)",
-            "location = \"data\"  (index.location)",
             "removed = \"keep\"  (index.removed)",
+            "location = \"data\"  (index.location)",
             "",
             "[privacy]",
             "redact = true  (privacy.redact)",

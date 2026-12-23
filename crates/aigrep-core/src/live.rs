@@ -102,6 +102,9 @@ pub enum IndexEvent {
     /// The rescan ended; the error is its message.
     Finished(Result<RescanSummary, String>),
     Watching(Watching),
+    /// [`Indexer::prune_removed`] ended: how many removed sessions it dropped, or the error's
+    /// message.
+    Pruned(Result<usize, String>),
     /// Background embedding committed a batch of this many Messages: Semantic coverage grew.
     Embedded {
         messages: usize,
@@ -113,6 +116,7 @@ enum Cmd {
     Harness(HarnessId),
     Changed(Vec<PathBuf>),
     Follow(bool),
+    Prune,
     Stop,
 }
 
@@ -150,6 +154,12 @@ impl Indexer {
     /// once. Turning it on rescans, to catch up with what changed meanwhile.
     pub fn follow(&self, on: bool) {
         let _ = self.cmds.send(Cmd::Follow(on));
+    }
+
+    /// Drops every removed session ([`Aigrep::prune_removed`]) once the rescan in progress is
+    /// done.
+    pub fn prune_removed(&self) {
+        let _ = self.cmds.send(Cmd::Prune);
     }
 
     /// The next event, if one is waiting.
@@ -273,6 +283,10 @@ impl Worker {
                 Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Cmd::Reindex) => self.rescan(Trigger::Reindex, None),
                 Ok(Cmd::Harness(h)) => self.rescan(Trigger::Harness(h), Some(&[h])),
+                Ok(Cmd::Prune) => {
+                    let result = self.core.prune_removed().map_err(|e| e.to_string());
+                    self.send(IndexEvent::Pruned(result));
+                }
                 Ok(Cmd::Follow(on)) if on != self.follow => {
                     self.set_follow(on);
                     pending.clear();

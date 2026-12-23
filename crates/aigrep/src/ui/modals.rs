@@ -3,13 +3,14 @@
 
 use ratatui::crossterm::event::KeyCode;
 
-use super::canvas::{clip, Canvas, Rect32};
+use super::canvas::{clip, width, Canvas, Rect32};
 use aigrep_core::hook::{BEGIN, END};
 
-use aigrep_core::actions;
+use aigrep_core::config::Removed;
+use aigrep_core::{actions, HarnessId};
 
 use crate::app::{App, Click, Modal, Screen};
-use crate::ui::text::plural;
+use crate::ui::text::{plural, thousands, REMOVED_GLYPH};
 
 /// Dims the frame, registers the backdrop and body clicks, and draws the box (`centeredBox`).
 fn centered(c: &mut Canvas, app: &mut App, w: i32, h: i32, title: &str) -> Rect32 {
@@ -246,8 +247,82 @@ pub fn draw(c: &mut Canvas, app: &mut App, modal: Modal) {
         Modal::Orphan => orphan(c, app),
         Modal::Export => export(c, app),
         Modal::Reveal => reveal(c, app),
+        Modal::Cleanup { setting } => cleanup(c, app, setting),
         Modal::Palette => palette(c, app),
     }
+}
+
+/// `⊘` and a chip with its count for each harness in `removed`, within `w` cells; the harnesses
+/// that don't fit are counted.
+pub(super) fn removed_chips(
+    c: &mut Canvas,
+    x: i32,
+    y: i32,
+    w: i32,
+    removed: &[(HarnessId, usize)],
+) {
+    let p = c.p;
+    let panel = Some(p.panel);
+    let end = x + w;
+    let mut x = x + c.text(x, y, REMOVED_GLYPH, p.warn, panel, true) + 1;
+    for (i, (h, n)) in removed.iter().enumerate() {
+        let n = thousands(*n);
+        let left = removed.len() - i;
+        let more = format!("+{left} more");
+        let room = if left > 1 { width(&more) + 3 } else { 0 };
+        if x + 6 + width(&n) + room > end {
+            c.text(x, y, &more, p.dim, panel, false);
+            return;
+        }
+        x += c.chip(x, y, *h) + 1;
+        x += c.text(x, y, &n, p.fg, panel, false) + 3;
+    }
+}
+
+/// Before the removed sessions are dropped: how many, of which harnesses, and what happens to
+/// the next ones. `setting`: the `removed` setting asks, on its way to `delete`.
+fn cleanup(c: &mut Canvas, app: &mut App, setting: bool) {
+    let warn = c.p.warn;
+    let title = if setting {
+        "Delete removed sessions from now on?"
+    } else {
+        "Clean up removed sessions?"
+    };
+    let b = centered_in(c, app, 84, 15, title, warn);
+    let p = c.p;
+    let panel = Some(p.panel);
+    let n = app.stats.removed;
+    c.text(b.x + 3, b.y + 2, "⚠", p.warn, panel, true);
+    let what = format!("this drops {} from the index", plural(n, "removed session"));
+    c.text(b.x + 5, b.y + 2, &what, p.warn, panel, true);
+    removed_chips(c, b.x + 5, b.y + 4, b.w - 8, &app.removed_by_harness());
+    let gone = "Their harnesses no longer keep them, so a reindex can't bring them back.";
+    c.text(b.x + 3, b.y + 6, gone, p.fg, panel, false);
+    let export = "To keep one, open it and press x to export it first.";
+    c.text(b.x + 3, b.y + 7, export, p.dim, panel, false);
+    let next = if setting {
+        "removed becomes \"delete\" · each rescan then drops newly removed sessions too."
+    } else if app.config().index.removed == Removed::Delete {
+        "removed stays \"delete\" · each rescan drops newly removed sessions too."
+    } else {
+        "removed stays \"keep\" · sessions removed from now on are kept."
+    };
+    c.text(b.x + 3, b.y + 9, next, p.dim, panel, false);
+    if !setting {
+        let shell = "from the shell: aigrep index --prune";
+        c.text(b.x + 3, b.y + 10, shell, p.faint, panel, false);
+    }
+    let drop = format!("drop {}", plural(n, "session"));
+    keys(
+        c,
+        app,
+        b.x + 3,
+        b.y + 12,
+        &[
+            ("enter", &drop, KeyCode::Enter),
+            ("esc", "keep them", KeyCode::Esc),
+        ],
+    );
 }
 
 /// The command palette (the prototype's `palette` modal): the filter line, then one row per

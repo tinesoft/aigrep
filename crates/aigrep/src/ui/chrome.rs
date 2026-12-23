@@ -321,6 +321,13 @@ fn hints_for(app: &App) -> Vec<Hint> {
                 hint("esc", "cancel"),
             ],
             Modal::Reveal => vec![hint("enter", "reveal"), hint("esc", "keep hidden")],
+            Modal::Cleanup { .. } => {
+                let n = plural(app.stats.removed, "session");
+                vec![
+                    hint("enter", &format!("drop {n}")),
+                    hint("esc", "keep them"),
+                ]
+            }
             Modal::Palette => vec![
                 hint("type", "filter"),
                 hint("↑↓", "navigate"),
@@ -350,6 +357,7 @@ fn hints_for(app: &App) -> Vec<Hint> {
         return vec![
             hint("↑↓", "move"),
             hint("enter", "reindex"),
+            hint("D", "clean up removed sessions"),
             hint("esc", "back"),
         ];
     }

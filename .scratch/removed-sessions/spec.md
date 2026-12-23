@@ -89,6 +89,9 @@ without the user's confirmation.
 - It applies to every removed session, not only new ones. In Settings, switching to `delete` opens
   the cleanup confirmation with the count. Typed into `config.toml`, it applies at the next rescan
   without asking; a running TUI shows a toast with the count afterwards.
+- `config.toml` decides, because the core reads it at each rescan: a running TUI takes the value back
+  from the file, and saving another setting never overwrites a hand-edited `removed`. If the switch to
+  `delete` can't be saved, nothing is dropped.
 
 ### Cleanup
 
@@ -97,6 +100,9 @@ without the user's confirmation.
   Always available (with `delete`, the count is 0). Always confirmed; `--prune --yes` skips the
   question, and without a terminal `--prune` refuses unless `--yes`. `--prune` rescans first, so
   sessions removed since the last rescan go too, and asks nothing when there are none.
+- The TUI doesn't rescan first: its watcher keeps the count current. A cleanup confirmed during a rescan
+  runs right after it, and the toast gives the number really dropped. While `removed` is already
+  `delete`, the confirmation says so (`removed stays "delete" · …`) instead of the `keep` line.
 - A per-harness reindex in Sources is a rescan: it keeps removed sessions under `keep`.
 
 ### Rebuilds (ADR 0007)
