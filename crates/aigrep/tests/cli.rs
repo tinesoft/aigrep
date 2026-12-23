@@ -47,9 +47,16 @@ fn aigrep_at(
     aigrep_home: &std::path::Path,
     args: &[&str],
 ) -> std::process::Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_aigrep"));
-    command
+    program_at(env!("CARGO_BIN_EXE_aigrep"), home, aigrep_home)
         .args(args)
+        .output()
+        .expect("binary runs")
+}
+
+/// `program` with the environment of [`aigrep_at`].
+fn program_at(program: &str, home: &std::path::Path, aigrep_home: &std::path::Path) -> Command {
+    let mut command = Command::new(program);
+    command
         .env("HOME", home)
         .env("AIGREP_HOME", aigrep_home)
         .env("TZ", "UTC");
@@ -83,7 +90,7 @@ fn aigrep_at(
     ] {
         command.env_remove(var);
     }
-    command.output().expect("binary runs")
+    command
 }
 
 /// Runs `aigrep <args>` over the Claude Code fixture home, with the index in a temp `AIGREP_HOME`.
@@ -277,7 +284,7 @@ fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
         first,
         (
             true,
-            "indexed · 3 files read · 3 sessions written · 0 removed\n".into()
+            "indexed · 3 files read · 3 sessions written · 0 removed kept · 0 deleted\n".into()
         )
     );
     let second = aigrep_in(aigrep_home.path(), &["index"]);
@@ -285,7 +292,7 @@ fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
         second,
         (
             true,
-            "indexed · 0 files read · 0 sessions written · 0 removed\n".into()
+            "indexed · 0 files read · 0 sessions written · 0 removed kept · 0 deleted\n".into()
         )
     );
     let rebuilt = aigrep_in(aigrep_home.path(), &["index", "--rebuild"]);
@@ -293,7 +300,7 @@ fn index_runs_one_incremental_rescan_and_rebuild_starts_over() {
         rebuilt,
         (
             true,
-            "rebuilt · 3 files read · 3 sessions written · 0 removed\n".into()
+            "rebuilt · 3 files read · 3 sessions written · 0 removed kept · 0 deleted\n".into()
         )
     );
 }
@@ -868,4 +875,171 @@ fn the_index_opens_in_the_dir_index_location_names() {
     .unwrap();
     aigrep_index();
     assert!(cache.is_file());
+}
+
+/// A Claude Code home whose session `22222222…` is a removed one: indexed, then its store file
+/// deleted.
+struct RemovedSession {
+    home: tempfile::TempDir,
+    aigrep_home: tempfile::TempDir,
+}
+
+impl RemovedSession {
+    fn new() -> Self {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../aigrep-core/tests/fixtures/cla/home");
+        let machine = RemovedSession {
+            home: tempfile::TempDir::new().unwrap(),
+            aigrep_home: tempfile::TempDir::new().unwrap(),
+        };
+        copy_tree(&fixture, machine.home.path());
+        assert!(machine.run(&["index"]).status.success());
+        std::fs::remove_file(
+            machine
+                .home
+                .path()
+                .join(".claude/projects/-tmp-gone/22222222-2222-4222-8222-222222222222.jsonl"),
+        )
+        .unwrap();
+        machine
+    }
+
+    fn run(&self, args: &[&str]) -> std::process::Output {
+        aigrep_at(self.home.path(), self.aigrep_home.path(), args)
+    }
+
+    /// The ids of the removed sessions a headless search finds.
+    fn removed(&self) -> Vec<String> {
+        let out = self.run(&["limit removed:yes", "--json"]);
+        json_lines(&stdout_of(&out))
+            .iter()
+            .map(|line| line["id"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    /// Runs `aigrep <args>` on a terminal (util-linux `script`), typing `answer`; `None`
+    /// without `script`.
+    #[cfg(target_os = "linux")]
+    fn on_a_terminal(&self, args: &str, answer: &str) -> Option<(i32, String)> {
+        use std::io::Write;
+        use std::process::Stdio;
+        if Command::new("script").arg("--version").output().is_err() {
+            eprintln!("skipped: no util-linux `script`");
+            return None;
+        }
+        let line = format!("'{}' {args}", env!("CARGO_BIN_EXE_aigrep"));
+        let mut child = program_at("script", self.home.path(), self.aigrep_home.path())
+            .args(["-qec", &line, "/dev/null"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(answer.as_bytes()).unwrap();
+        drop(stdin);
+        let out = child.wait_with_output().unwrap();
+        Some((
+            out.status.code().unwrap_or(-1),
+            String::from_utf8(out.stdout).unwrap(),
+        ))
+    }
+}
+
+fn json_lines(text: &str) -> Vec<serde_json::Value> {
+    text.lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+const GONE: &str = "22222222-2222-4222-8222-222222222222";
+
+#[test]
+fn index_says_how_many_removed_sessions_it_kept_or_deleted() {
+    let kept = RemovedSession::new();
+    assert_eq!(
+        stdout_of(&kept.run(&["index"])),
+        "indexed · 0 files read · 0 sessions written · 1 removed kept · 0 deleted\n"
+    );
+    std::fs::write(
+        kept.aigrep_home.path().join("config.toml"),
+        "[index]\nremoved = \"delete\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        stdout_of(&kept.run(&["index"])),
+        "indexed · 0 files read · 0 sessions written · 0 removed kept · 1 deleted\n"
+    );
+}
+
+#[test]
+fn headless_output_says_which_sessions_are_removed() {
+    let m = RemovedSession::new();
+    let lines = json_lines(&stdout_of(&m.run(&["limit", "--json"])));
+    assert!(lines.len() > 1);
+    for line in &lines {
+        assert_eq!(line["removed"], line["id"] == GONE, "{line}");
+    }
+    let plain = stdout_of(&m.run(&["limit"]));
+    let marked: Vec<&str> = plain.lines().filter(|l| l.contains("removed")).collect();
+    assert_eq!(
+        marked,
+        ["  2026-10-20 09:02  /tmp/gone  ⎇ feature/login  22222222  1 hit  removed"]
+    );
+}
+
+#[test]
+fn index_prune_without_a_terminal_refuses_unless_yes() {
+    let m = RemovedSession::new();
+    let out = m.run(&["index", "--prune"]);
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("add --yes"), "{stderr}");
+    assert_eq!(m.removed(), [GONE]);
+
+    let out = m.run(&["index", "--prune", "--yes"]);
+    assert_eq!(
+        stdout_of(&out).lines().last(),
+        Some("pruned · 1 removed session dropped from the index")
+    );
+    assert!(m.removed().is_empty());
+    let out = m.run(&["index", "--prune", "--yes"]);
+    assert_eq!(
+        stdout_of(&out).lines().last(),
+        Some("pruned · 0 removed sessions dropped from the index")
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn index_prune_on_a_terminal_asks_and_drops_only_on_yes() {
+    let m = RemovedSession::new();
+    let Some((code, screen)) = m.on_a_terminal("index --prune", "n\n") else {
+        return;
+    };
+    assert_eq!(code, 1, "{screen}");
+    assert!(
+        screen.contains("Drop 1 removed session from the index?"),
+        "{screen}"
+    );
+    assert!(screen.contains("nothing dropped"), "{screen}");
+    assert_eq!(m.removed(), [GONE]);
+
+    let (code, screen) = m.on_a_terminal("index --prune", "y\n").unwrap();
+    assert_eq!(code, 0, "{screen}");
+    assert!(m.removed().is_empty());
+
+    // Nothing to drop, nothing to ask.
+    let (code, screen) = m.on_a_terminal("index --prune", "").unwrap();
+    assert_eq!(code, 0, "{screen}");
+    assert!(!screen.contains("[y/N]"), "{screen}");
+}
+
+#[test]
+fn yes_and_prune_only_go_with_what_they_confirm() {
+    let (out, _home) = aigrep_on_fixture(&["index", "--yes"]);
+    assert_eq!(out.status.code(), Some(2));
+    for other in ["--rebuild", "--semantic", "--no-semantic"] {
+        let (out, _home) = aigrep_on_fixture(&["index", "--prune", other]);
+        assert_eq!(out.status.code(), Some(2), "{other}");
+    }
 }

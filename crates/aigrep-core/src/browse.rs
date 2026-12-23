@@ -43,10 +43,11 @@ pub(crate) fn stats(conn: &Connection, index_path: &Path) -> Result<IndexStats> 
             harnesses.insert(h, n as usize);
         }
     }
-    let store_bytes: i64 =
-        conn.query_row("SELECT COALESCE(SUM(size), 0) FROM store_files", [], |r| {
-            r.get(0)
-        })?;
+    let store_bytes: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(size), 0) FROM store_files WHERE gone = 0",
+        [],
+        |r| r.get(0),
+    )?;
     let index_bytes = ["", "-wal"]
         .iter()
         .filter_map(|suffix| {

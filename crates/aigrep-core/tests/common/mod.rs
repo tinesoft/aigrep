@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub mod hashed;
+pub mod lines;
 pub mod synth;
 
 use aigrep_core::Env;

@@ -334,8 +334,9 @@ pub(crate) fn sources(conn: &Connection, adapters: &[&dyn Adapter]) -> Result<Ve
         scanned.insert(h, t);
     }
     let mut files: HashMap<String, (usize, u64, Vec<AdapterWarning>)> = HashMap::new();
-    let mut stmt =
-        conn.prepare("SELECT harness, size, warnings FROM store_files ORDER BY harness, path")?;
+    let mut stmt = conn.prepare(
+        "SELECT harness, size, warnings FROM store_files WHERE gone = 0 ORDER BY harness, path",
+    )?;
     let rows = stmt.query_map([], |r| {
         Ok((
             r.get::<_, String>(0)?,

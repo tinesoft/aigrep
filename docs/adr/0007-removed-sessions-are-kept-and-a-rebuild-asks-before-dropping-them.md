@@ -32,5 +32,6 @@ silent as before.
   versions: a schema change may add to them, never rename or drop them.
 - Setting `removed = "delete"` in Settings asks for confirmation; the same change typed into
   `config.toml` applies at the next rescan without asking (a toast reports it when the TUI runs).
-- Sessions dropped because of the user's own settings (`subagents = false`) are not removed
-  sessions: they leave the Index whatever `removed` says.
+- Sessions a setting of the user's excludes from indexing (`project_roots`) are not removed
+  sessions: they leave the Index whatever `removed` says. `subagents = false` only hides subagent
+  sessions at query time: hidden ones can be removed sessions, and the removed count covers them.

@@ -66,9 +66,20 @@ without the user's confirmation.
   once every copy of it (across a harness's stores) is gone.
 - Not removed: a session whose content changed (shortened, compacted) is rewritten as today, without
   keeping old messages.
-- Not removed: sessions the user's own settings drop (`subagents = false`, and any later setting that
-  narrows what is indexed). They leave the Index whatever `removed` says.
+- Not removed: sessions a setting of the user's excludes from indexing. They leave the Index whatever
+  `removed` says. Today that is `project_roots`: when a store file is no longer found but still
+  exists, its sessions leave the Index, except those that were already removed (nothing could bring
+  them back).
+- `[index] subagents = false` excludes nothing from indexing: it hides subagent sessions at query
+  time. It never marks a session removed, and a subagent session stays hidden, removed or not. The
+  cleanup and the removed count cover every removed session, hidden ones included.
+- Not removed: sessions of a store file aigrep can't read (no permission, a failed snapshot copy, a
+  format the adapter no longer understands). They stay as they are, under `delete` too, and every
+  rescan tries the file again.
+- A store folder that is missing (an unmounted drive) looks like a deleted one: under `keep` its
+  sessions are removed until it is back; under `delete` they go, and are indexed again once it is back.
 - A removed session that a store emits again is written as usual and stops being removed.
+- A removed session has one row: the best of its copies. Its other copies are deleted.
 - Store files keep their rows while any of their sessions is kept, so the rescan can tell a file
   that comes back.
 
@@ -84,7 +95,8 @@ without the user's confirmation.
 - One core operation drops every removed session (messages, vectors and store-file rows with them) and
   returns the count. Surfaces: Sources screen action, command palette entry, `aigrep index --prune`.
   Always available (with `delete`, the count is 0). Always confirmed; `--prune --yes` skips the
-  question, and without a terminal `--prune` refuses unless `--yes`.
+  question, and without a terminal `--prune` refuses unless `--yes`. `--prune` rescans first, so
+  sessions removed since the last rescan go too, and asks nothing when there are none.
 - A per-harness reindex in Sources is a rescan: it keeps removed sessions under `keep`.
 
 ### Rebuilds (ADR 0007)

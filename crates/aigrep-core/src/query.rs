@@ -211,6 +211,8 @@ pub struct SessionSummary {
     pub kind: SessionKind,
     pub parent: Option<SessionKey>,
     pub resume_off: Option<String>,
+    /// Its harness no longer keeps it: readable, but neither resumed nor revealed.
+    pub removed: bool,
 }
 
 impl SessionSummary {
@@ -544,8 +546,9 @@ fn required_literals(pattern: &str) -> Vec<String> {
 }
 
 const SESSION_COLS: &str = "s.id, s.harness, s.sid, s.synthetic_id, s.store, s.source_path,
-    s.project, s.title, s.branch, s.models, s.started, s.updated, s.kind, s.parent, s.resume_off";
-const SESSION_COL_COUNT: usize = 15;
+    s.project, s.title, s.branch, s.models, s.started, s.updated, s.kind, s.parent, s.resume_off,
+    s.removed";
+const SESSION_COL_COUNT: usize = 16;
 
 /// Hits a capped query keeps per session (in message order).
 pub const HITS_PER_SESSION: usize = 20;
@@ -1502,6 +1505,7 @@ fn session_matches(facet: &Facet, s: &SessionSummary, now: DateTime<Utc>) -> boo
             .models
             .iter()
             .any(|m| m.to_lowercase().contains(v.as_str())),
+        (FacetKey::Removed, FacetValue::Flag(yes)) => s.removed == *yes,
         _ => false,
     })
 }
@@ -1848,5 +1852,6 @@ fn summary_from_row(r: &Row) -> rusqlite::Result<SessionSummary> {
         },
         parent: key(r.get(13)?),
         resume_off: r.get(14)?,
+        removed: r.get(15)?,
     })
 }

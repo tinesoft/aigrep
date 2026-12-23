@@ -169,6 +169,16 @@ choices!(
 );
 
 choices!(
+    /// `[index] removed`: what a rescan does with removed sessions, the ones their harness no
+    /// longer keeps.
+    Removed {
+        #[default]
+        Keep = "keep",
+        Delete = "delete",
+    }
+);
+
+choices!(
     /// `[actions] pane`: where `w` opens a new pane; auto keeps the detection order.
     Pane {
         #[default]
@@ -282,6 +292,8 @@ pub struct Index {
     pub subagents: bool,
     #[serde(default, deserialize_with = "or_default")]
     pub location: IndexLocation,
+    #[serde(default, deserialize_with = "or_default")]
+    pub removed: Removed,
 }
 
 impl Default for Index {
@@ -290,6 +302,7 @@ impl Default for Index {
             watch: true,
             subagents: true,
             location: IndexLocation::default(),
+            removed: Removed::default(),
         }
     }
 }

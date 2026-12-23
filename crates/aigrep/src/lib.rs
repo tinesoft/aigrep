@@ -18,7 +18,7 @@ use std::process::ExitCode;
 use aigrep_core::hook::{self, Shell};
 use aigrep_core::semantic;
 use aigrep_core::{tokenize, Aigrep, Env, Error, MatchMode, Query, RescanSummary, TokenKind};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 
 /// Search, read and resume past AI coding sessions across multiple AI harnesses.
 #[derive(Debug, Parser)]
@@ -67,6 +67,7 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Run one incremental rescan of every store, then exit.
+    #[command(group = ArgGroup::new("asks").args(["semantic", "prune"]).multiple(true))]
     Index {
         /// Delete the index and rebuild it from scratch.
         #[arg(long)]
@@ -79,9 +80,13 @@ enum Command {
         /// or a model file you fetched yourself (a tar, or a folder), used without the network.
         #[arg(long, value_name = "english|multilingual|PATH", requires = "semantic")]
         semantic_model: Option<String>,
-        /// Download without asking (for scripts). Without a terminal and without `--yes`,
-        /// nothing is downloaded.
-        #[arg(long, requires = "semantic")]
+        /// Drop every removed session (one its harness no longer keeps) from the index, once
+        /// you confirm.
+        #[arg(long, conflicts_with_all = ["rebuild", "semantic", "no_semantic"])]
+        prune: bool,
+        /// Download (`--semantic`) or drop (`--prune`) without asking, for scripts. Without a
+        /// terminal and without `--yes`, both refuse.
+        #[arg(long, requires = "asks")]
         yes: bool,
         /// Turn semantic search off: delete the Semantic model and every vector.
         #[arg(long, conflicts_with = "semantic")]
@@ -139,6 +144,9 @@ pub fn run() -> ExitCode {
                 yes,
                 ..
             } => index_semantic(*rebuild, semantic_model.as_deref(), *yes),
+            Command::Index {
+                prune: true, yes, ..
+            } => index_prune(*yes),
             Command::Index { rebuild, .. } => index(*rebuild),
             Command::Init { shell } => init(shell),
             Command::Sources { json } => sources(*json),
@@ -289,6 +297,35 @@ fn index(rebuild: bool) -> Result<(), Failure> {
         Some(status) if rebuild => embed_and_report(&mut core, &line, &status.model)?,
         _ => println!("{line}"),
     }
+    Ok(())
+}
+
+/// `index --prune`: brings the index up to date, then drops its removed sessions once the user
+/// confirms. Without a terminal to ask on, it refuses unless `yes`.
+fn index_prune(yes: bool) -> Result<(), Failure> {
+    if !yes && !io::stdin().is_terminal() {
+        return Err(Failure::InvalidQuery(
+            "not dropping removed sessions without your consent: run it in a terminal, or add --yes"
+                .into(),
+        ));
+    }
+    let mut core = Aigrep::open(env())?;
+    println!("{}", update_index(&mut core, false)?);
+    let removed = core.removed_count()?;
+    if removed > 0 && !yes {
+        let mut err = io::stderr().lock();
+        writeln!(
+            err,
+            "their harness no longer keeps them: once dropped, aigrep can't index them again"
+        )?;
+        let sessions = headless::count(removed, "removed session");
+        let question = format!("Drop {sessions} from the index?");
+        if !download::ask(&question, &mut io::stdin().lock(), &mut err)? {
+            return Err(Failure::Other("nothing dropped".into()));
+        }
+    }
+    let dropped = headless::count(core.prune_removed()?, "removed session");
+    println!("pruned · {dropped} dropped from the index");
     Ok(())
 }
 
@@ -479,7 +516,7 @@ fn index_no_semantic() -> Result<(), Failure> {
 
 fn describe(s: &RescanSummary) -> String {
     format!(
-        "{} files read · {} sessions written · {} removed",
-        s.files_read, s.sessions_written, s.sessions_removed
+        "{} files read · {} sessions written · {} removed kept · {} deleted",
+        s.files_read, s.sessions_written, s.sessions_kept, s.sessions_deleted
     )
 }

@@ -71,8 +71,9 @@ impl Aigrep {
         })
     }
 
-    /// Brings the index in step with the stores: re-reads only the store files that changed and
-    /// removes what the stores no longer hold. Reports progress after each commit.
+    /// Brings the index in step with the stores: re-reads only the store files that changed, and
+    /// keeps or deletes the removed sessions as `config.toml`'s `[index] removed` says, read at
+    /// each rescan. Reports progress after each commit.
     pub fn rescan(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
         self.index.rescan(
             self.adapters,
@@ -144,6 +145,17 @@ impl Aigrep {
     pub fn rebuild(&mut self, on_progress: &mut dyn FnMut(IndexProgress)) -> Result<RescanSummary> {
         self.index.reset()?;
         self.rescan(on_progress)
+    }
+
+    /// How many removed sessions the index holds, the ones [`Aigrep::prune_removed`] drops.
+    pub fn removed_count(&self) -> Result<usize> {
+        index::removed_count(&self.index.conn)
+    }
+
+    /// Drops every removed session from the index, with its messages and vectors, whatever
+    /// `[index] removed` says. Returns how many.
+    pub fn prune_removed(&mut self) -> Result<usize> {
+        self.index.prune_removed()
     }
 
     /// Runs a query. Invalid tokens are ignored; only an invalid regex is an error.
@@ -345,14 +357,14 @@ impl Aigrep {
     }
 
     /// Re-reads `session` from its store file, unredacted and uncapped (SQLite stores from a
-    /// fresh snapshot copy). `None` when the store file, or the session in it, is gone. Nothing
-    /// read here is written anywhere.
+    /// fresh snapshot copy). `None` for a removed session, and when the store file, or the
+    /// session in it, is gone. Nothing read here is written anywhere.
     pub fn reveal(&self, session: &SessionSummary) -> Result<Option<Transcript>> {
         let key = &session.key;
         let Some(adapter) = self.adapters.iter().find(|a| a.info().id == key.harness) else {
             return Ok(None);
         };
-        if !session.source_path.exists() {
+        if session.removed || !session.source_path.exists() {
             return Ok(None);
         }
         let Some(file) = adapter
