@@ -1,10 +1,12 @@
 //! What a rebuild would drop (ADR 0007): the format of an index file, how many removed sessions
-//! an index of any format holds, and their export as Markdown.
+//! an index of any format holds, and their export as Markdown. Those are the sessions marked
+//! removed, and the ones whose store files vanished since the last rescan: [`Holdings::sort`]
+//! decides, for the count, the launch modal and the export alike.
 //!
 //! An index of another format is read without touching it. Opening it normally, even read-only,
 //! creates or checkpoints its `-wal` and `-shm` files.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -15,17 +17,19 @@ use std::time::Duration;
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row};
 
 use crate::adapters::snapshot::{sidecar, Snapshot};
+use crate::adapters::{read_store, Adapter, Collect};
+use crate::config::{Config, Removed};
 use crate::export::{self, ExportOptions};
-use crate::index::{file_key, removed_count, Key};
+use crate::index::{file_key, path_text, rescan_key, schema_of, Key, FIRST_SCHEMA_WITH_REMOVED};
 use crate::model::{HarnessId, Message, Role, SessionKey, SessionKind};
 use crate::query::{time, SessionSummary};
-use crate::{Error, Result};
+use crate::{Env, Error, Result};
 
 /// What a refused rebuild would have dropped from the index for good.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AtStake {
-    /// This many removed sessions (at least one). [`crate::Aigrep::export_removed`] writes them
-    /// out first.
+    /// This many removed sessions (at least one), whether or not a rescan has marked them yet.
+    /// [`crate::Aigrep::export_removed`] writes them out first.
     Removed(usize),
     /// The index is damaged, so nobody can tell whether it holds removed sessions; says why.
     Unreadable(String),
@@ -56,7 +60,7 @@ impl fmt::Display for AtStake {
 pub struct RemovedSessions {
     /// How many removed sessions each harness has, most first; none without one.
     pub by_harness: Vec<(HarnessId, usize)>,
-    /// How many sessions the index holds that weren't removed at the last rescan.
+    /// How many sessions the index holds that aren't removed ones.
     pub others: usize,
     /// The name an export gives the removed session updated last.
     pub file_name: Option<String>,
@@ -99,8 +103,8 @@ impl Format {
 
 /// [`Error::WouldDropRemoved`] when the index at `path`, of another format, holds removed
 /// sessions or is too damaged to tell. Leaves the index and its sidecar files as they are.
-pub(crate) fn check_other_format(path: &Path) -> Result<()> {
-    read_untouched(path, check)
+pub(crate) fn check_other_format(path: &Path, env: &Env, adapters: &[&dyn Adapter]) -> Result<()> {
+    read_untouched(path, Holdings::read)?.check(env, adapters)
 }
 
 /// Runs `read` on the index at `path`, leaving the index and its sidecar files as they are.
@@ -122,10 +126,139 @@ fn read_untouched<T>(path: &Path, read: impl Fn(&Connection) -> Result<T>) -> Re
 }
 
 /// [`Error::WouldDropRemoved`] when `conn` holds removed sessions, or is too damaged to tell.
-pub(crate) fn check(conn: &Connection) -> Result<()> {
-    match removed_count(conn).map_err(damaged)? {
-        0 => Ok(()),
-        n => Err(Error::WouldDropRemoved(AtStake::Removed(n))),
+pub(crate) fn check(conn: &Connection, env: &Env, adapters: &[&dyn Adapter]) -> Result<()> {
+    Holdings::read(conn)?.check(env, adapters)
+}
+
+/// What an index of any format holds: its sessions, and the store files they were read from.
+#[derive(Default)]
+struct Holdings {
+    /// The rows of the sessions marked removed.
+    marked: HashSet<i64>,
+    /// The others, by harness code and session id.
+    others: HashMap<(String, String), Copies>,
+    /// The rescan key each store file had when it was last read, by harness code and path.
+    files: HashMap<(String, String), Key>,
+}
+
+/// Every copy of one session.
+#[derive(Default)]
+struct Copies {
+    /// The row of the copy aigrep shows.
+    shown: i64,
+    /// The store file of each copy.
+    paths: Vec<String>,
+}
+
+/// The sessions of an index, as a rebuild would treat them.
+struct Sorted {
+    /// The rows of the removed sessions it would drop, which the user is asked about.
+    at_stake: HashSet<i64>,
+    /// How many sessions the stores still hold.
+    others: usize,
+}
+
+impl Holdings {
+    /// Reads only the stable columns that `SCHEMA_VERSION` lists.
+    fn read(conn: &Connection) -> Result<Holdings> {
+        let version = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(damage)?;
+        let marks_removed = schema_of(version) >= FIRST_SCHEMA_WITH_REMOVED;
+        match Self::read_rows(conn, marks_removed) {
+            // A schema older than the first release, without the columns this needs.
+            Err(e) if !marks_removed && lacks_columns(&e) => Ok(Holdings::default()),
+            read => read.map_err(damage),
+        }
+    }
+
+    fn read_rows(conn: &Connection, marks_removed: bool) -> rusqlite::Result<Holdings> {
+        let mut out = Holdings::default();
+        let removed = if marks_removed { "removed" } else { "0" };
+        let mut stmt = conn.prepare(&format!(
+            "SELECT id, harness, sid, visible, source_path, {removed} FROM sessions"
+        ))?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            let id = r.get(0)?;
+            if r.get(5)? {
+                out.marked.insert(id);
+                continue;
+            }
+            let copies = out.others.entry((r.get(1)?, r.get(2)?)).or_default();
+            if copies.paths.is_empty() || r.get(3)? {
+                copies.shown = id;
+            }
+            copies.paths.push(r.get(4)?);
+        }
+        let mut stmt = conn.prepare("SELECT harness, path, mtime, size FROM store_files")?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            out.files
+                .insert((r.get(0)?, r.get(1)?), (r.get(2)?, r.get(3)?));
+        }
+        Ok(out)
+    }
+
+    fn check(&self, env: &Env, adapters: &[&dyn Adapter]) -> Result<()> {
+        match self.sort(env, adapters).at_stake.len() {
+            0 => Ok(()),
+            n => Err(Error::WouldDropRemoved(AtStake::Removed(n))),
+        }
+    }
+
+    fn sort(&self, env: &Env, adapters: &[&dyn Adapter]) -> Sorted {
+        let vanished = self.vanished(env, adapters);
+        let others = self.others.len() - vanished.len();
+        let mut at_stake = self.marked.clone();
+        // Under `delete` the next rescan drops vanished sessions without asking, so a rebuild
+        // may too.
+        if Config::read(env).index.removed == Removed::Keep {
+            at_stake.extend(vanished);
+        }
+        Sorted { at_stake, others }
+    }
+
+    /// The shown rows of the sessions whose every store file is gone, unless a store holds them
+    /// in another file by now (moved, archived, migrated). A store file that still exists keeps
+    /// its sessions out of this, whether or not an adapter finds it: a setting may exclude it.
+    fn vanished(&self, env: &Env, adapters: &[&dyn Adapter]) -> Vec<i64> {
+        let mut lost: HashMap<&str, HashMap<&str, &Copies>> = HashMap::new();
+        for ((harness, sid), copies) in &self.others {
+            // An error (a folder that can't be entered) says nothing: a rescan leaves those alone.
+            let gone = |p: &String| matches!(Path::new(p).try_exists(), Ok(false));
+            if copies.paths.iter().all(gone) {
+                lost.entry(harness).or_default().insert(sid, copies);
+            }
+        }
+        for adapter in adapters {
+            let code = adapter.info().id.code();
+            let Some(lost) = lost.get_mut(code) else {
+                continue;
+            };
+            let files = adapter.discover(env);
+            // The index holds paths as lossy text: one that isn't UTF-8 only seems gone.
+            let found: HashSet<String> = files.iter().map(|f| path_text(&f.path)).collect();
+            lost.retain(|_, copies| !copies.paths.iter().any(|p| found.contains(p)));
+            for file in &files {
+                if lost.is_empty() {
+                    break;
+                }
+                // Unchanged since the index read it, so it holds none of them.
+                let known = self.files.get(&(code.into(), path_text(&file.path)));
+                if known.is_some() && known == rescan_key(file).as_ref() {
+                    continue;
+                }
+                let mut sink = Collect::default();
+                read_store(*adapter, file, env, &mut sink);
+                for session in &sink.sessions {
+                    lost.remove(session.key.id.as_str());
+                }
+            }
+        }
+        lost.values()
+            .flat_map(|sessions| sessions.values().map(|copies| copies.shown))
+            .collect()
     }
 }
 
@@ -147,6 +280,13 @@ fn damage(e: rusqlite::Error) -> Error {
         }
         Some(_) => Error::Index(e),
     }
+}
+
+/// Whether a query named a table or a column that isn't there.
+fn lacks_columns(e: &rusqlite::Error) -> bool {
+    use rusqlite::Error::{SqlInputError, SqliteFailure};
+    matches!(e, SqlInputError { error, .. } | SqliteFailure(error, _)
+        if error.code == ErrorCode::Unknown)
 }
 
 /// Opens the file with no lock and no sidecar file, ignoring any WAL: only for a file nobody
@@ -201,46 +341,61 @@ fn keys(path: &Path) -> [Option<Key>; 2] {
 }
 
 /// See [`crate::Aigrep::describe_removed`].
-pub(crate) fn describe_removed(path: &Path) -> Result<RemovedSessions> {
-    read_untouched(path, |conn| {
-        let (counts, others) = counts(conn).map_err(damage)?;
-        let mut by_harness: Vec<(HarnessId, usize)> = HarnessId::ALL
-            .iter()
-            .filter_map(|h| Some((*h, *counts.get(h.code())?)))
-            .collect();
-        by_harness.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+pub(crate) fn describe_removed(
+    path: &Path,
+    env: &Env,
+    adapters: &[&dyn Adapter],
+) -> Result<RemovedSessions> {
+    let Sorted { at_stake, others } = read_untouched(path, Holdings::read)?.sort(env, adapters);
+    let (counts, sessions) = read_untouched(path, |conn| {
+        let counts = by_harness_code(conn, &at_stake).map_err(damage)?;
         // Only an example: what stops it here is reported by the export itself.
-        let sessions = removed_sessions(conn).unwrap_or_default();
-        let newest = sessions.iter().map(|(_, s)| s).max_by_key(|s| s.updated);
-        Ok(RemovedSessions {
-            by_harness,
-            others,
-            file_name: newest.map(export::file_name),
-        })
+        Ok((
+            counts,
+            removed_sessions(conn, &at_stake).unwrap_or_default(),
+        ))
+    })?;
+    let mut by_harness: Vec<(HarnessId, usize)> = HarnessId::ALL
+        .iter()
+        .filter_map(|h| Some((*h, *counts.get(h.code())?)))
+        .collect();
+    by_harness.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    let newest = sessions.iter().map(|(_, s)| s).max_by_key(|s| s.updated);
+    Ok(RemovedSessions {
+        by_harness,
+        others,
+        file_name: newest.map(export::file_name),
     })
 }
 
-/// The removed sessions by harness code, and how many others there are (each copy of a session
-/// has a row). Reads only the stable columns.
-fn counts(conn: &Connection) -> rusqlite::Result<(HashMap<String, usize>, usize)> {
-    let removed = conn
-        .prepare("SELECT harness, COUNT(*) FROM sessions WHERE removed = 1 GROUP BY harness")?
-        .query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?
-        .collect::<rusqlite::Result<_>>()?;
-    let others: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM (SELECT DISTINCT harness, sid FROM sessions WHERE removed = 0)",
-        [],
-        |r| r.get(0),
-    )?;
-    Ok((removed, others as usize))
+/// How many of the sessions at `rows` each harness code has.
+fn by_harness_code(
+    conn: &Connection,
+    rows: &HashSet<i64>,
+) -> rusqlite::Result<HashMap<String, usize>> {
+    let mut counts = HashMap::new();
+    let mut stmt = conn.prepare("SELECT id, harness FROM sessions")?;
+    let mut all = stmt.query([])?;
+    while let Some(r) = all.next()? {
+        if rows.contains(&r.get(0)?) {
+            *counts.entry(r.get(1)?).or_default() += 1;
+        }
+    }
+    Ok(counts)
 }
 
-/// Writes every removed session of the index at `path`, of any format from schema 7 on, to its
-/// own new file in `dir`. See [`crate::Aigrep::export_removed`].
-pub(crate) fn export_removed(path: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
+/// Writes every removed session of the index at `path`, of any format, to its own new file in
+/// `dir`: the very sessions [`AtStake::Removed`] counts. See [`crate::Aigrep::export_removed`].
+pub(crate) fn export_removed(
+    path: &Path,
+    dir: &Path,
+    env: &Env,
+    adapters: &[&dyn Adapter],
+) -> Result<Vec<PathBuf>> {
     let snapshot = settled_snapshot(path)?;
     let conn = Connection::open(snapshot.db()).map_err(damage)?;
-    let sessions = removed_sessions(&conn)?;
+    let at_stake = Holdings::read(&conn)?.sort(env, adapters).at_stake;
+    let sessions = removed_sessions(&conn, &at_stake)?;
     let options = ExportOptions {
         front_matter: true,
         ..ExportOptions::default()
@@ -286,13 +441,19 @@ fn cant_write(path: &Path, source: io::Error) -> Error {
     }
 }
 
-/// The removed sessions, oldest first, by row id. Reads only the stable columns that
-/// `SCHEMA_VERSION` lists; what they don't hold is left empty (the export doesn't show it).
-fn removed_sessions(conn: &Connection) -> Result<Vec<(i64, SessionSummary)>> {
+/// The removed sessions at `rows`, oldest first, each with its row. Reads only the stable columns
+/// that `SCHEMA_VERSION` lists; what they don't hold is left empty (the export doesn't show it).
+fn removed_sessions(conn: &Connection, rows: &HashSet<i64>) -> Result<Vec<(i64, SessionSummary)>> {
+    if rows.is_empty() {
+        return Ok(vec![]);
+    }
     let read = |r: &Row| {
+        if !rows.contains(&r.get(0)?) {
+            return Ok(None);
+        }
         let code: String = r.get(1)?;
         let Some(harness) = HarnessId::from_code(&code) else {
-            return Ok(Err(code));
+            return Ok(Some(Err(code)));
         };
         let session = SessionSummary {
             key: SessionKey {
@@ -313,21 +474,23 @@ fn removed_sessions(conn: &Connection) -> Result<Vec<(i64, SessionSummary)>> {
             resume_off: None,
             removed: true,
         };
-        Ok(Ok((r.get(0)?, session)))
+        Ok(Some(Ok((r.get(0)?, session))))
     };
-    let rows = conn
+    let sessions = conn
         .prepare(
             "SELECT id, harness, sid, project, branch, models, started, updated
-             FROM sessions WHERE removed = 1 ORDER BY started, id",
+             FROM sessions ORDER BY started, id",
         )
         .and_then(|mut stmt| {
             stmt.query_map([], read)?
+                .filter_map(rusqlite::Result::transpose)
                 .collect::<rusqlite::Result<Vec<_>>>()
         })
         .map_err(damage)?;
-    rows.into_iter()
-        .map(|row| {
-            row.map_err(|code| {
+    sessions
+        .into_iter()
+        .map(|session| {
+            session.map_err(|code| {
                 Error::Io(io::Error::other(format!(
                     "can't export the sessions of `{code}`, a harness this aigrep doesn't know: \
                      export them with the aigrep version that indexed them"

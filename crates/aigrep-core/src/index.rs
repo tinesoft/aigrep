@@ -32,20 +32,26 @@ use crate::{Env, Error, Result};
 /// sessions it holds. The index is never migrated.
 ///
 /// To count and export those sessions, `rebuild.rs` reads these columns from an index of any
-/// schema since 7. They are stable: a schema change may add columns, never rename or drop one of
-/// these, or change what it holds (ADR 0007).
+/// schema since 4, the first one released. They are stable: a schema change may add columns, never
+/// rename or drop one of these, or change what it holds (ADR 0007).
 /// - `sessions`: `id`, `harness`, `sid`, `project`, `branch`, `models`, `started`, `updated`,
-///   `removed`
+///   `visible`, `source_path`, and `removed` (since schema 7)
 /// - `messages`: `session`, `idx`, `role`, `ts`, `text`, `lang`, `files`
+/// - `store_files`: `harness`, `path`, `mtime`, `size`
 const SCHEMA_VERSION: i32 = 7;
 
 /// The schema that added `sessions.removed`.
-const FIRST_SCHEMA_WITH_REMOVED: i32 = 7;
+pub(crate) const FIRST_SCHEMA_WITH_REMOVED: i32 = 7;
 
 /// What `PRAGMA user_version` holds: the schema version and the redaction ruleset, so that a
 /// change to either rebuilds the index.
 fn format_version(schema: i32, ruleset: u32) -> i32 {
     (schema << 20) | (ruleset & 0xF_FFFF) as i32
+}
+
+/// The schema version in a `PRAGMA user_version`.
+pub(crate) fn schema_of(version: i32) -> i32 {
+    version >> 20
 }
 
 /// The address space each connection may map of the index file.
@@ -270,11 +276,13 @@ struct FileRead {
 }
 
 impl Index {
-    /// Opens the index in `dir`, creating it, or replacing one of another format. An index that
-    /// holds removed sessions, or too damaged to tell, is only replaced when `drop_removed`:
-    /// else [`crate::Error::WouldDropRemoved`], and its files stay byte-identical.
-    pub(crate) fn open(dir: &Path, drop_removed: bool) -> Result<Self> {
-        fs::create_dir_all(dir)?;
+    /// Opens the index `env` locates, creating it, or replacing one of another format. An index
+    /// that holds removed sessions (marked, or vanished from the stores of `adapters` since), or
+    /// too damaged to tell, is only replaced when `drop_removed`: else
+    /// [`crate::Error::WouldDropRemoved`], and its files stay byte-identical.
+    pub(crate) fn open(env: &Env, adapters: &[&dyn Adapter], drop_removed: bool) -> Result<Self> {
+        let dir = env.index_dir();
+        fs::create_dir_all(&dir)?;
         let path = dir.join("index.db");
         let version = match Format::of(&path)? {
             Format::Missing => return Self::create(path, IndexState::Created),
@@ -288,9 +296,8 @@ impl Index {
             }
         };
         if version != format_version(SCHEMA_VERSION, ruleset_version()) {
-            // Older schemas never kept a removed session.
-            if !drop_removed && version >> 20 >= FIRST_SCHEMA_WITH_REMOVED {
-                rebuild::check_other_format(&path)?;
+            if !drop_removed {
+                rebuild::check_other_format(&path, env, adapters)?;
             }
             return Self::create(path, IndexState::Rebuilt);
         }
@@ -668,7 +675,7 @@ fn create(path: &Path) -> Result<Connection> {
 
 /// The file's own (mtime, size). A SQLite store's key also covers its `-wal` file, where the
 /// latest rows sit until a checkpoint: the newest mtime and the summed sizes.
-fn rescan_key(file: &StoreFile) -> Option<Key> {
+pub(crate) fn rescan_key(file: &StoreFile) -> Option<Key> {
     let mut key = file_key(&file.path)?;
     if file.sqlite {
         if let Some((mtime, size)) = file_key(&sidecar(&file.path, "-wal")) {
@@ -687,7 +694,7 @@ pub(crate) fn file_key(path: &Path) -> Option<Key> {
     ))
 }
 
-fn path_text(path: &Path) -> String {
+pub(crate) fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 

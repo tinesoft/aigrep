@@ -1062,6 +1062,8 @@ fn yes_and_prune_only_go_with_what_they_confirm() {
         let (out, _home) = aigrep_on_fixture(&["index", "--prune", other]);
         assert_eq!(out.status.code(), Some(2), "{other}");
     }
+    let (out, _home) = aigrep_on_fixture(&["index", "--rebuild", "--prune", "--semantic", "--yes"]);
+    assert_eq!(out.status.code(), Some(2));
 }
 
 impl RemovedSession {
@@ -1252,5 +1254,97 @@ fn the_tui_asks_at_launch_before_a_rebuild_drops_removed_sessions() {
         .collect();
     assert_eq!(kept.len(), 1);
     assert!(std::fs::read_to_string(&kept[0]).unwrap().contains(GONE));
+    assert!(m.removed().is_empty());
+}
+
+#[test]
+fn yes_with_semantic_confirms_only_the_download() {
+    let model = tiny_model();
+    let model = model.to_str().unwrap();
+    let m = RemovedSession::of_another_format();
+    let before = m.index_files();
+    // The local model first: a regression fails there, before it can download anything.
+    let refused: [&[&str]; 3] = [
+        &["index", "--semantic", "--semantic-model", model, "--yes"],
+        &["index", "--semantic", "--yes"],
+        &["index", "--semantic", "--semantic-model", model],
+    ];
+    for args in refused {
+        let out = m.run(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        for part in ["1 removed session ", "add --rebuild --yes"] {
+            assert!(stderr.contains(part), "{args:?}: {stderr}");
+        }
+        assert!(m.index_files() == before, "{args:?} changed the index");
+    }
+
+    // `--rebuild` says what `--yes` agrees to.
+    let out = m.run(&[
+        "index",
+        "--semantic",
+        "--semantic-model",
+        model,
+        "--rebuild",
+        "--yes",
+    ]);
+    assert!(out.status.success(), "{out:?}");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("dropping 1 removed session"), "{stderr}");
+    assert!(m.removed().is_empty());
+}
+
+#[test]
+fn semantic_yes_needs_no_more_when_a_rebuild_drops_nothing() {
+    let model = tiny_model();
+    let m = RemovedSession::new();
+    assert!(m.run(&["index", "--prune", "--yes"]).status.success());
+    m.change_format();
+    let out = m.run(&[
+        "index",
+        "--semantic",
+        "--semantic-model",
+        model.to_str().unwrap(),
+        "--yes",
+    ]);
+    assert!(out.status.success(), "{out:?}");
+}
+
+#[test]
+fn a_session_vanished_since_the_last_rescan_counts_for_a_new_format() {
+    let m = RemovedSession::new();
+    m.change_format();
+    let before = m.index_files();
+    let out = m.run(&["index"]);
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("1 removed session "), "{stderr}");
+    assert!(m.index_files() == before);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn semantic_yes_on_a_terminal_still_asks_before_dropping_removed_sessions() {
+    let model = tiny_model();
+    let args = format!(
+        "index --semantic --semantic-model '{}' --yes",
+        model.display()
+    );
+    let m = RemovedSession::of_another_format();
+    let before = m.index_files();
+    let Some((code, screen)) = m.on_a_terminal(&args, "q\n") else {
+        return;
+    };
+    assert_eq!(code, 1, "{screen}");
+    assert!(screen.contains("nothing rebuilt"), "{screen}");
+    assert!(m.index_files() == before);
+
+    // An empty folder answer takes the suggested one, the launch modal's.
+    let (code, screen) = m.on_a_terminal(&args, "e\n\n").unwrap();
+    assert_eq!(code, 0, "{screen}");
+    assert!(screen.contains("[~/Downloads/aigrep-removed]"), "{screen}");
+    let kept = std::fs::read_dir(m.home.path().join("Downloads/aigrep-removed")).unwrap();
+    assert_eq!(kept.count(), 1);
     assert!(m.removed().is_empty());
 }

@@ -82,6 +82,14 @@ impl Launch {
         env(&self.home, &self.aigrep_home)
     }
 
+    /// Asks again, as the next launch does.
+    fn relaunch(&mut self) {
+        let Err(Error::WouldDropRemoved(at_stake)) = Aigrep::open(self.env()) else {
+            panic!("the index opens");
+        };
+        self.prompt = RebuildPrompt::new(self.env(), at_stake, &Config::default(), true).unwrap();
+    }
+
     fn at_stake(&self) -> RemovedSessions {
         Aigrep::describe_removed(&self.env()).unwrap()
     }
@@ -255,6 +263,30 @@ fn export_writes_every_removed_session_then_rebuilds() {
         l.index_files() == before,
         "the prompt itself rebuilds nothing"
     );
+}
+
+#[test]
+fn sessions_that_vanished_since_the_last_rescan_are_counted_and_exported() {
+    let mut l = Launch::new();
+    let before = l.at_stake();
+    fs::remove_dir_all(l.home.path().join(".claude/projects")).unwrap();
+    l.relaunch();
+
+    let now = l.at_stake();
+    let total: usize = now.by_harness.iter().map(|(_, n)| n).sum();
+    let vanished = total - before.by_harness.iter().map(|(_, n)| n).sum::<usize>();
+    assert!(vanished > 0);
+    assert_eq!(now.others, before.others - vanished);
+    let screen = l.screen();
+    for part in [
+        format!("rebuilding drops {total} removed sessions"),
+        format!("rebuilt    {} sessions, read again", now.others),
+    ] {
+        assert!(screen.contains(&part), "no {part:?} in:\n{screen}");
+    }
+
+    assert!(matches!(l.export_to("~/kept"), Answer::Rebuild(_)));
+    assert_eq!(files_in(&l.home.path().join("kept")), total);
 }
 
 #[test]

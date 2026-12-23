@@ -112,24 +112,37 @@ without the user's confirmation.
 - No removed sessions: rebuild silently, as today.
 - Some: the caller decides. The interactive TUI shows a launch modal (export first / rebuild / quit).
   `aigrep index --rebuild` and every other headless command ask the same on a terminal. `--yes`
-  confirms, and each of them takes it (a search, `--file`, `sources`, `index` with any option).
+  confirms, and each of them takes it (a search, `--file`, `sources`, `index`). The exception is
+  `aigrep index --semantic --yes`: there `--yes` agrees to the model download only, so the command
+  still asks, or refuses and says to add `--rebuild --yes`. With `--rebuild`, `--yes` agrees to both.
+  `--prune` goes with neither.
   Without a terminal and without `--yes` they refuse, exit non-zero and leave the Index untouched.
   `aigrep-mcp` always refuses.
-- An Index older than removed sessions (schema 6 and older) holds none: rebuild silently.
+- The sessions a rebuild would drop are those marked removed, and those that vanished since the last
+  rescan: every store file of theirs is gone. The count, the launch modal and the export use the
+  same set. A vanished session that a store now holds in another file (moved, archived, migrated)
+  isn't one of them: aigrep reads the harness's new and changed store files to tell. Nor is a
+  session whose store file still exists, whatever the settings exclude.
+- Under `removed = "delete"` vanished sessions aren't counted or exported: the next rescan would drop
+  them without asking, so a rebuild may too. Those already marked removed still are, until a rescan
+  drops them.
+- An Index older than removed sessions (schema 6 and older) marks none, but its vanished sessions
+  count and export the same way. One from before the first release (schema 4), without the columns
+  that takes, rebuilds silently.
 - An Index too damaged to tell whether it holds removed sessions never counts as one without: it is
   refused the same way, saying it can't be read, and there is nothing to export. Confirming rebuilds
   it. Any other failure to read it (another aigrep writing to it, no permission, a full disk) is a
   plain error to retry, and leaves it untouched.
-- `aigrep index --rebuild` counts sessions removed since the last rescan too: when the Index holds no
-  removed session, it rescans, then looks again. An Index of another format can't be rescanned, so
-  only the sessions it already marks removed count.
+- `aigrep index --rebuild` rescans first when the Index marks no session removed, which also finds the
+  sessions cut from a store file that still exists. An Index of another format can't be rescanned:
+  there such sessions don't count until a rescan has marked them.
 - Changing `[index] location` deletes no Index: the next launch opens the one at the new place, under
   the same guard, and the one left behind keeps its removed sessions.
 - Export writes one Markdown file per removed session (the existing export, redacted, with front
   matter) into a folder the user picks, before the rebuild runs. It redacts again with the current
   ruleset and never overwrites a file. A failed export stops the rebuild.
-- Reading the old Index: what counting and export read (the removed state, and the session and
-  message columns the export uses) stays stable across schema versions. A schema change may add to
+- Reading the old Index: what counting and export read (the removed state, and the session,
+  message and store-file columns they use) stays stable across schema versions. A schema change may add to
   it, never rename or drop it, so the export works whatever changed the format.
 
 ### Surfaces
@@ -153,7 +166,7 @@ without the user's confirmation.
   `keep` to `delete`, cleanup counts.
 - Rebuild guard: an Index with a bumped format version and removed sessions is refused by a
   non-interactive open and left byte-identical; with `--yes` it rebuilds; with none removed it
-  rebuilds silently.
+  rebuilds silently. The same with vanished sessions, on the current schema and on schema 6.
 - TUI through its test harness: marks, disabled resume/reveal, cleanup confirmation, launch modal.
 - MCP: a tool call against a guarded Index returns the error; `removed` appears in results.
 

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use aigrep_core::{Aigrep, AtStake, Error, HarnessId, IndexState};
 use common::lines::{found, pair, LinesHome};
-use common::manifest;
+use common::{manifest, Fixture};
 use rusqlite::Connection;
 
 /// One schema version up, in `PRAGMA user_version`.
@@ -234,16 +234,22 @@ fn exports_never_share_a_name_nor_overwrite_a_file() {
 /// Holds only what counting and exporting may read, as `SCHEMA_VERSION`'s comment lists it.
 const STABLE: &str = "
 CREATE TABLE sessions (id INTEGER PRIMARY KEY, harness TEXT, sid TEXT, project TEXT, branch TEXT,
-    models TEXT, started INTEGER, updated INTEGER, removed INTEGER);
+    models TEXT, started INTEGER, updated INTEGER, removed INTEGER, visible INTEGER,
+    source_path TEXT);
+CREATE TABLE store_files (harness TEXT, path TEXT, mtime INTEGER, size INTEGER);
 CREATE TABLE messages (session INTEGER, idx INTEGER, role TEXT, ts INTEGER, text TEXT, lang TEXT,
     files TEXT);
 INSERT INTO sessions VALUES
-    (1, 'cla', 'gone', '/tmp/demo', 'main', '[\"opus\"]', 1793534400000, 1793534400000, 1),
-    (2, 'cla', 'here', NULL, NULL, '[]', 1793534400000, 1793534400000, 0);
+    (1, 'cla', 'gone', '/tmp/demo', 'main', '[\"opus\"]', 1793534400000, 1793534400000, 1, 1,
+     '/no/such/gone.jsonl'),
+    (2, 'cla', 'here', NULL, NULL, '[]', 1793534400000, 1793534400000, 0, 1, '/'),
+    (3, 'cla', 'vanished', NULL, NULL, '[]', 1793534400000, 1793534400000, 0, 1,
+     '/no/such/vanished.jsonl');
 INSERT INTO messages VALUES
     (1, 1, 'code', NULL, 'let x = 1;', 'rust', '[\"src/a.rs\"]'),
     (1, 0, 'user', 1793534400000,
-     'use ghp_bY6eNZV0oEhTzxePtzPeV0RFSWNAO9kndyTZ please', NULL, '[]');
+     'use ghp_bY6eNZV0oEhTzxePtzPeV0RFSWNAO9kndyTZ please', NULL, '[]'),
+    (3, 0, 'user', 1793534400000, 'still here', NULL, '[]');
 ";
 
 #[test]
@@ -273,11 +279,14 @@ fn counting_and_exporting_read_only_the_stable_columns_and_redact_again() {
         .unwrap();
     drop(old);
 
-    assert_eq!(at_stake(home.try_open()), AtStake::Removed(1));
+    assert_eq!(at_stake(home.try_open()), AtStake::Removed(2));
     let out = tempfile::TempDir::new().unwrap();
     let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
     let text = fs::read_to_string(&files[0]).unwrap();
-    assert_eq!(files.len(), 1);
+    assert_eq!(files.len(), 2);
+    assert!(fs::read_to_string(&files[1])
+        .unwrap()
+        .contains("still here"));
     for part in [
         "project: \"/tmp/demo\"\nmodel: \"opus\"\nbranch: \"main\"\n",
         aigrep_core::REDACTION_MARK,
@@ -294,12 +303,14 @@ fn a_refused_index_says_what_a_rebuild_drops_and_reads_again() {
     let home = LinesHome::new();
     let old = Connection::open(db(&home)).unwrap();
     old.execute_batch(STABLE).unwrap();
-    // `here` has two copies, `later` is the removed session updated last.
+    // `here` has two copies; `later-than-all`, the session updated last, vanished.
     old.execute_batch(
         "INSERT INTO sessions VALUES
-            (3, 'cla', 'here', NULL, NULL, '[]', 1793534400000, 1793534400000, 0),
-            (4, 'cdx', 'x1', NULL, NULL, '[]', 1793534400000, 1793534400000, 1),
-            (5, 'cdx', 'later-than-all', '/tmp/api', NULL, '[]', 1793534400000, 1793707200000, 1);",
+            (4, 'cla', 'here', NULL, NULL, '[]', 1793534400000, 1793534400000, 0, 0, '/'),
+            (5, 'cdx', 'x1', NULL, NULL, '[]', 1793534400000, 1793534400000, 1, 1, '/no/x1'),
+            (6, 'cdx', 'x2', NULL, NULL, '[]', 1793534400000, 1793534400000, 0, 1, '/no/x2'),
+            (7, 'cdx', 'later-than-all', '/tmp/api', NULL, '[]', 1793534400000, 1793707200000,
+             0, 1, '/no/later');",
     )
     .unwrap();
     old.pragma_update(None, "user_version", 9 * NEXT_SCHEMA)
@@ -311,7 +322,7 @@ fn a_refused_index_says_what_a_rebuild_drops_and_reads_again() {
 
     assert_eq!(
         at_stake.by_harness,
-        [(HarnessId::Cdx, 2), (HarnessId::Cla, 1)]
+        [(HarnessId::Cdx, 3), (HarnessId::Cla, 2)]
     );
     assert_eq!(at_stake.others, 1);
     assert_eq!(
@@ -330,4 +341,184 @@ fn an_export_says_which_file_it_cannot_write() {
         Err(Error::CantWrite { path, .. }) => assert_eq!(path, out),
         other => panic!("{other:?}"),
     }
+}
+
+/// Each session indexed from the store file named, in an index of another format since.
+fn home_of_another_format(files: &[(&str, &str)]) -> LinesHome {
+    let home = LinesHome::new();
+    for (file, id) in files {
+        home.write(file, &[(id, "alpha")]);
+    }
+    home.open().rescan(&mut |_| {}).unwrap();
+    bump(&db(&home), 1);
+    home
+}
+
+/// Turns the index into one of schema 6, which had no removed sessions.
+fn before_removed_sessions(db: &Path) {
+    let conn = Connection::open(db).unwrap();
+    conn.execute_batch(
+        "DROP INDEX sessions_removed;
+         ALTER TABLE sessions DROP COLUMN removed;
+         ALTER TABLE store_files DROP COLUMN gone;",
+    )
+    .unwrap();
+    drop(conn);
+    bump(db, -NEXT_SCHEMA);
+}
+
+#[test]
+fn sessions_whose_store_file_vanished_since_the_last_rescan_count_and_export_too() {
+    let home = home_with_a_removed_session();
+    bump(&db(&home), 1);
+    home.remove("new/b.txt");
+    let before = manifest(home.fx.aigrep_home.path());
+
+    assert_eq!(at_stake(home.try_open()), AtStake::Removed(2));
+    let out = tempfile::TempDir::new().unwrap();
+    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    assert_eq!(files.len(), 2);
+    assert_eq!(manifest(home.fx.aigrep_home.path()), before);
+}
+
+#[test]
+fn an_index_older_than_removed_sessions_is_refused_over_vanished_ones() {
+    let home = LinesHome::new();
+    home.write("new/a.txt", &[("s1", "alpha")]);
+    home.write("new/b.txt", &[("s2", "bravo")]);
+    home.open().rescan(&mut |_| {}).unwrap();
+    before_removed_sessions(&db(&home));
+    home.remove("new/a.txt");
+    let before = manifest(home.fx.aigrep_home.path());
+
+    assert_eq!(at_stake(home.try_open()), AtStake::Removed(1));
+    let out = tempfile::TempDir::new().unwrap();
+    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    assert_eq!(files.len(), 1);
+    assert!(fs::read_to_string(&files[0]).unwrap().contains("alpha"));
+    assert_eq!(manifest(home.fx.aigrep_home.path()), before);
+
+    // Damaged, nobody can tell.
+    let mut bytes = fs::read(db(&home)).unwrap();
+    bytes[100..].fill(0xA5);
+    fs::write(db(&home), bytes).unwrap();
+    assert!(matches!(at_stake(home.try_open()), AtStake::Unreadable(_)));
+}
+
+#[test]
+fn a_session_with_another_copy_in_a_store_is_not_at_stake() {
+    let home = home_of_another_format(&[("new/a.txt", "s1"), ("old/a.txt", "s1")]);
+    home.remove("new/a.txt");
+    assert_eq!(home.open().state(), IndexState::Rebuilt);
+}
+
+#[test]
+fn a_session_moved_to_another_store_file_is_not_at_stake() {
+    // To a file the index doesn't know, then into one it does.
+    for to in ["old/moved.txt", "new/b.txt"] {
+        let home = home_of_another_format(&[("new/a.txt", "s1"), ("new/b.txt", "s2")]);
+        home.remove("new/a.txt");
+        home.write(to, &[("s2", "alpha"), ("s1", "alpha")]);
+        let stores = manifest(&home.path(""));
+        assert_eq!(home.open().state(), IndexState::Rebuilt, "{to}");
+        assert_eq!(manifest(&home.path("")), stores);
+    }
+}
+
+#[test]
+fn a_vanished_session_with_several_copies_counts_and_exports_once() {
+    let home = home_of_another_format(&[("new/a.txt", "s1"), ("old/a.txt", "s1")]);
+    home.remove("new/a.txt");
+    home.remove("old/a.txt");
+    assert_eq!(at_stake(home.try_open()), AtStake::Removed(1));
+    let out = tempfile::TempDir::new().unwrap();
+    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    assert_eq!(files.len(), 1);
+}
+
+#[test]
+fn under_removed_delete_vanished_sessions_are_not_at_stake() {
+    // The next rescan would drop them without asking: the user asked for a mirror.
+    let home = home_of_another_format(&[("new/a.txt", "s1")]);
+    home.config("[index]\nremoved = \"delete\"\n");
+    home.remove("new/a.txt");
+    assert_eq!(home.open().state(), IndexState::Rebuilt);
+}
+
+#[test]
+fn a_rebuild_adds_vanished_sessions_to_the_ones_already_marked() {
+    let home = home_with_a_removed_session();
+    let mut core = home.open();
+    home.remove("new/b.txt");
+    assert_eq!(at_stake(core.rebuild(&mut |_| {})), AtStake::Removed(2));
+    let out = tempfile::TempDir::new().unwrap();
+    let files = Aigrep::export_removed(&home.fx.env(), out.path()).unwrap();
+    assert_eq!(files.len(), 2);
+}
+
+#[test]
+fn no_session_of_any_harness_is_at_stake_while_its_store_file_is_there() {
+    let fx = Fixture::all();
+    Aigrep::open(fx.env()).unwrap().rescan(&mut |_| {}).unwrap();
+    let index = fx.aigrep_home.path().join("index.db");
+    bump(&index, 1);
+    let stores = manifest(fx.home.path());
+    assert_eq!(Aigrep::open(fx.env()).unwrap().state(), IndexState::Rebuilt);
+    assert_eq!(manifest(fx.home.path()), stores);
+}
+
+#[test]
+fn a_codex_session_archived_since_the_last_rescan_is_not_at_stake() {
+    let fx = Fixture::empty();
+    let codex = fx.home.path().join(".codex");
+    let live = codex.join("sessions/2026/11/01");
+    fs::create_dir_all(&live).unwrap();
+    fs::create_dir_all(codex.join("archived_sessions")).unwrap();
+    let name = "rollout-2026-11-01T10-00-00-33333333-3333-4333-8333-333333333333.jsonl";
+    fs::write(
+        live.join(name),
+        concat!(
+            r#"{"timestamp":"2026-11-01T10:00:00Z","type":"session_meta","payload":{"id":"33333333-3333-4333-8333-333333333333","timestamp":"2026-11-01T10:00:00Z","cwd":"/tmp/demo"}}"#,
+            "\n",
+            r#"{"timestamp":"2026-11-01T10:00:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"alpha"}]}}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    let mut core = Aigrep::open(fx.env()).unwrap();
+    core.rescan(&mut |_| {}).unwrap();
+    assert_eq!(core.stats().unwrap().sessions, 1);
+    drop(core);
+    bump(&fx.aigrep_home.path().join("index.db"), 1);
+
+    let archived = codex.join("archived_sessions").join(name);
+    fs::rename(live.join(name), &archived).unwrap();
+    let out = tempfile::TempDir::new().unwrap();
+    assert!(Aigrep::export_removed(&fx.env(), out.path())
+        .unwrap()
+        .is_empty());
+    assert_eq!(Aigrep::open(fx.env()).unwrap().state(), IndexState::Rebuilt);
+}
+
+#[test]
+fn sessions_outside_the_project_roots_are_not_at_stake() {
+    let fx = Fixture::empty();
+    let history = fx.home.path().join("code/app/.aider.chat.history.md");
+    fs::create_dir_all(history.parent().unwrap()).unwrap();
+    fs::write(
+        &history,
+        "\n# aider chat started at 2026-11-01 10:00:00\n\n#### alpha\n\nan answer\n",
+    )
+    .unwrap();
+    let mut core = Aigrep::open(fx.env()).unwrap();
+    core.rescan(&mut |_| {}).unwrap();
+    assert_eq!(core.stats().unwrap().sessions, 1);
+    drop(core);
+    bump(&fx.aigrep_home.path().join("index.db"), 1);
+    fs::write(
+        fx.aigrep_home.path().join("config.toml"),
+        "project_roots = [\"elsewhere\"]\n",
+    )
+    .unwrap();
+    assert_eq!(Aigrep::open(fx.env()).unwrap().state(), IndexState::Rebuilt);
 }

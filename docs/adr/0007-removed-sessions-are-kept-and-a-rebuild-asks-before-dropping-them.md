@@ -12,8 +12,16 @@ rebuild can't bring back sessions the stores no longer hold. So a rebuild that w
 sessions never runs silently. An interactive `aigrep` launch stops on a modal that offers to export
 them first; `aigrep index --rebuild` and the other headless commands ask too; without a terminal they
 refuse and leave the Index untouched, unless `--yes` is given; `aigrep-mcp` always refuses. With no
-removed sessions, rebuilds stay silent as before. An Index too damaged to tell is refused as well,
+removed sessions, rebuilds stay silent as before. `aigrep index --semantic --yes` agrees to the model
+download only: dropping removed sessions there takes `--rebuild --yes`. An Index too damaged to tell is refused as well,
 rather than taken for one without removed sessions.
+
+Sessions whose every store file vanished since the last rescan count as removed here, although nothing
+has marked them yet: a rebuild can't bring them back either. That includes an Index from before
+removed sessions existed, where the first upgrade would otherwise lose them silently. To tell a
+vanished session from one its harness moved to another file, aigrep reads the store files that are new
+or changed since the last rescan, for the harnesses concerned only. Under `removed = "delete"`
+vanished sessions don't count, because the next rescan would drop them without asking.
 
 ## Considered options
 
@@ -29,8 +37,9 @@ rather than taken for one without removed sessions.
 - A release that changes the redaction rules can stop aigrep at launch with a confirmation, and can
   make `aigrep-mcp` refuse tool calls until the user runs `aigrep` once.
 - To count and export removed sessions from an Index of an older format, the columns that reads (the
-  removed state, and the session and message columns the export uses) stay stable across schema
-  versions: a schema change may add to them, never rename or drop them.
+  removed state, and the session, message and store-file columns they use) stay stable across schema
+  versions, from the first released one (4) on: a schema change may add to them, never rename or
+  drop them.
 - Setting `removed = "delete"` in Settings asks for confirmation; the same change typed into
   `config.toml` applies at the next rescan without asking (a toast reports it when the TUI runs).
 - Sessions a setting of the user's excludes from indexing (`project_roots`) are not removed

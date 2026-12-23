@@ -88,7 +88,7 @@ impl Aigrep {
         adapters: &'static [&'static dyn adapters::Adapter],
         drop_removed: bool,
     ) -> Result<Self> {
-        let index = index::Index::open(&env.index_dir(), drop_removed)?;
+        let index = index::Index::open(&env, adapters, drop_removed)?;
         Ok(Aigrep {
             env,
             index,
@@ -170,14 +170,20 @@ impl Aigrep {
     /// What a rebuild of the index `env` locates would drop and read again. Works on an index
     /// [`Aigrep::open`] refuses, and leaves it untouched.
     pub fn describe_removed(env: &Env) -> Result<RemovedSessions> {
-        rebuild::describe_removed(&env.index_dir().join("index.db"))
+        rebuild::describe_removed(&env.index_dir().join("index.db"), env, adapters::registry())
     }
 
     /// Writes every removed session of the index `env` locates to `dir` (created if missing), as
-    /// one redacted Markdown file each, with front matter. Works on an index [`Aigrep::open`]
-    /// refuses, and leaves it untouched. Never overwrites a file. Returns the files written.
+    /// one redacted Markdown file each, with front matter: the sessions [`AtStake::Removed`]
+    /// counts. Works on an index [`Aigrep::open`] refuses, and leaves it untouched. Never
+    /// overwrites a file. Returns the files written.
     pub fn export_removed(env: &Env, dir: &Path) -> Result<Vec<PathBuf>> {
-        rebuild::export_removed(&env.index_dir().join("index.db"), dir)
+        rebuild::export_removed(
+            &env.index_dir().join("index.db"),
+            dir,
+            env,
+            adapters::registry(),
+        )
     }
 
     /// Deletes the index and rebuilds it from every store, unless [`Aigrep::check_rebuild`]
@@ -187,15 +193,15 @@ impl Aigrep {
         self.rebuild_dropping_removed(on_progress)
     }
 
-    /// [`Error::WouldDropRemoved`] when a rebuild would drop removed sessions. Finding none, it
-    /// rescans and looks again: a session removed since the last rescan isn't marked yet.
+    /// [`Error::WouldDropRemoved`] when a rebuild would drop removed sessions, the ones whose
+    /// store files vanished since the last rescan included. When none is marked yet, it rescans
+    /// first, which also finds the sessions a store file no longer holds.
     pub fn check_rebuild(&mut self) -> Result<()> {
-        rebuild::check(&self.index.conn)?;
-        if self.index.is_empty().map_err(rebuild::damaged)? {
-            return Ok(());
+        let marked = self.removed_count().map_err(rebuild::damaged)?;
+        if marked == 0 && !self.index.is_empty().map_err(rebuild::damaged)? {
+            self.rescan(&mut |_| {}).map_err(rebuild::damaged)?;
         }
-        self.rescan(&mut |_| {}).map_err(rebuild::damaged)?;
-        rebuild::check(&self.index.conn)
+        rebuild::check(&self.index.conn, &self.env, self.adapters)
     }
 
     /// [`Aigrep::rebuild`] once the user has confirmed: drops the removed sessions too.

@@ -11,13 +11,10 @@ use ratatui::crossterm::event::{
 use ratatui::Frame;
 
 use super::{display_path, Click};
-use crate::rebuild::typed_folder;
+use crate::rebuild::{typed_folder, EXPORT_DIR};
 use crate::theme::Palette;
 use crate::ui::hit::HitRegistry;
 use crate::ui::text::plural;
-
-/// The export folder the prompt suggests.
-const EXPORT_DIR: &str = "~/Downloads/aigrep-removed";
 
 /// What the launch modal does after an event.
 #[derive(Debug, Clone, PartialEq, Eq)]

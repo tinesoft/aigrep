@@ -9,12 +9,44 @@ use aigrep_core::{Aigrep, AtStake, Env, Error};
 
 use crate::{download, env, headless, Failure};
 
+/// The export folder aigrep suggests, here and in the launch modal.
+pub(crate) const EXPORT_DIR: &str = "~/Downloads/aigrep-removed";
+
+/// Whether the command line already agrees to a rebuild that drops removed sessions.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Consent {
+    Given,
+    /// Not yet: ask, or refuse and name the flags that agree.
+    Missing(&'static str),
+}
+
+impl Consent {
+    /// For a command whose `--yes` covers the rebuild.
+    pub(crate) fn from_yes(yes: bool) -> Self {
+        if yes {
+            Consent::Given
+        } else {
+            Consent::Missing("--yes")
+        }
+    }
+
+    /// For `index --semantic`, whose `--yes` is about the download: it covers the rebuild only
+    /// with `--rebuild`.
+    pub(crate) fn for_semantic(rebuild: bool, yes: bool) -> Self {
+        if rebuild {
+            Self::from_yes(yes)
+        } else {
+            Consent::Missing("--rebuild --yes")
+        }
+    }
+}
+
 /// Opens the index, asking first when its format changed and the rebuild would drop removed
 /// sessions.
-pub(crate) fn open(yes: bool) -> Result<Aigrep, Failure> {
+pub(crate) fn open(consent: Consent) -> Result<Aigrep, Failure> {
     match Aigrep::open(env()) {
         Err(Error::WouldDropRemoved(at_stake)) => {
-            settle(&at_stake, yes)?;
+            settle(&at_stake, consent)?;
             Ok(Aigrep::open_dropping_removed(env())?)
         }
         opened => Ok(opened?),
@@ -22,28 +54,28 @@ pub(crate) fn open(yes: bool) -> Result<Aigrep, Failure> {
 }
 
 /// Asks before `index --rebuild` drops removed sessions. `Ok` means go on.
-pub(crate) fn confirm(core: &mut Aigrep, yes: bool) -> Result<(), Failure> {
+pub(crate) fn confirm(core: &mut Aigrep, consent: Consent) -> Result<(), Failure> {
     match core.check_rebuild() {
-        Err(Error::WouldDropRemoved(at_stake)) => settle(&at_stake, yes),
+        Err(Error::WouldDropRemoved(at_stake)) => settle(&at_stake, consent),
         checked => Ok(checked?),
     }
 }
 
 /// `Ok` once the user agrees to the rebuild, their removed sessions exported if they chose so.
-fn settle(at_stake: &AtStake, yes: bool) -> Result<(), Failure> {
+fn settle(at_stake: &AtStake, consent: Consent) -> Result<(), Failure> {
     let mut err = io::stderr().lock();
-    if yes {
+    let Consent::Missing(flags) = consent else {
         let what = match at_stake {
             AtStake::Removed(n) => format!("dropping {}", headless::count(*n, "removed session")),
             AtStake::Unreadable(why) => format!("it can't be read ({why})"),
         };
         writeln!(err, "aigrep: rebuilding the index · {what}")?;
         return Ok(());
-    }
+    };
     if !io::stdin().is_terminal() {
         return Err(Failure::InvalidQuery(format!(
             "{at_stake}: run `aigrep index --rebuild` in a terminal to choose what to do, or add \
-             --yes to rebuild it anyway"
+             {flags} to rebuild it anyway"
         )));
     }
     writeln!(err, "{at_stake}")?;
@@ -73,14 +105,13 @@ fn ask(env: &Env, input: &mut dyn BufRead, output: &mut dyn Write) -> Result<boo
         "e" | "export" => {}
         _ => return Ok(false),
     }
-    let default = env.home().join("Downloads").join("aigrep removed sessions");
-    write!(output, "Export to which folder? [{}] ", default.display())?;
+    write!(output, "Export to which folder? [{EXPORT_DIR}] ")?;
     output.flush()?;
     let Some(folder) = read_line(input)? else {
         return Ok(false);
     };
     let folder = match folder.as_str() {
-        "" => default,
+        "" => typed_folder(env, EXPORT_DIR),
         typed => typed_folder(env, typed),
     };
     let files = Aigrep::export_removed(env, &folder)

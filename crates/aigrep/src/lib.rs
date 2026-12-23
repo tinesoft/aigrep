@@ -20,6 +20,7 @@ use aigrep_core::hook::{self, Shell};
 use aigrep_core::semantic;
 use aigrep_core::{tokenize, Aigrep, Env, Error, MatchMode, Query, RescanSummary, TokenKind};
 use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
+use rebuild::Consent;
 
 /// Search, read and resume past AI coding sessions across multiple AI harnesses.
 #[derive(Debug, Parser)]
@@ -92,9 +93,10 @@ enum Command {
         /// you confirm.
         #[arg(long, conflicts_with_all = ["rebuild", "semantic", "no_semantic"])]
         prune: bool,
-        /// Answer yes to whatever this command would ask, for scripts: download (`--semantic`),
-        /// drop removed sessions (`--prune`, or any rebuild of the index, which a new format can
-        /// need too). Without a terminal and without `--yes`, it refuses.
+        /// Answer yes, for scripts, to dropping removed sessions (`--prune`, or any rebuild of the
+        /// index, which a new format can need too). With `--semantic` it only agrees to the
+        /// download: add `--rebuild` to agree to the rebuild as well. Without a terminal and
+        /// without `--yes`, it refuses.
         #[arg(long)]
         yes: bool,
         /// Turn semantic search off: delete the Semantic model and every vector.
@@ -225,7 +227,7 @@ fn env() -> Env {
 }
 
 fn open(yes: bool) -> Result<Aigrep, Failure> {
-    let mut core = rebuild::open(yes)?;
+    let mut core = rebuild::open(Consent::from_yes(yes))?;
     core.rescan(&mut |_| {})?;
     Ok(core)
 }
@@ -303,9 +305,9 @@ fn sources(json: bool, yes: bool) -> Result<(), Failure> {
 }
 
 fn index(rebuild: bool, yes: bool) -> Result<(), Failure> {
-    let mut core = rebuild::open(yes)?;
+    let mut core = rebuild::open(Consent::from_yes(yes))?;
     if rebuild {
-        rebuild::confirm(&mut core, yes)?;
+        rebuild::confirm(&mut core, Consent::from_yes(yes))?;
     }
     let line = update_index(&mut core, rebuild)?;
     announce_newer_model(&core)?;
@@ -327,7 +329,7 @@ fn index_prune(yes: bool) -> Result<(), Failure> {
                 .into(),
         ));
     }
-    let mut core = rebuild::open(yes)?;
+    let mut core = rebuild::open(Consent::from_yes(yes))?;
     println!("{}", update_index(&mut core, false)?);
     let removed = core.removed_count()?;
     if removed > 0 && !yes {
@@ -429,10 +431,11 @@ fn choose(
 /// `index --semantic`: installs the Semantic model (downloading it once the user confirms),
 /// brings the index up to date and embeds it.
 fn index_semantic(rebuild: bool, named: Option<&str>, yes: bool) -> Result<(), Failure> {
-    let mut core = rebuild::open(yes)?;
+    let agreed = Consent::for_semantic(rebuild, yes);
+    let mut core = rebuild::open(agreed)?;
     if rebuild {
         // Before anything is downloaded or installed.
-        rebuild::confirm(&mut core, yes)?;
+        rebuild::confirm(&mut core, agreed)?;
     }
     let installed = semantic::installed(core.env())?;
     let pinned = semantic::Pinned::for_env(core.env())?;
@@ -524,7 +527,7 @@ fn consent(
 
 /// `index --no-semantic`: deletes the Semantic model and every vector.
 fn index_no_semantic(yes: bool) -> Result<(), Failure> {
-    let mut core = rebuild::open(yes)?;
+    let mut core = rebuild::open(Consent::from_yes(yes))?;
     match core.remove_semantic_model()? {
         Some(status) => println!(
             "semantic search off · deleted the {} Semantic model and its vectors ({})",
