@@ -44,3 +44,5 @@ Known limits:
   the main file aren't in it, so losing as many again goes unnoticed.
 - When the main file changes, or on `reindex`, a session whose side files were deleted is read as it is now,
   with fewer messages, as any session its harness shortened.
+
+- The check of this ticket at d436da6 confirmed every fix and found one more gap, now closed: a count that finished behind another modal could switch to `delete` without asking about a session that vanished meanwhile. It counts again once the modal closes.

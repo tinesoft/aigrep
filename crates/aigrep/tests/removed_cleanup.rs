@@ -225,6 +225,22 @@ fn the_count_waits_for_another_modal_to_close() {
 }
 
 #[test]
+fn a_session_that_vanishes_behind_another_modal_is_asked_about() {
+    let mut h = Harness::new();
+    removed_row(&mut h);
+    h.key(KeyCode::Right);
+    h.key(KeyCode::Char(':'));
+    assert!(!h.tick_until(1, |h| h.app.modal() != Some(Modal::Palette)));
+    fs::remove_file(h.home.path().join(CDX)).unwrap();
+    h.key(KeyCode::Esc);
+    let answered = |h: &mut Harness| h.app.modal().is_some() || h.app.toast().is_some();
+    assert!(h.tick_until(20, answered), "never counted:\n{}", h.screen());
+    assert_eq!(h.app.modal(), Some(Modal::Cleanup { setting: true }));
+    assert!(h.screen().contains("this drops 1 removed session from"));
+    assert_eq!(config_text(&h), "");
+}
+
+#[test]
 fn with_no_removed_session_the_setting_switches_without_asking() {
     let mut h = Harness::new();
     removed_row(&mut h);

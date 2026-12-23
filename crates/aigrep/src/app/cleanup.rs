@@ -15,8 +15,12 @@ use super::{App, Modal, Screen, ToastKind};
 use crate::config::Config;
 use crate::ui::text::plural;
 
-/// What the thread that counts the sessions a switch to `delete` would drop sends back.
-pub(super) type Counting = Receiver<Result<DroppedSessions, String>>;
+/// Counting the sessions a switch to `delete` would drop, on a thread.
+pub(super) struct Counting {
+    result: Receiver<Result<DroppedSessions, String>>,
+    /// Another modal kept the result waiting, so more sessions may have gone since.
+    stale: bool,
+}
 
 /// A confirmed cleanup, until it is done.
 pub(crate) struct Cleanup {
@@ -179,16 +183,20 @@ impl App {
                     // The App may have stopped waiting.
                     let _ = tx.send(core.removable().map_err(|e| e.to_string()));
                 });
-                self.counting = Some(rx);
+                self.counting = Some(Counting {
+                    result: rx,
+                    stale: false,
+                });
             }
             Err(e) => self.not_counted(&e.to_string()),
         }
     }
 
     /// Once the sessions are counted: asks, or switches to `delete` when there are none. Leaving
-    /// Settings before that calls the switch off. Called on every tick.
+    /// Settings before that calls the switch off, and a modal in the way has them counted again
+    /// once it closes. Called on every tick.
     pub(super) fn counting_tick(&mut self) {
-        let Some(counting) = &self.counting else {
+        let Some(counting) = &mut self.counting else {
             return;
         };
         if self.screen != Screen::Settings {
@@ -196,9 +204,14 @@ impl App {
             return;
         }
         if !self.modals.is_empty() {
+            counting.stale = true;
             return;
         }
-        let counted = match counting.try_recv() {
+        if counting.stale {
+            self.counting = None;
+            return self.choose_removed(Removed::Delete);
+        }
+        let counted = match counting.result.try_recv() {
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => Err("the count stopped".into()),
             Ok(counted) => counted,
