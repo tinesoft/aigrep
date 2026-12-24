@@ -100,6 +100,28 @@ fn export_keeps_secrets_redacted_unless_asked() {
 }
 
 #[test]
+fn an_export_redacts_the_language_and_the_path_of_a_code_message() {
+    let fx = Fixture::new("cla");
+    let core = indexed(&fx);
+    let sr = first(&core, "rate limit", HarnessId::Cla);
+    let mut t = core.transcript(&sr.session.key).unwrap();
+    let m = &mut t.messages[0];
+    m.role = aigrep_core::Role::Code;
+    // A line that opens a code block, "```export GH=…", gives the language.
+    m.lang = Some(format!("export GH={PLANTED}"));
+    m.files = vec![format!("/tmp/{PLANTED}/a.rs").into()];
+
+    let md = export::markdown(&sr.session, &t.messages, &[], &ExportOptions::default());
+    assert!(!md.contains(PLANTED), "{md}");
+    let clear = ExportOptions {
+        redact: false,
+        ..ExportOptions::default()
+    };
+    let md = export::markdown(&sr.session, &t.messages, &[], &clear);
+    assert_eq!(md.matches(PLANTED).count(), 2, "{md}");
+}
+
+#[test]
 fn export_markdown_of_a_fixture_session() {
     std::env::set_var("TZ", "UTC");
     let fx = Fixture::new("cla");

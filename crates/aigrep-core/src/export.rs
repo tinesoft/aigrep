@@ -237,9 +237,11 @@ fn render(
             Role::Diff => out.push_str(&fenced("diff", &clean(&m.text))),
             Role::Code => {
                 if let Some(f) = m.files.first() {
-                    out.push_str(&format!("`{}`\n\n", f.display()));
+                    out.push_str(&format!("`{}`\n\n", clean(&f.to_string_lossy())));
                 }
-                out.push_str(&fenced(m.lang.as_deref().unwrap_or(""), &clean(&m.text)));
+                // The rest of the line that opened the block: it can be more than a language.
+                let lang = clean(m.lang.as_deref().unwrap_or(""));
+                out.push_str(&fenced(&lang, &clean(&m.text)));
             }
         }
         if whole.is_some_and(|cut| cut.contains(&m.idx)) {
@@ -327,32 +329,87 @@ fn code_line(text: &str) -> String {
 }
 
 /// The line that closes the fenced block `text` leaves open, indented as the one that opened it.
-/// Without it, that block would run on over the messages after it.
+/// Without it, that block would run on over the messages after it. A block in a list needs none:
+/// the next message's heading ends the list, and the block with it.
 fn open_fence(text: &str) -> Option<String> {
-    let mut open: Option<(&str, char, usize)> = None;
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut open: Option<(usize, char, usize)> = None;
+    // How far a line is indented to be in the current list item.
+    let mut item: Option<usize> = None;
+    let mut after_text = false;
     for line in text.lines() {
         let rest = line.trim_start_matches(' ');
-        let indent = &line[..line.len() - rest.len()];
-        let Some(mark) = rest.chars().next().filter(|c| matches!(c, '`' | '~')) else {
-            continue;
-        };
-        let after = rest.trim_start_matches(mark);
-        let len = rest.len() - after.len();
-        if indent.len() > 3 || len < 3 {
+        let indent = line.len() - rest.len();
+        let fence = fence(rest).filter(|_| indent <= 3);
+        if let Some((_, opened, least)) = open {
+            if fence.is_some_and(|(mark, len, after)| {
+                mark == opened && len >= least && after.trim().is_empty()
+            }) {
+                open = None;
+            }
             continue;
         }
-        match open {
-            Some((_, opened, least)) => {
-                if mark == opened && len >= least && after.trim().is_empty() {
-                    open = None;
-                }
+        if rest.trim().is_empty() {
+            after_text = false;
+            continue;
+        }
+        if item.is_some_and(|content| indent >= content) {
+            after_text = fence.is_none();
+            continue;
+        }
+        if let Some(content) = list_item(rest, after_text && item.is_none()).filter(|_| indent <= 3)
+        {
+            item = Some(indent + content);
+            after_text = true;
+        } else if let Some((mark, len, _)) = fence {
+            item = None;
+            open = Some((indent, mark, len));
+        } else {
+            // Text right under an item's text goes on with it.
+            if !after_text || rest.starts_with(['#', '>']) {
+                item = None;
             }
-            // Backticks further on make it inline code.
-            None if mark == '`' && after.contains('`') => {}
-            None => open = Some((indent, mark, len)),
+            after_text = !rest.starts_with(['#', '>']);
         }
     }
-    open.map(|(indent, mark, len)| format!("{indent}{}", mark.to_string().repeat(len)))
+    open.map(|(indent, mark, len)| " ".repeat(indent) + &mark.to_string().repeat(len))
+}
+
+/// The mark, length and rest of a line that opens or closes a fenced block.
+fn fence(line: &str) -> Option<(char, usize, &str)> {
+    let mark = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let after = line.trim_start_matches(mark);
+    let len = line.len() - after.len();
+    // Backticks further on make it inline code.
+    (len >= 3 && !(mark == '`' && after.contains('`'))).then_some((mark, len, after))
+}
+
+/// How far into `line` the content of the list item it starts begins, if it starts one. Right
+/// under a paragraph (`in_text`), only a bullet or a `1` with something after it does.
+fn list_item(line: &str, in_text: bool) -> Option<usize> {
+    let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let marker = match line[digits..].chars().next()? {
+        '-' | '+' | '*' if digits == 0 => 1,
+        '.' | ')' if (1..=9).contains(&digits) => digits + 1,
+        _ => return None,
+    };
+    let after = &line[marker..];
+    let content = after.trim_start_matches([' ', '\t']);
+    let spaces = after.len() - content.len();
+    let rule = |mark: char| line.chars().all(|c| c == mark || c == ' ' || c == '\t');
+    let is_rule = matches!(line.chars().next(), Some(c @ ('-' | '*')) if rule(c) && line.matches(c).count() >= 3);
+    if is_rule || (spaces == 0 && !content.is_empty()) {
+        return None;
+    }
+    if in_text && (content.is_empty() || (digits > 0 && line[..digits].parse() != Ok(1))) {
+        return None;
+    }
+    // Five spaces or more start indented code, one space in.
+    Some(if content.is_empty() || spaces > 4 {
+        marker + 1
+    } else {
+        marker + spaces
+    })
 }
 
 /// A YAML scalar: JSON strings are valid YAML.

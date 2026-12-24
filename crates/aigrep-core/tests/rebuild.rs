@@ -465,7 +465,6 @@ let x = 1;
 - item
   ~~~
   code
-  ~~~
 
 ## claude
 
@@ -482,6 +481,55 @@ closed
 next
 ";
     assert_eq!(text, expected);
+}
+
+/// A fence in a list ends with the list, which the next message's heading ends. Taken for one that
+/// is still open, it would be "closed" by a line that opens another.
+#[test]
+fn a_fence_in_a_list_is_left_as_it_is() {
+    for text in [
+        "1. ```\n   mine\n   ```\nthen",
+        "- ```sh\n  npm i\n  ```\n- done",
+        "- item\n\n  ~~~\n  code",
+        "- item\ngoes on\n  ```\n  code\n  ```\nthen",
+    ] {
+        let exported = exported_messages(&[("agent", text, "[]", false)]);
+        assert_eq!(exported, format!("## claude\n\n{text}\n"));
+    }
+    // Not in a list: these do stay open.
+    for text in [
+        "- item\n\nthen\n```\ncode",
+        "- - -\n  ```\ncode",
+        "a\r```\rcode",
+    ] {
+        let exported = exported_messages(&[("agent", text, "[]", false)]);
+        assert!(exported.ends_with("```\n"), "{exported:?}");
+    }
+}
+
+#[test]
+fn an_export_before_a_rebuild_redacts_the_language_and_the_path_of_code() {
+    let text = "ghp_bY6eNZV0oEhTzxePtzPeV0RFSWNAO9kndyTZ";
+    let home = LinesHome::new();
+    let old = Connection::open(db(&home)).unwrap();
+    old.execute_batch(STABLE).unwrap();
+    old.execute(
+        "UPDATE messages SET lang = ?1, files = ?2 WHERE role = 'code'",
+        (
+            format!("export GH={text}"),
+            format!("[\"/tmp/{text}/a.rs\"]"),
+        ),
+    )
+    .unwrap();
+    old.pragma_update(None, "user_version", 9 * NEXT_SCHEMA)
+        .unwrap();
+    drop(old);
+    let out = tempfile::TempDir::new().unwrap();
+    let files = export(&home.fx.env(), home.try_open(), out.path());
+    let exported = fs::read_to_string(&files[0]).unwrap();
+    assert!(!exported.contains(text), "{exported}");
+    assert!(exported.contains("```export GH=ghp_…"), "{exported}");
+    assert!(exported.contains("let x = 1;"), "{exported}");
 }
 
 #[test]
