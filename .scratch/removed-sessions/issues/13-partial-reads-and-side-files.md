@@ -1,6 +1,6 @@
 # 13: Tell a partial read apart from a notice, and see side files in the guard
 
-**What to build:** what the check of ticket 11 found at 860c381 (1 and 2 reproduced).
+**What to build:** what the check of ticket 11 found at 0c57ec2 (1 and 2 reproduced).
 
 See the [spec](../spec.md), "What counts as removed" and "Rebuilds".
 
@@ -45,4 +45,4 @@ Known limits:
 - When the main file changes, or on `reindex`, a session whose side files were deleted is read as it is now,
   with fewer messages, as any session its harness shortened.
 
-- The check of this ticket at d436da6 confirmed every fix and found one more gap, now closed: a count that finished behind another modal could switch to `delete` without asking about a session that vanished meanwhile. It counts again once the modal closes.
+- The check of this ticket at 3ce81d5 confirmed every fix and found one more gap, now closed: a count that finished behind another modal could switch to `delete` without asking about a session that vanished meanwhile. It counts again once the modal closes.

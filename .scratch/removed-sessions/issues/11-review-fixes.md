@@ -1,6 +1,6 @@
 # 11: Fix what the code review found
 
-**What to build:** no path drops a session, or marks it removed, unless its harness really no longer keeps it, or the user confirmed. Found by the review of `751e07a...b04f920`; 1–6 were reproduced with throwaway tests.
+**What to build:** no path drops a session, or marks it removed, unless its harness really no longer keeps it, or the user confirmed. Found by the review of `751e07a...c9fa067`; 1–6 were reproduced with throwaway tests.
 
 See the [spec](../spec.md), "What counts as removed", "Cleanup" and "Rebuilds".
 
