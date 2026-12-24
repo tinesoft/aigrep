@@ -17,3 +17,5 @@ Smaller, in the exports (ticket 14's review):
 - [ ] Files attached to a user message, to a diff whose text doesn't name them, and a code message's second and later files are in the export before a rebuild
 - [ ] A tool message's file is left out only when the text names that very path, not a longer one (`/src/a.rs` and `/src/a.rs.bak`)
 - [ ] A message's heading has its date when the session spans several days
+- [ ] A code message whose language holds backticks (`` ```export GH=…``` ``) is still fenced so that it renders (`fenced` in `export.rs`)
+- [ ] A tab after a list marker counts as the columns it fills (`list_item` in `export.rs`)
