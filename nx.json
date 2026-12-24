@@ -34,6 +34,9 @@
   "release": {
     "projects": ["crates/*", "packages/*"],
     "projectsRelationship": "fixed",
+    "conventionalCommits": {
+      "useCommitScope": false
+    },
     "releaseTag": {
       "pattern": "v{version}"
     },
