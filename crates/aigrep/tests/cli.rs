@@ -53,12 +53,45 @@ fn aigrep_at(
         .expect("binary runs")
 }
 
+/// The pinned models with their downloads on a closed local port, for `AIGREP_SEMANTIC_MODELS`: a
+/// test that starts a download by mistake fails at once, instead of fetching the real model.
+/// `semantic_download.rs` tests downloads, from a local server.
+fn unreachable_models() -> &'static std::path::Path {
+    static PATH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let pinned = include_str!("../../aigrep-core/semantic-models.json");
+        let path =
+            std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("unreachable-models.json");
+        std::fs::write(
+            &path,
+            pinned.replace("https://github.com/", "http://127.0.0.1:1/"),
+        )
+        .unwrap();
+        path
+    })
+}
+
+#[test]
+fn a_test_here_that_starts_a_download_fails() {
+    let home = tempfile::TempDir::new().unwrap();
+    let aigrep_home = tempfile::TempDir::new().unwrap();
+    let out = aigrep_at(
+        home.path(),
+        aigrep_home.path(),
+        &["index", "--semantic", "--yes"],
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    assert!(stderr.contains("127.0.0.1"), "{stderr}");
+}
+
 /// `program` with the environment of [`aigrep_at`].
 fn program_at(program: &str, home: &std::path::Path, aigrep_home: &std::path::Path) -> Command {
     let mut command = Command::new(program);
     command
         .env("HOME", home)
         .env("AIGREP_HOME", aigrep_home)
+        .env("AIGREP_SEMANTIC_MODELS", unreachable_models())
         .env("TZ", "UTC");
     for var in [
         "CLAUDE_CONFIG_DIR",
@@ -740,6 +773,7 @@ fn isolated(cmd: &mut Command, home: &std::path::Path, aigrep_home: &std::path::
         .env("PATH", std::env::var("PATH").unwrap_or_default())
         .env("HOME", home)
         .env("AIGREP_HOME", aigrep_home)
+        .env("AIGREP_SEMANTIC_MODELS", unreachable_models())
         .env("TZ", "UTC")
         .env("SHELL", "/bin/sh")
         .env("TERM", "xterm-256color");
@@ -1290,7 +1324,6 @@ fn yes_with_semantic_confirms_only_the_download() {
     let model = model.to_str().unwrap();
     let m = RemovedSession::of_another_format();
     let before = m.index_files();
-    // The local model first: a regression fails there, before it can download anything.
     let refused: [&[&str]; 3] = [
         &["index", "--semantic", "--semantic-model", model, "--yes"],
         &["index", "--semantic", "--yes"],
