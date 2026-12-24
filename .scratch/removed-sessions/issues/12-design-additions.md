@@ -4,13 +4,13 @@
 
 **Blocked by:** 05, 06, 07, 11
 
-**Status:** ready-for-human
+**Status:** resolved
 
 - [x] Everything in the copy table of ticket 11's Comments, and the additions listed in the Comments of 05, 06 and 07, shown or reachable in the prototype
 - [x] A gallery entry for the damaged-Index launch modal and for the export progress
 - [x] Script checked with `node --check`; published; version noted below
-- [ ] Confirmed by the maintainer in the artifact
-- [ ] Synced to `docs/design/`, `artifact-version` updated
+- [x] Confirmed by the maintainer in the artifact
+- [x] Synced to `docs/design/`, `artifact-version` updated
 
 ## Comments
 
@@ -68,3 +68,5 @@ presses through the flows; the page in headless Chromium with the artifact's cur
 ten new states looked at in dark and light, the export, damaged and quit flows in dark, no page errors. The live file's
 hash equals the tested one.
 **Not verified:** the page opened on claude.ai itself (needs the owner's sign-in).
+
+- 2026-12-24: the maintainer confirmed the design in the artifact. Synced from version `1798077746-d5ee`, whose `Main.dc.html` is the file published as `1798066971-aaae`. Points 1 and 4 stay as designed; points 2 and 3 change in ticket 14; 5 and 6 stay.

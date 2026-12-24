@@ -25,7 +25,7 @@ a{color:#5fd6bf}a:hover{color:#8fe6d4}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "settings", "removed", "removed-reader", "removed-facet", "removed-cleanup", "removed-delete", "removed-toast", "rebuild", "rebuild-export", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "hook": {"editor": "enum", "options": ["none", "rc", "active"], "default": "none", "tsType": "string", "section": "Environment"}, "pane": {"editor": "enum", "options": ["tmux", "none"], "default": "tmux", "tsType": "string", "section": "Environment"}, "$preview": {"width": 1280, "height": 800}}'>
+<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "settings", "removed", "removed-reader", "removed-facet", "removed-cleanup", "removed-delete", "removed-toast", "removed-truncated", "removed-gone", "removed-one", "removed-many", "removed-uncounted", "removed-undropped", "rebuild", "rebuild-unread", "rebuild-damaged", "rebuild-export", "rebuild-exporting", "rebuild-splash", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "hook": {"editor": "enum", "options": ["none", "rc", "active"], "default": "none", "tsType": "string", "section": "Environment"}, "pane": {"editor": "enum", "options": ["tmux", "none"], "default": "tmux", "tsType": "string", "section": "Environment"}, "$preview": {"width": 1280, "height": 800}}'>
 const COLS = 132, ROWS = 40, LH = 1.3;
 // screen grid: header 0 · query 2–6 · content 8–35 · hints 37 · status 39 · side margins 3 cols
 const TODAY = Date.UTC(2026, 11, 10);
@@ -51,14 +51,14 @@ const H = {
   cpv:{n:'Copilot VS Code',  f:'github',    s:'partial', ag:'copilot', store:'…/Code/User/workspaceStorage/*/chatSessions', sess:126, size:'140 MB', last:'9m', st:'ok',   res:null, why:'no resume by id · open the project in VS Code, then its chat history', d:['#d9c8f7','#3a2c57'], l:['#4a2f85','#f0e8fb']},
   grk:{n:'Grok Build',       f:'xai',       s:'full', ag:'grok',     store:'~/.grok/sessions',                           sess:97,   size:'22 MB',  last:'2m',  st:'ok',   res:'grok --resume {id}',  d:['#d9d9e2','#2f2f38'], l:['#34343c','#e4e4ea']},
   vib:{n:'Vibe',             f:'mistral',   s:'partial', ag:'vibe',  store:'~/.vibe/logs/session/unified',               sess:64,   size:'15 MB',  last:'2m',  st:'ok',   res:'vibe --resume {id}',  d:['#f497a6','#47161f'], l:['#9b2c43','#f8d8de']},
-  cur:{n:'Cursor',           f:'editors',   s:'partial', ag:'agent', store:'~/.cursor/projects/*/agent-transcripts',     sess:702, rem:7, size:'410 MB', last:'4m',  st:'ok',   res:'agent --resume {id} --workspace {project}', why:'editor sessions reopen in the editor only', note:'now the Grok Build desktop app · its stores did not move', d:['#8cbcf0','#102f4f'], l:['#245f99','#d6e6f7']},
+  cur:{n:'Cursor',           f:'editors',   s:'partial', ag:'agent', store:'~/.cursor/projects/*/agent-transcripts',     sess:699, rem:4, size:'410 MB', last:'4m',  st:'ok',   res:'agent --resume {id} --workspace {project}', why:'editor sessions reopen in the editor only', note:'now the Grok Build desktop app · its stores did not move', d:['#8cbcf0','#102f4f'], l:['#245f99','#d6e6f7']},
   dvn:{n:'Devin',            f:'editors',   s:'exp',  ag:'devin',    store:'~/.local/share/devin/cli/sessions.db',       sess:188,  size:'96 MB',  last:'4m',  st:'idx',  res:'devin -r {id}', note:'Devin Desktop (formerly Windsurf) and Devin CLI · retired Cascade chats are not read', d:['#93d3f0','#0f3546'], l:['#17637f','#d2ecf6']},
   kir:{n:'Kiro',             f:'editors',   s:'partial', ag:'kiro-cli', store:'~/.kiro/sessions',                        sess:52,   size:'20 MB',  last:'4m',  st:'ok',   res:'kiro-cli chat --resume-id {id}', np:true, why:'IDE sessions reopen in the IDE only', d:['#a9b9f6','#1a2350'], l:['#34479f','#dde2f9']},
   zed:{n:'Zed',              f:'editors',   s:'partial', ag:'zed',   store:'~/.local/share/zed/threads/threads.db',      sess:0,    size:'—',      last:'—',   st:'none', res:null, why:'no resume by id · Zed reopens the project only', d:['#b9cae2','#25303f'], l:['#41536f','#e2e8f0']},
   opc:{n:'opencode',         f:'oss',       s:'full', ag:'opencode', store:'~/.local/share/opencode/opencode.db',        sess:331,  size:'74 MB',  last:'2m',  st:'ok',   res:'opencode --session {id}', d:['#9ddf8c','#173a12'], l:['#2d6f20','#d8f0d1']},
   aid:{n:'Aider',            f:'oss',       s:'partial', ag:'aider',  store:'**/.aider.chat.history.md',                  sess:143,  size:'12 MB',  last:'6m',  st:'ok',   res:'aider --restore-chat-history --chat-history-file {source_path}', np:true, note:'resume restores the whole history file, not one session', d:['#bde38f','#2b3a12'], l:['#4a6f1a','#e5f1d3']},
   cln:{n:'Cline',            f:'oss',       s:'partial', ag:'cline',  store:'~/.cline/data/{sessions,tasks} · …/saoudrizwan.claude-dev', sess:96, size:'58 MB', last:'9m', st:'ok', res:'cline --id {id}', np:true, why:'editor tasks reopen from the task history panel', d:['#8fe2b4','#123a26'], l:['#1c6e45','#d3f1e1']},
-  fdr:{n:'Factory Droid',    f:'oss',       s:'exp',  ag:'droid',    store:'~/.factory/sessions/*',                      sess:0,    size:'—',      last:'—',   st:'none', res:'droid --resume {id}', np:true, d:['#93dbc0','#143a2f'], l:['#22684f','#d5efe5']},
+  fdr:{n:'Factory Droid',    f:'oss',       s:'exp',  ag:'droid',    store:'~/.factory/sessions/*',                      sess:3, rem:3,  size:'—',      last:'—',   st:'none', res:'droid --resume {id}', np:true, d:['#93dbc0','#143a2f'], l:['#22684f','#d5efe5']},
   qwn:{n:'Qwen Code',        f:'oss',       s:'full', ag:'qwen',     store:'~/.qwen/projects/*/chats',                   sess:42,   size:'9 MB',   last:'2m',  st:'ok',   res:'qwen --resume {id}', np:true, d:['#c4eaa6','#2a3d1c'], l:['#456b25','#e6f3da']},
   kil:{n:'Kilo Code',        f:'oss',       s:'full', ag:'kilo',     store:'~/.local/share/kilo/kilo.db',                sess:61,   size:'31 MB',  last:'9m',  st:'ok',   res:'kilo -s {id}', np:true, why:'legacy extension tasks reopen from the task history panel', d:['#b0d98c','#263a14'], l:['#3f6a1c','#e0efd2']},
   gse:{n:'goose',            f:'oss',       s:'partial', ag:'goose', store:'~/.local/share/goose/sessions/sessions.db',  sess:0,    size:'—',      last:'—',   st:'none', res:'goose session --resume --session-id {id}', np:true, d:['#9fe6c9','#143c30'], l:['#1f6a52','#d6f2e7']},
@@ -70,6 +70,9 @@ const H_ORDER = ['cla','cdx','agy','cpc','cpv','grk','vib','cur','dvn','kir','ze
 const REM = '⊘ removed', REM_WHY = 'removed from its store';
 const REM_N = Object.keys(H).reduce((a,h)=>a+(H[h].rem||0),0);
 const REM_DIR = '~/Downloads/aigrep-removed';
+// the harness whose store can't be read in the launch preview "a store can't be read": a rebuild would drop its sessions too
+const UNREAD = 'kil';
+const SPLASH_NEW = 'index format changed · rebuilding', SPLASH_BAD = 'index was damaged · rebuilding';
 // resume is decided per session: a session from a store that can't resume (S.ide) gets the harness's reason instead;
 // a subagent session resumes through its parent; a session with no project can't resume a from-project command
 const NOP = '(no project)';
@@ -119,8 +122,18 @@ const SCREENS = [
   {g:'Removed sessions', id:'removed-cleanup', l:'Clean up from Sources'},
   {g:'Removed sessions', id:'removed-delete',  l:'Settings · removed set to delete'},
   {g:'Removed sessions', id:'removed-toast',   l:'config.toml set to delete · toast'},
+  {g:'Removed sessions', id:'removed-truncated', l:'Removed session · truncated message'},
+  {g:'Removed sessions', id:'removed-gone',    l:'Sources · store gone, sessions kept'},
+  {g:'Removed sessions', id:'removed-one',     l:'Clean up one session · already on delete'},
+  {g:'Removed sessions', id:'removed-many',    l:'Clean up · more harnesses than fit'},
+  {g:'Removed sessions', id:'removed-uncounted', l:'Settings · couldn\'t count · toast'},
+  {g:'Removed sessions', id:'removed-undropped', l:'Sources · couldn\'t drop · toast'},
   {g:'Removed sessions', id:'rebuild',         l:'Launch · index format changed'},
+  {g:'Removed sessions', id:'rebuild-unread',  l:'Launch · a store can\'t be read'},
+  {g:'Removed sessions', id:'rebuild-damaged', l:'Launch · index damaged'},
   {g:'Removed sessions', id:'rebuild-export',  l:'Launch · export folder'},
+  {g:'Removed sessions', id:'rebuild-exporting', l:'Launch · export progress'},
+  {g:'Removed sessions', id:'rebuild-splash',  l:'Launch · splash after a damaged index'},
   {g:'Themes',  id:'light-indigo',   l:'Light · indigo · results'},
   {g:'Themes',  id:'light-amber',    l:'Light · amber · timeline'},
 ];
@@ -210,9 +223,11 @@ const DEF = [
   // a session with no project recorded (Zed threads before 2026-02, Copilot empty-window chats): not an orphan; cd, editor and pane are off
   { id:'5c14d6f8-9a2c-4d35-9b71-9dbf3a5d7f91', h:'zed', p:'(no project)', br:'—', d:'2026-11-14', t:'09:05', dur:6, model:'claude-sonnet-4.5', files:[],
     m:[ {r:'user', t:'09:05', x:'what headers should a [[rate limit]] response carry besides Retry-After?', rel:.5} ]},
-  // a removed session: Claude Code cleans up transcripts after 30 days
+  // a removed session: Claude Code cleans up transcripts after 30 days. trunc: the index holds only the start of a long
+  // message (its first 64 KB; shortened here)
   { id:'6d25e7a9-0b3d-4e46-8c82-aec04b6e8fa2', h:'cla', removed:true, p:'~/code/notifications', br:'fix/digest-burst', d:'2026-11-04', t:'15:26', dur:18, model:'claude-sonnet-4.5', files:['src/digest/send.ts'],
     m:[ {r:'user', t:'15:26', x:'the daily digest blows through the mail provider\'s [[rate limit]] at 9am sharp', rel:.8},
+        {r:'shell',t:'15:29', x:'journalctl -u digest --since 09:00', out:['09:00:00 digest: 18,204 recipients queued','09:00:01 smtp: 250 accepted','09:00:01 smtp: 250 accepted','09:00:02 smtp: 421 too many messages, try again later','09:00:02 smtp: 421 too many messages, try again later'], trunc:true},
         {r:'agent',t:'15:34', x:'Digests now leave in batches of 50 per second, which stays under the provider\'s [[rate limit]].', rel:.72} ]},
 ];
 
@@ -278,7 +293,7 @@ class Component extends DCLogic {
       sel:-1, sug:-1, splitSel:0, splitFocus:'hits', facetSel:1, treeSel:3, tOpen:{}, tlDay:1, tlBlk:0, srcSel:0,
       rid:null, rHit:0, rScroll:null,
       modal: props.startModal && props.startModal!=='none' ? {kind:props.startModal} : null,
-      toast:null, revealed:false, hook:['rc','active'].includes(props.hook)?props.hook:'none', hookAdded:null, pane:props.pane==='none'?null:'tmux', pendingCd:null, dropped:false, expDir:REM_DIR, expErr:null, atLaunch:false, exported:{tools:true, out:true, redact:true, hits:false, fm:false}, exSel:0, shell:'zsh',
+      toast:null, revealed:false, hook:['rc','active'].includes(props.hook)?props.hook:'none', hookAdded:null, pane:props.pane==='none'?null:'tmux', pendingCd:null, dropped:false, rem:null, unread:false, expDir:REM_DIR, expErr:null, expN:null, rebuilding:null, atLaunch:false, exported:{tools:true, out:true, redact:true, hits:false, fm:false}, exSel:0, shell:'zsh',
       scanPct: this.still ? 64 : 0, exited:false,
       setSel:1, cfg:{startOn:'start screen', caseMode:'smart', range:'any time', per:3, watch:true, sub:true, removed:'keep', idx:'data dir', allowReveal:true, history:true, editor:'$EDITOR', enter:'cd on exit', pane:'auto'}, envPane:props.pane==='none'?null:'tmux',
     };
@@ -297,7 +312,7 @@ class Component extends DCLogic {
   stateFor(id){
     const base = {query:DEFAULT_Q, mode:'literal', qFocus:false, sel:-1, sug:-1, group:'harness', sort:'relevance', fold:{}, more:{},
       modal:null, exited:false, rScroll:null, toast:null, splitFocus:'hits', treeSel:3, tOpen:{}, srcSel:0,
-      dropped:false, expDir:REM_DIR, expErr:null, atLaunch:false, cfg:Object.assign({},this.state.cfg,{removed:'keep'})};
+      dropped:false, rem:null, unread:false, expDir:REM_DIR, expErr:null, expN:null, rebuilding:null, atLaunch:false, cfg:Object.assign({},this.state.cfg,{removed:'keep'})};
     const res = {view:1, prevView:1}, rd = {view:'reader', prevView:1, rid:DEF[0].id, rHit:2};
     const M = k => ({modal:{kind:k}});
     const o = {
@@ -311,6 +326,15 @@ class Component extends DCLogic {
       'removed-cleanup':Object.assign({view:'sources', prevView:1},M('cleanup')), 'removed-delete':{view:'settings', prevView:1, modal:{kind:'cleanup', setting:true}},
       'removed-toast':Object.assign({},res,{dropped:true, cfg:Object.assign({},base.cfg,{removed:'delete'}), toast:{text:this.remToast(), kind:'info'}}),
       rebuild:Object.assign({view:'splash', prevView:1, scanPct:0},M('rebuild')), 'rebuild-export':Object.assign({view:'splash', prevView:1, scanPct:0},M('rebuildExport')),
+      'removed-truncated':Object.assign({},rd,{rid:DEF.find(S=>S.removed && S.msgs.some(m=>m.trunc)).id, rHit:0}),
+      'removed-gone':{view:'sources', prevView:1, srcSel:H_ORDER.indexOf('fdr')},
+      'removed-one':Object.assign({view:'sources', prevView:1, srcSel:H_ORDER.indexOf('cdx'), rem:{cdx:1}, cfg:Object.assign({},base.cfg,{removed:'delete'})},M('cleanup')),
+      'removed-many':Object.assign({view:'sources', prevView:1, rem:{cla:117, cdx:4, agy:2, cpc:9, cpv:3, grk:2, vib:1, cur:4, kir:6, opc:12, aid:5, cln:8, fdr:3}},M('cleanup')),
+      'removed-uncounted':{view:'settings', prevView:1, toast:{text:'couldn\'t count the removed sessions · nothing changed · index: database is locked', kind:'warn'}},
+      'removed-undropped':{view:'sources', prevView:1, toast:{text:'couldn\'t drop the removed sessions · index: database is locked', kind:'warn'}},
+      'rebuild-unread':Object.assign({view:'splash', prevView:1, scanPct:0, unread:true},M('rebuild')), 'rebuild-damaged':Object.assign({view:'splash', prevView:1, scanPct:0},M('rebuildDamaged')),
+      // these two hold still, to be looked at; the real flow runs from the launch modal
+      'rebuild-exporting':Object.assign({view:'splash', prevView:1, scanPct:0, expN:52},M('rebuildExport')), 'rebuild-splash':{view:'splash', prevView:1, scanPct:55, dropped:true, rebuilding:SPLASH_BAD},
       'light-indigo':Object.assign({},res,{theme:'light', accent:'indigo'}), 'light-amber':{view:4, prevView:4, theme:'light', accent:'amber'},
     }[id];
     if(!o) return {};
@@ -318,13 +342,13 @@ class Component extends DCLogic {
     // selections that depend on the results: compute against the next state
     const saved = this.state; this.state = Object.assign({}, saved, next);
     if(id==='orphan') next.sel = this.rowOf(DEF[2].id, 0);
-    if(id==='removed-delete') next.setSel = this.settingsRows().findIndex(x=>x.key==='removed');
+    if(id==='removed-delete'||id==='removed-uncounted') next.setSel = this.settingsRows().findIndex(x=>x.key==='removed');
     if(next.view===4){ const D = this.days(this.results()); next.tlDay = 2; next.tlBlk = Math.max(0, D[2].list.findIndex(x=>x.S===DEF[0])); }
     this.state = saved;
     return next;
   }
   jump(id){
-    clearInterval(this._scan); clearTimeout(this._toastT); this._after = null;
+    clearInterval(this._scan); clearInterval(this._exp); clearTimeout(this._toastT); this._after = id==='rebuild-splash' ? 'index rebuilt' : null;
     this.listScroll = 0; this.treeScroll = 0; this.tlScroll = 0;
     this.setState(this.stateFor(id));
     if(id==='splash' && !this.still) this.runScan();
@@ -362,7 +386,7 @@ class Component extends DCLogic {
   componentWillUnmount(){
     window.removeEventListener('resize', this._rsz);
     if(this.root){ this.root.removeEventListener('keydown', this._key); this.root.removeEventListener('mousedown', this._down); this.root.removeEventListener('mousemove', this._move); this.root.removeEventListener('mouseleave', this._leave); }
-    clearInterval(this._t); clearInterval(this._scan); clearTimeout(this._toastT); clearTimeout(this._att);
+    clearInterval(this._t); clearInterval(this._scan); clearInterval(this._exp); clearTimeout(this._toastT); clearTimeout(this._att);
   }
   fit(){
     const W = (window.innerWidth || 1280) - 64, H2 = (window.innerHeight || 800) - 56;
@@ -517,7 +541,7 @@ class Component extends DCLogic {
   facetPass(S,f){
     const inc = (e,val,sub) => { if(!e) return true; const v = val.toLowerCase(); const m = x => sub ? v.indexOf(x)>=0 : v===x;
       if(e.inc.length && !e.inc.some(m)) return false; if(e.exc.some(m)) return false; return true; };
-    if(S.removed && this.state.dropped) return false;
+    if(S.removed ? !this.remOf(S.h) : this.lost(S.h)) return false;
     if(!inc(f.removed,S.removed?'yes':'no',false)) return false;
     if(!inc(f.harness,S.h,false)) return false;
     if(f.project && S.p===NOP) return false;   // project: facets never match a session with no project
@@ -548,7 +572,7 @@ class Component extends DCLogic {
     const mock = Q.def && sess.length>0;
     // share of a harness's sessions that removed: (or a cleanup) leaves in the mock totals
     const remF = h => { const sh = H[h].sess ? (H[h].rem||0)/H[h].sess : 0, ok = v => !f.removed || ((!f.removed.inc.length || f.removed.inc.includes(v)) && !f.removed.exc.includes(v));
-      return (ok('yes') && !st.dropped ? sh : 0) + (ok('no') ? 1-sh : 0); };
+      return (ok('yes') ? this.remOf(h)/(H[h].sess||1) : 0) + (ok('no') ? 1-sh : 0); };
     const exact = {}; sess.forEach(x => { const e = (exact[x.S.h] = exact[x.S.h] || [0,0]); e[0] += x.hits.length; e[1]++; });
     const est = (h,i,k) => Math.max(f.removed ? exact[h][i] : 0, Math.round(HSTAT[h][i]*k*remF(h)));
     const order = (a,b) => st.sort==='newest' ? b.ts-a.ts : st.sort==='oldest' ? a.ts-b.ts : b.rel-a.rel;
@@ -647,8 +671,17 @@ class Component extends DCLogic {
   sById(id){ return DEF.find(S=>S.id===id); }
   hitsOf(S){ const Q = this.Q(); const out = []; S.msgs.forEach((m,i) => { if(!Q.text || Q.err) { if(this.msgText(m).indexOf('[[')>=0) out.push(i); } else if(this.msgMatch(m,Q)) out.push(i); }); return out; }
   orphan(S){ return S.p===ORPHAN; }
-  remN(){ return this.state.dropped ? 0 : REM_N; }
-  sessOf(h){ return H[h].sess-(this.state.dropped ? H[h].rem||0 : 0); }
+  // removed sessions of one harness (state.rem: a preview's own counts), and in all
+  remOf(h){ const st = this.state; return st.dropped ? 0 : (st.rem ? st.rem[h] : H[h].rem)||0; }
+  remN(){ return H_ORDER.reduce((a,h)=>a+this.remOf(h),0); }
+  // the sessions of a store that couldn't be read, once a rebuild dropped them
+  lost(h){ return this.state.dropped && this.state.unread && h===UNREAD; }
+  sessOf(h){ return this.lost(h) ? 0 : H[h].sess-(H[h].rem||0)+this.remOf(h); }
+  // [harness, count], most first: the removed sessions, and at launch also what a store that can't be read doesn't give
+  remList(launch){ const n = h => this.remOf(h)+(launch && this.state.unread && h===UNREAD ? H[h].sess : 0);
+    return H_ORDER.filter(n).map(h=>[h,n(h)]).sort((a,b)=>b[1]-a[1]); }
+  // what a rebuild at launch would drop
+  stake(){ const list = this.remList(true); return {list, n:list.reduce((a,x)=>a+x[1],0), noun:this.state.unread ? 'session' : 'removed session'}; }
   nSess(){ return this.fmtN(H_ORDER.reduce((a,h)=>a+this.sessOf(h),0)); }
   remToast(){ return 'config.toml: removed = "delete" · dropped '+this.pl(REM_N,'removed session'); }
   // the facet being typed at the end of the query: its values, or its name while it is still a prefix
@@ -779,7 +812,7 @@ class Component extends DCLogic {
     else if(m==='orphan') hints = [['a','copy aikill command'],['r','resume in ~',!inHome,homeWhy],['y','copy path'],['esc','close']];
     else if(m==='export') hints = [['↑↓','option'],['space','toggle'],['enter','export'],['esc','cancel']];
     else if(m==='reveal') hints = [['enter','reveal'],['esc','keep hidden']];
-    else if(m==='cleanup') hints = [['enter','drop '+this.pl(this.remN(),'session')],['esc','keep them']];
+    else if(m==='cleanup') hints = [['enter','drop '+this.pl(this.remN(),'session')],['esc',this.remN()===1 ? 'keep it' : 'keep them']];
     else if(m==='init') hints = [['enter','append to '+rcOf(st.shell)],['c','copy'],['tab','shell'],['esc','not now']];
     else if(m==='quit') hints = [['q','quit'],['esc','stay']];
     else if(m) hints = [['esc','close']];
@@ -795,6 +828,13 @@ class Component extends DCLogic {
     else hints = [['/','search'],['↑↓','move'],['h/l','fold'],['g','group'],['o','sort'],['enter','cd'],resume,['e','editor'],['v','read']];
     if(orph && !m && !st.qFocus) hints = hints.map(h => h[0]==='enter' ? ['enter','cd',true,'folder deleted'] : h);
     let x = 3; const lim = COLS-54;
+    // a removed session: the reason goes where it doesn't fit (toast and reader header give it), and esc keeps its place
+    if(hints.some(h => h[2] && h[3]===REM_WHY)){
+      const wide = () => hints.reduce((a,h)=>a+h[0].length+1+h[1].length+(h[2]&&h[3] ? h[3].length+3 : 0)+5,-5) > lim-x;
+      hints = hints.slice();
+      for(let i=hints.length-1;i>=0;i--) if(wide() && hints[i][2] && hints[i][3]===REM_WHY) hints[i] = [hints[i][0],hints[i][1],true,''];
+      if(hints[hints.length-1][0]==='esc') while(wide() && hints.length>1) hints.splice(hints.length-2,1);
+    }
     for(const h of hints){
       const [k,d,dis,why] = h; const extra = dis && why ? ' ('+why+')' : '';
       const need = k.length+1+d.length+extra.length;
@@ -1166,15 +1206,16 @@ class Component extends DCLogic {
     const name = H[S.h].ag;
     S.msgs.forEach((m,mi) => {
       const isHit = hs.indexOf(mi)>=0, isCur = mi===cur;
+      const end = () => { if(m.trunc) lines.push({mi, cur:isCur, cells:this.cells(S.removed ? '… truncated' : '… truncated · R reveals full'), fg:this.C('warn')}); lines.push({blank:true}); };
       const head = (g, label, col) => lines.push({mi, gut:m.r, head:true, cur:isCur, cells:this.cells(label), fg:col, time:m.t, hit:isHit});
       if(m.r==='tool'){ lines.push({mi, gut:'tool', cur:isCur, cells:this.cells(m.x+'  ▸ collapsed'), fg:this.C('faint'), time:m.t, hit:isHit}); lines.push({blank:true}); return; }
       if(m.r==='user') head('user','you',this.C('fg'));
       else if(m.r==='agent') head('agent',name,this.C('fg'));
-      else if(m.r==='shell'){ lines.push({mi, gut:'shell', head:true, cur:isCur, cells:this.cells('$ '+m.x), fg:this.C('fg'), bold:true, time:m.t, hit:isHit}); (m.out||[]).forEach(o => lines.push({mi, cells:this.cells(o), fg:this.C('dim'), block:true, cur:isCur})); lines.push({blank:true}); return; }
-      else if(m.r==='diff'){ head('diff',m.x,this.C('fg')); (m.lines||[]).forEach(o => lines.push({mi, cells:this.cells(o), fg:o[0]==='+'?this.C('good'):o[0]==='-'?this.C('bad'):this.C('dim'), block:true, cur:isCur})); lines.push({blank:true}); return; }
-      else if(m.r==='code'){ head('code',m.x+' · '+(m.lang||'text'),this.C('fg')); (m.code||[]).forEach(o => lines.push({mi, cells:this.cells(o||' '), fg:this.C('fg'), block:true, cur:isCur})); lines.push({blank:true}); return; }
+      else if(m.r==='shell'){ lines.push({mi, gut:'shell', head:true, cur:isCur, cells:this.cells('$ '+m.x), fg:this.C('fg'), bold:true, time:m.t, hit:isHit}); (m.out||[]).forEach(o => lines.push({mi, cells:this.cells(o), fg:this.C('dim'), block:true, cur:isCur})); end(); return; }
+      else if(m.r==='diff'){ head('diff',m.x,this.C('fg')); (m.lines||[]).forEach(o => lines.push({mi, cells:this.cells(o), fg:o[0]==='+'?this.C('good'):o[0]==='-'?this.C('bad'):this.C('dim'), block:true, cur:isCur})); end(); return; }
+      else if(m.r==='code'){ head('code',m.x+' · '+(m.lang||'text'),this.C('fg')); (m.code||[]).forEach(o => lines.push({mi, cells:this.cells(o||' '), fg:this.C('fg'), block:true, cur:isCur})); end(); return; }
       this.wrapCells(this.cells(m.x), w).forEach(c => lines.push({mi, cells:c, fg:this.C('fg'), cur:isCur}));
-      lines.push({blank:true});
+      end();
     });
     return lines;
   }
@@ -1341,7 +1382,8 @@ class Component extends DCLogic {
       this.chip(cols.chip,y,h,nf); this.text(cols.name,y,s.n,base,bg,on&&!nf);
       const [d,dc] = this.dot(h); this.put(cols.sup,y,d,nf?C('faint'):dc,bg); this.text(cols.sup+2,y,{full:'full',partial:'partial',exp:'experimental'}[s.s],nf?C('faint'):C('dim'),bg);
       this.text(cols.store,y,this.clip(s.store,36),nf?C('faint'):C('info'),bg);
-      this.rtext(cols.sess,y,nf?'—':this.fmtN(this.sessOf(h)),base,bg,!nf); this.rtext(cols.size,y,s.size,nf?C('faint'):C('dim'),bg);
+      const none = nf && !this.remOf(h); // a harness whose stores are gone may still have removed sessions
+      this.rtext(cols.sess,y,none?'—':this.fmtN(this.sessOf(h)),none?C('faint'):on?C('selFg'):C('fg'),bg,!none); this.rtext(cols.size,y,s.size,nf?C('faint'):C('dim'),bg);
       this.text(cols.last,y,nf?'—':s.last+' ago',nf?C('faint'):C('dim'),bg);
       const stt = s.st==='ok' ? ['✓ ok',C('good')] : s.st==='idx' ? ['⠹ indexing',C('info')] : s.st==='warn' ? ['⚠ adapter',C('warn')] : ['not found',C('faint')];
       this.text(cols.stat,y,stt[0],stt[1],bg,s.st==='warn');
@@ -1357,7 +1399,7 @@ class Component extends DCLogic {
       ['reads', s.s==='full' ? 'messages, tool calls, diffs, shell commands, model, cwd, git branch' : s.s==='partial' ? 'messages and diffs · tool calls are summarised, no model name' : 'messages only · format may change between releases'],
       ['resume', s.res ? '$ '+s.res.replace('{id}','<session-id>').replace('{project}','<project>').replace('{source_path}','<history file>')+(s.np?' · from the project folder only':'')+(s.why?' · '+s.why:'') : 'not available — '+s.why],
     ];
-    if(s.rem && rn) rows.push(['removed', '⊘ '+this.pl(s.rem,'session')+' '+s.n+' no longer keeps · still searchable and readable']);
+    if(this.remOf(h)) rows.push(['removed', '⊘ '+this.pl(this.remOf(h),'session')+' '+s.n+' no longer keeps · still searchable and readable']);
     if(s.note) rows.push(['note', s.note]);
     if(s.st==='warn') rows.push(['warning', s.warn]);
     else if(s.st==='none') rows.push(['status','store not found on this machine · aigrep checks again on every launch']);
@@ -1374,14 +1416,12 @@ class Component extends DCLogic {
     this.box(r.x,r.y,r.w,r.h,'Transcript',C('accent'),{titleFg:C('accent'),bold:true});
     let x = r.x+3; const y = r.y+1;
     x += this.chip(x,y,S.h)+1; x += this.text(x,y,H[S.h].n,C('fg'),null,true)+2;
-    x += this.text(x,y,S.p,this.orphan(S)?C('bad'):C('info'),null,true)+2;
-    x += this.text(x,y,'⎇ '+S.br,C('dim'))+2;
-    x += this.text(x,y,S.model==='—'?'model unknown':S.model,C('dim'))+2;
-    x += this.text(x,y,S.d+' '+S.t,C('dim'))+2;
-    x += this.text(x,y,'· '+S.dur+' min',C('dim'))+2;
-    if(S.removed) this.text(x,y,REM,C('warn'),null,true);
-    const hl = 'hit '+(hs.length?hi+1:0)+'/'+hs.length;
-    this.rtext(r.x+r.w-3,y,hl,C('accent'),null,true);
+    const hl = 'hit '+(hs.length?hi+1:0)+'/'+hs.length, hx = this.rtext(r.x+r.w-3,y,hl,C('accent'),null,true);
+    // the fields before the removed mark are cut, so that it keeps its place
+    const markW = S.removed ? REM.length+2 : 0;
+    for(const [t,col,b] of [[S.p,this.orphan(S)?C('bad'):C('info'),true],['⎇ '+S.br,C('dim')],[S.model==='—'?'model unknown':S.model,C('dim')],[S.d+' '+S.t,C('dim')],['· '+S.dur+' min',C('dim')]]){
+      const room = hx-2-markW-x; if(room<4) break; x += this.text(x,y,this.clip(t,room),col,null,!!b)+2; }
+    if(S.removed) this.text(Math.min(x,hx-markW),y,REM,C('warn'),null,true);
     const nx = this.rtext(r.x+r.w-3,y+1,'prev',C('dim')); this.rtext(nx-2,y+1,'N',C('accent'),null,true);
     const nx2 = this.rtext(nx-6,y+1,'next',C('dim')); this.rtext(nx2-2,y+1,'n',C('accent'),null,true);
     this.reg(nx2-2,y+1,6,1,()=>this.press('n')); this.reg(nx-2,y+1,6,1,()=>this.press('N'));
@@ -1418,7 +1458,11 @@ class Component extends DCLogic {
   }
   runScan(){ clearInterval(this._scan); this.setState({scanPct:0});
     this._scan = setInterval(() => { const p = Math.min(100, this.state.scanPct+3); this.setState({scanPct:p});
-      if(p>=100){ clearInterval(this._scan); setTimeout(()=>{ if(this.state.view==='splash') this.setState({view:this.state.prevView||1}); if(this._after){ this.toast(this._after); this._after = null; } }, 700); } }, 70); }
+      if(p>=100){ clearInterval(this._scan); setTimeout(()=>{ if(this.state.view==='splash' && !this.state.modal) this.leaveSplash(); }, 700); } }, 70); }
+  // a rebuild at launch goes on to the start screen, then says what it did
+  leaveSplash(){ clearInterval(this._scan); const done = this._after; this._after = null;
+    if(this.state.rebuilding) this.goHome(); else this.setState({view:this.state.prevView||1});
+    this.setState({scanPct:100, rebuilding:null}); if(done) this.toast(done); }
   drawSplash(){
     const C = k=>this.C(k), st = this.state; const cx = Math.floor(COLS/2);
     const y = 6;
@@ -1426,6 +1470,7 @@ class Component extends DCLogic {
     const wm = 'a i g r e p'; this.text(cx-Math.floor(wm.length/2),y+7,wm,C('accent'),null,true);
     const tg = 'search everything you ever asked your AI agents'; this.text(cx-Math.floor(tg.length/2),y+9,tg,C('dim'));
     if(st.modal) return; // launch modal: nothing is indexing yet
+    if(st.rebuilding) this.text(cx-Math.floor(st.rebuilding.length/2),y+10,st.rebuilding,C('warn'));
     const bw = 64, f = Math.round(bw*st.scanPct/100);
     this.text(cx-bw/2-1,y+12,'['+'█'.repeat(f)+'░'.repeat(bw-f)+']',C('accent'));
     this.text(cx+bw/2+3,y+12,String(st.scanPct).padStart(3)+'%',C('fg'),null,true);
@@ -1471,9 +1516,11 @@ class Component extends DCLogic {
     this.box(x,y,w,h,title,col||C('accent'),{titleFg:col||C('accent'),bold:true});
     return {x,y,w,h};
   }
-  // removed sessions per harness, most first
-  remChips(x,y,bg){ x += this.text(x,y,'⊘',this.C('warn'),bg,true)+1;
-    H_ORDER.filter(h=>H[h].rem).sort((a,b)=>H[b].rem-H[a].rem).forEach(h => { x += this.chip(x,y,h)+1; x += this.text(x,y,this.fmtN(H[h].rem),this.C('fg'),bg)+3; }); }
+  // sessions per harness, in w cells: '+N more' for the harnesses that don't fit
+  remChips(x,y,w,list,bg){ const end = x+w; x += this.text(x,y,'⊘',this.C('warn'),bg,true)+1;
+    for(let i=0;i<list.length;i++){ const [h,c] = list[i], n = this.fmtN(c), left = list.length-i, more = '+'+left+' more';
+      if(x+6+n.length+(left>1 ? more.length+3 : 0) > end){ this.text(x,y,more,this.C('dim'),bg); return; }
+      x += this.chip(x,y,h)+1; x += this.text(x,y,n,this.C('fg'),bg)+3; } }
   keys(x,y,list){ const C = k=>this.C(k); const P = C('panel');
     list.forEach(([k,l,dis,act]) => { this.text(x,y,'['+k+']',dis?C('faint'):C('accent'),P,!dis); const x0 = x; x += k.length+3; x += this.text(x,y,l,dis?C('faint'):C('fg'),P)+3;
       if(!dis) this.reg(x0,y,x-x0-3,1,()=>this.press(act||k)); }); }
@@ -1537,35 +1584,52 @@ class Component extends DCLogic {
       // from Sources, the command palette, or Settings when removed goes to delete (modal.setting)
       const set = !!st.modal.setting, n = this.remN(), b = this.centeredBox(84,15,set ? 'Delete removed sessions from now on?' : 'Clean up removed sessions?',C('warn'));
       this.text(b.x+3,b.y+2,'⚠',C('warn'),P,true); this.text(b.x+5,b.y+2,'this drops '+this.pl(n,'removed session')+' from the index',C('warn'),P,true);
-      this.remChips(b.x+5,b.y+4,P);
-      this.text(b.x+3,b.y+6,'Their harnesses no longer keep them, so a reindex can\'t bring them back.',C('fg'),P);
+      this.remChips(b.x+5,b.y+4,b.w-8,this.remList(),P);
+      this.text(b.x+3,b.y+6,n===1 ? 'Its harness no longer keeps it, so a reindex can\'t bring it back.' : 'Their harnesses no longer keep them, so a reindex can\'t bring them back.',C('fg'),P);
       this.text(b.x+3,b.y+7,'To keep one, open it and press x to export it first.',C('dim'),P);
-      this.text(b.x+3,b.y+9,set ? 'removed becomes "delete" · each rescan then drops newly removed sessions too.' : 'removed stays "keep" · sessions removed from now on are kept.',C('dim'),P);
+      this.text(b.x+3,b.y+9,set ? 'removed becomes "delete" · each rescan then drops newly removed sessions too.' : st.cfg.removed==='delete' ? 'removed stays "delete" · each rescan drops newly removed sessions too.' : 'removed stays "keep" · sessions removed from now on are kept.',C('dim'),P);
       if(!set) this.text(b.x+3,b.y+10,'from the shell: aigrep index --prune',C('faint'),P);
-      this.keys(b.x+3,b.y+12,[['enter','drop '+this.pl(n,'session'),'','Enter'],['esc','keep them','','Escape']]);
+      this.keys(b.x+3,b.y+12,[['enter','drop '+this.pl(n,'session'),'','Enter'],['esc',n===1 ? 'keep it' : 'keep them','','Escape']]);
     }
     else if(kind==='rebuild'){
-      const b = this.centeredBox(88,17,'Index format changed · rebuilding drops '+this.pl(REM_N,'removed session'),C('warn'));
+      // state.unread: some of these sessions are in a store that can't be read now, which takes one row more
+      const {list,n,noun} = this.stake(), u = st.unread ? 1 : 0, b = this.centeredBox(88,17+u,'Index format changed · rebuilding drops '+this.pl(n,noun),C('warn')), y = b.y+u;
       this.text(b.x+3,b.y+2,'This version of aigrep writes a new index format, so it rebuilds the index from',C('fg'),P);
-      this.text(b.x+3,b.y+3,'the stores. They no longer hold these sessions, so a rebuild can\'t bring them back.',C('fg'),P);
-      this.text(b.x+3,b.y+5,'dropped',C('dim'),P); this.remChips(b.x+14,b.y+5,P);
-      this.text(b.x+3,b.y+6,'rebuilt',C('dim'),P); this.text(b.x+14,b.y+6,this.fmtN(H_ORDER.reduce((a,h)=>a+H[h].sess,0)-REM_N)+' sessions, read again from their stores',C('fg'),P);
-      this.text(b.x+3,b.y+8,'▍ keep a copy',C('accent'),P,true);
-      this.text(b.x+5,b.y+9,'export writes each removed session to its own Markdown file, secrets redacted,',C('dim'),P);
-      this.text(b.x+5,b.y+10,'then rebuilds. You pick the folder next.',C('dim'),P);
-      this.text(b.x+3,b.y+12,'Quitting leaves the index as it is; aigrep asks again at the next launch.',C('dim'),P);
-      this.keys(b.x+3,b.y+14,[['enter','export, then rebuild','','Enter'],['r','rebuild without exporting'],['q','quit']]);
+      this.text(b.x+3,b.y+3,u ? 'the stores. They don\'t give these sessions now, so a rebuild can\'t bring them back.' : 'the stores. They no longer hold these sessions, so a rebuild can\'t bring them back.',C('fg'),P);
+      this.text(b.x+3,b.y+5,'dropped',C('dim'),P); this.remChips(b.x+14,b.y+5,b.w-17,list,P);
+      this.text(b.x+3,b.y+6,'rebuilt',C('dim'),P); this.text(b.x+14,b.y+6,this.fmtN(H_ORDER.reduce((a,h)=>a+H[h].sess,0)-n)+' sessions, read again from their stores',C('fg'),P);
+      if(u){ this.text(b.x+3,b.y+7,'unread',C('dim'),P); this.text(b.x+14,b.y+7,this.fmtN(H[UNREAD].sess)+' of them, whose store can\'t be read now: fix that first to keep them',C('warn'),P); }
+      this.text(b.x+3,y+8,'▍ keep a copy',C('accent'),P,true);
+      this.text(b.x+5,y+9,'export writes each '+noun+' to its own Markdown file, secrets redacted,',C('dim'),P);
+      this.text(b.x+5,y+10,'then rebuilds. You pick the folder next.',C('dim'),P);
+      this.text(b.x+3,y+12,'Quitting leaves the index as it is; aigrep asks again at the next launch.',C('dim'),P);
+      this.keys(b.x+3,y+14,[['enter','export, then rebuild','','Enter'],['r','rebuild without exporting'],['q','quit']]);
+    }
+    else if(kind==='rebuildDamaged'){
+      // nothing to count, nothing to export
+      const b = this.centeredBox(88,13,'Index can\'t be read · rebuilding starts it over',C('warn'));
+      this.text(b.x+3,b.y+2,'The index is damaged, so aigrep can\'t tell whether it holds removed sessions, and',C('fg'),P);
+      this.text(b.x+3,b.y+3,'can\'t export them. A rebuild can\'t bring back what the stores no longer hold.',C('fg'),P);
+      this.text(b.x+3,b.y+5,'error',C('dim'),P); this.text(b.x+14,b.y+5,'not a SQLite file',C('bad'),P);
+      this.text(b.x+3,b.y+6,'rebuilt',C('dim'),P); this.text(b.x+14,b.y+6,'every session your stores still hold',C('fg'),P);
+      this.text(b.x+3,b.y+8,'Quitting leaves the index as it is; aigrep asks again at the next launch.',C('dim'),P);
+      this.keys(b.x+3,b.y+10,[['r','rebuild'],['q','quit']]);
     }
     else if(kind==='rebuildExport'){
-      const b = this.centeredBox(84,14,'Export '+this.pl(REM_N,'removed session')+' to a folder'), PA = C('panelAlt'), S2 = DEF.find(s=>s.removed), dir = st.expDir;
+      const {n,noun} = this.stake(), run = st.expN!=null, b = this.centeredBox(84,14,'Export '+this.pl(n,noun)+' to a folder'), PA = C('panelAlt'), S2 = DEF.find(s=>s.removed), dir = st.expDir;
       this.text(b.x+3,b.y+2,'folder',C('dim'),P); this.fill(b.x+13,b.y+2,b.w-16,1,PA);
       const shown = dir.length>b.w-19 ? '…'+dir.slice(-(b.w-20)) : dir;
-      this.text(b.x+14,b.y+2,shown,C('info'),PA,true); if(this.still || this.tick%8<5) this.put(b.x+14+shown.length,b.y+2,' ',PA,C('accent'));
-      if(st.expErr) this.text(b.x+14,b.y+3,this.clip('✗ '+st.expErr,b.w-17),C('bad'),P); else this.text(b.x+14,b.y+3,'created if it doesn\'t exist',C('faint'),P);
-      this.text(b.x+3,b.y+5,'writes',C('dim'),P); this.text(b.x+14,b.y+5,this.pl(REM_N,'Markdown file')+' · secrets redacted · YAML front matter',C('fg'),P);
+      this.text(b.x+14,b.y+2,shown,C('info'),PA,true); if(!run && (this.still || this.tick%8<5)) this.put(b.x+14+shown.length,b.y+2,' ',PA,C('accent'));
+      if(run) this.text(b.x+14,b.y+3,'writing · '+this.fmtN(st.expN)+' of '+this.pl(n,'file'),C('accent'),P,true);
+      else if(st.expErr){ // one line, and the free row below it for a longer reason
+        const e = '✗ '+st.expErr, w = b.w-17, sp = e.lastIndexOf(' ',w), at = e.length<=w ? e.length : sp>1 ? sp : w;
+        this.text(b.x+14,b.y+3,e.slice(0,at),C('bad'),P); this.text(b.x+14,b.y+4,this.clip(e.slice(at).trim(),w),C('bad'),P); }
+      else this.text(b.x+14,b.y+3,'created if it doesn\'t exist',C('faint'),P);
+      this.text(b.x+3,b.y+5,'writes',C('dim'),P); this.text(b.x+14,b.y+5,this.pl(n,'Markdown file')+' · secrets redacted · YAML front matter',C('fg'),P);
       this.text(b.x+3,b.y+6,'like',C('dim'),P); this.text(b.x+14,b.y+6,S2.d+' '+S2.p.split('/').pop()+' '+S2.h+' '+this.short(S2.id)+'.md',C('fg'),P);
       this.text(b.x+3,b.y+8,'The rebuild starts only once every file is written.',C('dim'),P);
-      this.keys(b.x+3,b.y+11,[['enter','export and rebuild',!dir.trim(),'Enter'],['ctrl-u','clear','','C-u'],['esc','back','','Escape']]);
+      if(run) this.keys(b.x+3,b.y+11,[['ctrl-c','quit, rebuilding nothing','','C-c']]);
+      else this.keys(b.x+3,b.y+11,[['enter','export and rebuild',!dir.trim(),'Enter'],['ctrl-u','clear','','C-u'],['esc','back','','Escape']]);
     }
     else if(kind==='init'){
       const b = this.centeredBox(86,17,'One-time setup · shell hook');
@@ -1633,13 +1697,20 @@ class Component extends DCLogic {
   // ---------- actions ----------
   toast(text, kind){ clearTimeout(this._toastT); this.setState({toast:{text, kind:kind||'good'}}); this._toastT = setTimeout(()=>this.setState({toast:null}), 2600); }
   closeModal(){ const k = this.state.modal && this.state.modal.kind;
-    if(k==='rebuild') return;   // nothing to fall back to at launch: export, rebuild or quit
+    if(k==='rebuild'||k==='rebuildDamaged'||this.state.expN!=null) return;   // nothing to fall back to at launch: export, rebuild or quit
     this.setState({modal: k==='rebuildExport' ? {kind:'rebuild'} : null, expErr:null}); }
   openCleanup(setting){ if(!this.remN()) return this.toast('no removed sessions to clean up','info'); this.setState({modal:{kind:'cleanup', setting:!!setting}}); }
-  // the rebuild after the launch modal: the splash, then results without the removed sessions
-  rebuild(after){ this.setState({modal:null, dropped:true, view:'splash', prevView:1, query:DEFAULT_Q, qFocus:false, scanPct:0});
-    if(this.still){ this.setState({view:1, scanPct:100}); return this.toast(after); } this._after = after; this.runScan(); }
-  relaunch(){ if(this.state.atLaunch) return this.jump('rebuild'); this.setState({exited:false, view:1, modal:null}); }
+  // the rebuild after the launch modal: the splash says why, then the start screen, without what was dropped
+  rebuild(after,why){ this.setState({modal:null, dropped:true, view:'splash', prevView:1, rebuilding:why||SPLASH_NEW, expN:null, scanPct:0});
+    this._after = after; if(this.still) return this.leaveSplash(); this.runScan(); }
+  // writes every file, then rebuilds; until then the only way out is to quit
+  exportAll(){ const {n,noun} = this.stake(), done = () => this.rebuild('index rebuilt · '+this.pl(n,noun)+' exported to '+this.state.expDir.trim());
+    if(this.still) return done();
+    clearInterval(this._exp); this.setState({expErr:null, expN:0});
+    this._exp = setInterval(() => { const w = Math.min(n, this.state.expN+Math.ceil(n/40)); if(w<n) return this.setState({expN:w}); clearInterval(this._exp); done(); }, 60); }
+  quitLaunch(){ clearInterval(this._exp); const st = this.state;
+    this.setState({modal:null, expN:null, exited:true, atLaunch:st.modal.kind==='rebuildDamaged' ? 'rebuild-damaged' : st.unread ? 'rebuild-unread' : 'rebuild'}); }
+  relaunch(){ if(this.state.atLaunch) return this.jump(this.state.atLaunch); this.setState({exited:false, view:1, modal:null}); }
   openJump(){ this.openPalette(); }
   openPalette(){ this.setState({modal:{kind:'palette'}, palQuery:'', palSel:0}); }
   paletteCmds(){
@@ -1791,8 +1862,8 @@ class Component extends DCLogic {
     if(k==='x') return this.setState({modal:{kind:'export'}, exSel:0});
     if(k==='R'){ const has = S.msgs.some(m => this.msgText(m).indexOf('{{SECRET:')>=0);
       if(this.state.revealed){ this.setState({revealed:false}); return this.toast('redaction back on'); }
-      if(!has) return this.toast('nothing redacted in this session','info');
-      if(S.removed) return this.toast('can\'t reveal this secret · '+REM_WHY+', and the index only has it redacted','warn'); return this.setState({modal:{kind:'reveal'}}); }
+      if(!has && !S.msgs.some(m => m.trunc)) return this.toast('nothing redacted in this session','info');
+      if(S.removed) return this.toast('can\'t reveal '+(has ? 'this secret' : 'the full text')+' · '+REM_WHY+', and the index only has it '+(has ? 'redacted' : 'truncated'),'warn'); return this.setState({modal:{kind:'reveal'}}); }
   }
   press(k){ this.onKey({key:k, synthetic:true, preventDefault(){}, stopPropagation(){}, ctrlKey:k.slice(0,2)==='C-'}); }
   onKey(e){
@@ -1801,13 +1872,19 @@ class Component extends DCLogic {
     if(e.metaKey || e.altKey) return;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
     if(st.exited){ stop(); this.relaunch(); return; }
-    if(st.view==='splash' && !st.modal){ if(k==='Escape'||k==='Enter'){ stop(); clearInterval(this._scan); this.setState({view:st.prevView||1, scanPct:100}); } return; }
+    if(st.view==='splash' && !st.modal){ if(k==='Escape'||k==='Enter'){ stop(); this.leaveSplash(); } return; }
     if(st.modal){
       stop(); const kind = st.modal.kind;
+      if(k==='C-c' && kind.indexOf('rebuild')===0) return this.quitLaunch();
+      if(st.expN!=null) return;   // exporting
+      if(kind==='rebuildDamaged'){
+        if(k==='r') return this.rebuild('index rebuilt',SPLASH_BAD);
+        if(k==='q'||k==='Escape') return this.quitLaunch();
+        return; }
       if(kind==='rebuild'){
         if(k==='Enter') return this.setState({modal:{kind:'rebuildExport'}});
-        if(k==='r') return this.rebuild('index rebuilt · dropped '+this.pl(REM_N,'removed session'));
-        if(k==='q'||k==='Escape') return this.setState({modal:null, exited:true, atLaunch:true});
+        if(k==='r') { const {n,noun} = this.stake(); return this.rebuild('index rebuilt · dropped '+this.pl(n,noun)); }
+        if(k==='q'||k==='Escape') return this.quitLaunch();
         return; }
       if(k==='Escape') return this.closeModal();
       if(kind==='rebuildExport'){
@@ -1815,7 +1892,7 @@ class Component extends DCLogic {
         if(k==='Backspace') return this.setState({expDir:dir.slice(0,-1), expErr:null});
         if(k==='C-u') return this.setState({expDir:'', expErr:null});
         // prototype stand-in for a folder that can't be written: anything outside ~
-        if(k==='Enter' && dir.trim()) return dir[0]!=='~' ? this.setState({expErr:'can\'t write to '+dir+' · nothing dropped, pick another folder'}) : this.rebuild('index rebuilt · '+this.pl(REM_N,'removed session')+' exported to '+dir);
+        if(k==='Enter' && dir.trim()) return dir.trim()[0]!=='~' ? this.setState({expErr:'can\'t write to '+dir.trim()+' · nothing dropped, pick another folder'}) : this.exportAll();
         if(k.length===1) return this.setState({expDir:dir+k, expErr:null});
         return; }
       if(kind==='cleanup'){ if(k==='Enter'){ const n = this.remN(), set = !!st.modal.setting;
