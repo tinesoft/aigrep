@@ -3,13 +3,15 @@
 
 use ratatui::crossterm::event::KeyCode;
 
-use super::canvas::{clip, Canvas, Rect32};
+use super::canvas::{clip, width, Canvas, Rect32};
+use super::hit::HitRegistry;
 use aigrep_core::hook::{BEGIN, END};
 
-use aigrep_core::actions;
+use aigrep_core::config::Removed;
+use aigrep_core::{actions, HarnessId};
 
 use crate::app::{App, Click, Modal, Screen};
-use crate::ui::text::plural;
+use crate::ui::text::{plural, thousands, REMOVED_GLYPH};
 
 /// Dims the frame, registers the backdrop and body clicks, and draws the box (`centeredBox`).
 fn centered(c: &mut Canvas, app: &mut App, w: i32, h: i32, title: &str) -> Rect32 {
@@ -26,13 +28,25 @@ fn centered_in(
     title: &str,
     border: ratatui::style::Color,
 ) -> Rect32 {
+    modal_box(c, &mut app.hits, w, h, title, border)
+}
+
+/// [`centered_in`] without an [`App`] (the launch modal comes before it).
+pub(super) fn modal_box(
+    c: &mut Canvas,
+    hits: &mut HitRegistry,
+    w: i32,
+    h: i32,
+    title: &str,
+    border: ratatui::style::Color,
+) -> Rect32 {
     let p = c.p;
     let (cols, rows) = (c.cols(), c.rows());
     let (x, y) = ((cols - w) / 2, (rows - h) / 2);
     c.dim_all();
-    app.hits.clear();
-    app.hits.reg(0, 0, cols, rows, Click::CloseModal);
-    app.hits.reg(x, y, w, h, Click::Nothing);
+    hits.clear();
+    hits.reg(0, 0, cols, rows, Click::CloseModal);
+    hits.reg(x, y, w, h, Click::Nothing);
     c.fill(x, y, w, h, p.panel);
     let b = Rect32::new(x, y, w, h);
     c.boxed(b, Some(title), border, border, true);
@@ -52,18 +66,26 @@ fn keys(c: &mut Canvas, app: &mut App, mut x: i32, y: i32, list: &[(&str, &str, 
 }
 
 /// `[k] label` buttons; a disabled one is faint and not clickable.
-fn keys_off(
+fn keys_off(c: &mut Canvas, app: &mut App, x: i32, y: i32, list: &[(&str, &str, KeyCode, bool)]) {
+    let list = list
+        .iter()
+        .map(|&(k, label, code, off)| (k, label, Click::Press(code), off));
+    buttons(c, &mut app.hits, x, y, list);
+}
+
+/// [`keys_off`] without an [`App`], for any click.
+pub(super) fn buttons<'a>(
     c: &mut Canvas,
-    app: &mut App,
+    hits: &mut HitRegistry,
     mut x: i32,
     y: i32,
-    list: &[(&str, &str, KeyCode, bool)],
+    list: impl IntoIterator<Item = (&'a str, &'a str, Click, bool)>,
 ) {
     let p = c.p;
     let panel = Some(p.panel);
-    for (k, label, code, off) in list {
+    for (k, label, click, off) in list {
         let x0 = x;
-        let (kc, lc) = if *off {
+        let (kc, lc) = if off {
             (p.faint, p.faint)
         } else {
             (p.accent, p.fg)
@@ -71,7 +93,7 @@ fn keys_off(
         x += c.text(x, y, &format!("[{k}]"), kc, panel, !off) + 1;
         x += c.text(x, y, label, lc, panel, false) + 3;
         if !off {
-            app.hits.reg(x0, y, x - x0 - 3, 1, Click::Press(*code));
+            hits.reg(x0, y, x - x0 - 3, 1, click);
         }
     }
 }
@@ -246,8 +268,102 @@ pub fn draw(c: &mut Canvas, app: &mut App, modal: Modal) {
         Modal::Orphan => orphan(c, app),
         Modal::Export => export(c, app),
         Modal::Reveal => reveal(c, app),
+        Modal::Cleanup { setting } => cleanup(c, app, setting),
         Modal::Palette => palette(c, app),
     }
+}
+
+/// `⊘` and a chip with its count for each harness in `removed`, within `w` cells; the harnesses
+/// that don't fit are counted.
+pub(super) fn removed_chips(
+    c: &mut Canvas,
+    x: i32,
+    y: i32,
+    w: i32,
+    removed: &[(HarnessId, usize)],
+) {
+    let p = c.p;
+    let glyph = c.text(x, y, REMOVED_GLYPH, p.warn, Some(p.panel), true) + 1;
+    harness_chips(c, x + glyph, y, w - glyph, removed);
+}
+
+/// As [`removed_chips`], without the `⊘`.
+pub(super) fn harness_chips(
+    c: &mut Canvas,
+    mut x: i32,
+    y: i32,
+    w: i32,
+    counts: &[(HarnessId, usize)],
+) {
+    let p = c.p;
+    let panel = Some(p.panel);
+    let end = x + w;
+    for (i, (h, n)) in counts.iter().enumerate() {
+        let n = thousands(*n);
+        let left = counts.len() - i;
+        let more = format!("+{left} more");
+        let room = if left > 1 { width(&more) + 3 } else { 0 };
+        if x + 6 + width(&n) + room > end {
+            c.text(x, y, &more, p.dim, panel, false);
+            return;
+        }
+        x += c.chip(x, y, *h) + 1;
+        x += c.text(x, y, &n, p.fg, panel, false) + 3;
+    }
+}
+
+/// Before the removed sessions are dropped: how many, of which harnesses, and what happens to
+/// the next ones. `setting`: the `removed` setting asks, on its way to `delete`.
+fn cleanup(c: &mut Canvas, app: &mut App, setting: bool) {
+    let warn = c.p.warn;
+    let title = if setting {
+        "Delete removed sessions from now on?"
+    } else {
+        "Clean up removed sessions?"
+    };
+    let b = centered_in(c, app, 84, 15, title, warn);
+    let p = c.p;
+    let panel = Some(p.panel);
+    let removed = app.asked_to_drop(setting);
+    let n = removed.iter().map(|(_, n)| n).sum();
+    c.text(b.x + 3, b.y + 2, "⚠", p.warn, panel, true);
+    let what = format!("this drops {} from the index", plural(n, "removed session"));
+    c.text(b.x + 5, b.y + 2, &what, p.warn, panel, true);
+    removed_chips(c, b.x + 5, b.y + 4, b.w - 8, &removed);
+    let gone = match n {
+        1 => "Its harness no longer keeps it, so a reindex can't bring it back.",
+        _ => "Their harnesses no longer keep them, so a reindex can't bring them back.",
+    };
+    c.text(b.x + 3, b.y + 6, gone, p.fg, panel, false);
+    let export = "To keep one, open it and press x to export it first.";
+    c.text(b.x + 3, b.y + 7, export, p.dim, panel, false);
+    let next = if setting {
+        "removed becomes \"delete\" · each rescan then drops newly removed sessions too."
+    } else if app.config().index.removed == Removed::Delete {
+        "removed stays \"delete\" · each rescan drops newly removed sessions too."
+    } else {
+        "removed stays \"keep\" · sessions removed from now on are kept."
+    };
+    c.text(b.x + 3, b.y + 9, next, p.dim, panel, false);
+    if !setting {
+        let shell = "from the shell: aigrep index --prune";
+        c.text(b.x + 3, b.y + 10, shell, p.faint, panel, false);
+    }
+    let drop = format!("drop {}", plural(n, "session"));
+    keys(
+        c,
+        app,
+        b.x + 3,
+        b.y + 12,
+        &[
+            ("enter", &drop, KeyCode::Enter),
+            (
+                "esc",
+                if n == 1 { "keep it" } else { "keep them" },
+                KeyCode::Esc,
+            ),
+        ],
+    );
 }
 
 /// The command palette (the prototype's `palette` modal): the filter line, then one row per
@@ -339,7 +455,7 @@ const HELP_LEFT: [Group; 3] = [
     ),
 ];
 
-const HELP_RIGHT: [Group; 2] = [
+const HELP_RIGHT: [Group; 3] = [
     (
         "Act on a hit",
         &[
@@ -366,10 +482,18 @@ const HELP_RIGHT: [Group; 2] = [
             ("q", "quit"),
         ],
     ),
+    (
+        "Facets",
+        &[
+            ("key:value", "harness · role · after · before"),
+            ("", "project · branch · model · removed"),
+            ("removed:", "yes only removed · no leaves out"),
+        ],
+    ),
 ];
 
 fn help(c: &mut Canvas, app: &mut App) {
-    let b = centered(c, app, 104, 26, "aigrep · keys");
+    let b = centered(c, app, 104, 28, "aigrep · keys");
     let p = c.p;
     let panel = Some(p.panel);
     let column = |c: &mut Canvas, x: i32, groups: &[Group]| {

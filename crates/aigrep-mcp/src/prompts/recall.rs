@@ -58,8 +58,9 @@ fn instructions(args: &RecallArgs, semantic: bool) -> String {
          `offset` a few Messages before a Hit's `msgIdx`.\n\
          3. Summarise what was tried and what was decided. Cite each Session by its reference \
          (`<harness>:<id>`) and its date.\n\
-         4. End with each Session's `resume` command for me to run. Never run a `resume` \
-         command yourself.",
+         4. End with each Session's `resume` command for me to run. If `resume` is null, \
+         give its `resumeOff` instead: a removed Session, one its Harness no longer keeps, can't \
+         be resumed. Never run a `resume` command yourself.",
         topic = args.topic,
     )
 }

@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 
-use super::common::{by_use, mtime, sorted_entries, split_fences, ParseErrors};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::common::{by_use, mtime, split_fences, ParseErrors};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -52,17 +52,21 @@ impl Adapter for Aider {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut seen_roots = BTreeSet::new();
         let mut seen = BTreeSet::new();
         let mut out = vec![];
-        for root in config::Config::read(env).project_roots(env) {
+        let config = config::Config::try_read(env).unwrap_or_else(|| {
+            listing.settings_unread();
+            config::Config::default()
+        });
+        for root in config.project_roots(env) {
             // `~/code` and `~/Code` are one folder on case-insensitive file systems.
             if !root.is_dir() || !seen_roots.insert(identity(&root)) {
                 continue;
             }
             let mut found = vec![];
-            walk(&root, 0, &mut found);
+            walk(listing, &root, 0, &mut found);
             for path in found {
                 if seen.insert(identity(&path)) {
                     out.push(StoreFile::file(path, "project"));
@@ -76,10 +80,13 @@ impl Adapter for Aider {
         let bytes = match fs::read(&file.path) {
             Ok(b) => b,
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
@@ -90,12 +97,20 @@ impl Adapter for Aider {
         if blocks.is_empty() {
             // Not an Aider history (an empty file is just a fresh one).
             if !text.trim().is_empty() {
-                out.warning(AdapterWarning::UnknownSchema {
-                    version: "no session header".to_owned(),
-                });
+                out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: "no session header".to_owned(),
+                    },
+                    Lost::Unknown,
+                );
             }
             return;
         }
+        // A session whose header can't be read is left out. Other text before the first header
+        // belongs to none.
+        let undated = blocks.iter().any(|b| b.time.is_none());
+        let mut before = text.lines().take_while(|l| header(l).is_none());
+        let garbled = undated || before.any(|l| l.starts_with(HEADER));
         let project = file.path.parent().map(Path::to_path_buf);
         let hash = blake3::hash(file.path.to_string_lossy().as_bytes()).to_hex();
         let end = mtime(&file.path);
@@ -146,7 +161,7 @@ impl Adapter for Aider {
                 messages: transcript.messages,
             });
         }
-        errors.report(out);
+        errors.report(Lost::unless(!garbled), out);
     }
 }
 
@@ -168,15 +183,15 @@ fn identity(path: &Path) -> String {
 }
 
 /// History files under `dir`, in name order. Hidden, dependency and symlinked folders are skipped.
-fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
-    for entry in sorted_entries(dir) {
+fn walk(listing: &Listing, dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    for entry in listing.entries(dir) {
         let name = entry.file_name().unwrap_or_default().to_string_lossy();
         let Ok(kind) = fs::symlink_metadata(&entry).map(|m| m.file_type()) else {
             continue;
         };
         if kind.is_dir() {
             if depth < MAX_DEPTH && !name.starts_with('.') && !SKIP.contains(&name.as_ref()) {
-                walk(&entry, depth + 1, out);
+                walk(listing, &entry, depth + 1, out);
             }
         } else if name == FILE_NAME && entry.is_file() {
             out.push(entry);

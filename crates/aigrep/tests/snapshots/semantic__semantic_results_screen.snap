@@ -1,6 +1,5 @@
 ---
 source: crates/aigrep/tests/semantic.rs
-assertion_line: 145
 expression: masked(&mut h)
 ---
    (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                       1/4  Results   ◖ dark  ◆ teal   
@@ -32,8 +31,8 @@ expression: masked(&mut h)
    │                                                                                                                            │   
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
    ╭─┤ By harness ├─────────────╮  ╭─┤ Index ├────────────────────────╮  ╭─┤ Same thing, headless ├─────────────────────────────╮   
-   │                            │  │                                  │  │  $ npx @aigrep/cli "retry" --harness cla --json      │   
-   │   aid  ███████████      13 │  │  sessions  13 in 5 stores        │  │    same hits as JSON                                 │   
+   │                            │  │  sessions  13 in 5 stores        │  │  $ npx @aigrep/cli "retry" --harness cla --json      │   
+   │   aid  ███████████      13 │  │  removed   none                  │  │    same hits as JSON                                 │   
    │   cdx  ████████░░░      10 │  │  on disk   22 KB · index ▒▒ KB   │  │  $ npx @aigrep/cli --file src/auth.rs                │   
    │   cla  ████████░░░       9 │  │  updated   now · incremental     │  │    every session that touched it                     │   
    │   opc  ███░░░░░░░░       3 │  │  watching  off · rescan on start │  │  $ npx @aigrep/mcp                                   │   

@@ -17,10 +17,10 @@ use crate::ui::text::{plural, thousands};
 /// Log lines shown at most.
 const LOG: usize = 14;
 
-pub fn draw(c: &mut Canvas, app: &mut App) {
+/// The lens art, wordmark and tagline; returns the art's first row.
+pub(super) fn head(c: &mut Canvas) -> i32 {
     let p = c.p;
-    let (cols, rows) = (c.cols(), c.rows());
-    let cx = cols / 2;
+    let (cx, rows) = (c.cols() / 2, c.rows());
     // 6 at 40 rows; shorter terminals pull everything up and show fewer log lines.
     let y = 6.min(rows - 22).max(0);
     draw_art(c, cx - 10, y);
@@ -28,8 +28,15 @@ pub fn draw(c: &mut Canvas, app: &mut App) {
     c.text(cx - width(wm) / 2, y + 7, wm, p.accent, None, true);
     let tg = "search everything you ever asked your AI agents";
     c.text(cx - width(tg) / 2, y + 9, tg, p.dim, None, false);
-    if app.live().rebuilding {
-        let rb = "index format changed · rebuilding";
+    y
+}
+
+pub fn draw(c: &mut Canvas, app: &mut App) {
+    let p = c.p;
+    let (cols, rows) = (c.cols(), c.rows());
+    let cx = cols / 2;
+    let y = head(c);
+    if let Some(rb) = app.live().rebuilding {
         c.text(cx - width(rb) / 2, y + 10, rb, p.warn, None, false);
     }
 

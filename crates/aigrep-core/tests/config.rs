@@ -189,6 +189,7 @@ fn every_setting_changed() -> Config {
             watch: false,
             subagents: false,
             location: IndexLocation::Cache,
+            removed: Removed::Delete,
         },
         privacy: Privacy {
             redact: false,
@@ -232,6 +233,7 @@ per_group = 10
 [index]
 watch = false
 subagents = false
+removed = \"delete\"
 location = \"cache\"
 
 [privacy]
@@ -259,6 +261,7 @@ fn the_new_settings_default_when_missing() {
     assert_eq!(cfg.search.per_group.count(), 3);
     assert!(cfg.index.watch && cfg.index.subagents);
     assert_eq!(cfg.index.location, IndexLocation::Data);
+    assert_eq!(cfg.index.removed, Removed::Keep);
     assert!(cfg.privacy.redact && cfg.privacy.allow_reveal && cfg.privacy.history);
     assert_eq!(cfg.actions.pane, Pane::Auto);
     assert_eq!(cfg.actions.on_enter, OnEnter::Cd);
@@ -284,6 +287,7 @@ case = 1
 [index]
 watch = \"no\"
 subagents = false
+removed = \"archive\"
 
 [privacy]
 history = false
@@ -304,6 +308,7 @@ on_enter = \"copy\"
     assert_eq!(cfg.search.case, Case::Smart);
     assert!(cfg.index.watch);
     assert!(!cfg.index.subagents);
+    assert_eq!(cfg.index.removed, Removed::Keep);
     assert!(!cfg.privacy.history);
     assert!(cfg.privacy.redact);
     assert_eq!(cfg.actions.pane, Pane::Auto);
@@ -350,6 +355,7 @@ fn the_preview_lists_every_setting_with_its_value_as_saved() {
             "[index]",
             "watch = true  (index.watch)",
             "subagents = true  (index.subagents)",
+            "removed = \"keep\"  (index.removed)",
             "location = \"data\"  (index.location)",
             "",
             "[privacy]",

@@ -3,11 +3,28 @@
 
 use std::ops::Range;
 
-use aigrep_core::{tokenize, MatchMode, TokenKind};
+use aigrep_core::{tokenize, MatchMode, TokenKind, FACETS};
 use chrono::{DateTime, Utc};
 use ratatui::style::Color;
 
 use super::canvas::Canvas;
+
+/// The facet being typed at the end of `query`, as `key:` and what the query box offers for its
+/// values (the prototype's `FACET_VALS`): once its `:` is there, or from the second letter of its
+/// name (the prototype's `facetHint`).
+pub fn facet_hint(query: &str) -> Option<(&'static str, &'static str)> {
+    let word = query.rsplit(char::is_whitespace).next()?;
+    let word = word.strip_prefix('-').unwrap_or(word).to_ascii_lowercase();
+    let typed = match word.find(':') {
+        Some(colon) => &word[..=colon],
+        None if word.len() > 1 => &word,
+        None => return None,
+    };
+    FACETS
+        .iter()
+        .find(|f| f.key.starts_with(typed))
+        .map(|f| (f.key, f.values))
+}
 
 /// Draws the query bar's text from `x`, at most `max` cells; returns the column after it.
 /// Facet keys in accent, values in fg, invalid tokens in bad, free text bold (info in regex
@@ -179,6 +196,12 @@ pub fn rich(
     }
     n
 }
+
+/// Marks removed sessions, in the warning colour. The reason they can't be resumed or revealed is
+/// [`aigrep_core::actions::REMOVED_WHY`].
+pub const REMOVED_GLYPH: &str = "⊘";
+/// The mark on a removed session.
+pub const REMOVED_MARK: &str = "⊘ removed";
 
 /// `1 hit`, `1,284 hits`.
 pub fn plural(n: usize, word: &str) -> String {

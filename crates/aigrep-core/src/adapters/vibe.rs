@@ -21,9 +21,9 @@ use chrono::{DateTime, Local, NaiveDateTime, TimeZone, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, by_use, mtime, parse_ts, sorted_dirs, split_fences, str_at, tool_text, ParseErrors,
+    append, by_use, mtime, parse_ts, split_fences, str_at, tool_text, ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -72,9 +72,16 @@ fn vibe_home(env: &Env) -> PathBuf {
 }
 
 /// The save dir: `[session_logging] save_dir` from `config.toml`, else `<vibe home>/logs/session`.
-fn save_dir(env: &Env) -> PathBuf {
+fn save_dir(env: &Env, listing: &Listing) -> PathBuf {
     let home = vibe_home(env);
-    fs::read_to_string(home.join("config.toml"))
+    let config = fs::read_to_string(home.join("config.toml"));
+    if config
+        .as_ref()
+        .is_err_and(|e| e.kind() != io::ErrorKind::NotFound)
+    {
+        listing.settings_unread();
+    }
+    config
         .ok()
         .and_then(|toml| configured_save_dir(&toml))
         .map(|dir| match dir.strip_prefix("~/") {
@@ -118,23 +125,47 @@ impl Adapter for Vibe {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
-        let root = save_dir(env);
-        let unified = sorted_dirs(&root.join("unified"))
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
+        let root = save_dir(env, listing);
+        let unified = listing
+            .dirs(&root.join("unified"))
             .into_iter()
             .map(|d| d.join("CURRENT"))
             .filter(|p| p.is_file())
             .map(|p| StoreFile::file(p, "unified"));
-        let legacy = sorted_dirs(&root)
+        let legacy = listing
+            .dirs(&root)
             .into_iter()
             .filter(|d| {
                 d.file_name()
                     .is_some_and(|n| n.to_string_lossy().starts_with("session_"))
             })
             .map(|d| d.join("messages.jsonl"))
-            .filter(|p| p.is_file() && p.with_file_name("meta.json").is_file())
+            .filter(|p| p.is_file())
+            .filter(|p| {
+                let whole = p.with_file_name("meta.json").is_file();
+                if !whole {
+                    // Vibe doesn't list a session without it.
+                    listing.pass_over(p.clone(), None);
+                }
+                whole
+            })
             .map(|p| StoreFile::file(p, "legacy"));
         unified.chain(legacy).collect()
+    }
+
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        let dir = file.path.parent().unwrap_or(Path::new("."));
+        let mut beside = vec![dir.join("meta.json")];
+        if file.store != "legacy" {
+            match unified_files(dir) {
+                Ok(files) => beside.extend(files),
+                Err(Problem::Io(path, _)) => beside.push(path),
+                // It gave no session.
+                Err(Problem::Json(_) | Problem::Schema(_)) => {}
+            }
+        }
+        beside
     }
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
@@ -145,16 +176,21 @@ impl Adapter for Vibe {
             Err(Problem::Io(path, e)) => return unreadable(out, path, e),
             Err(Problem::Json(what)) => {
                 errors.add(|| what);
-                errors.report(out);
+                errors.report(Lost::Unknown, out);
                 return;
             }
             Err(Problem::Schema(version)) => {
-                return out.warning(AdapterWarning::UnknownSchema { version })
+                return out.warning(AdapterWarning::UnknownSchema { version }, Lost::Unknown)
             }
         };
         let mut t = Transcript::new(&meta);
         if file.store == "legacy" {
-            read_legacy(&file.path, &mut t, &mut errors);
+            match fs::read(&file.path) {
+                Ok(bytes) => {
+                    read_legacy(&String::from_utf8_lossy(&bytes), &mut t, &mut errors);
+                }
+                Err(e) => return unreadable(out, file.path.clone(), e),
+            }
         } else {
             // CURRENT may move on (and old generations be collected) while we read: retry once.
             let entries = match unified_entries(dir) {
@@ -166,25 +202,34 @@ impl Adapter for Vibe {
             match entries {
                 Ok(entries) => t.entries(&entries),
                 Err(Problem::Io(path, e)) => return unreadable(out, path, e),
-                Err(Problem::Json(what)) => errors.add(|| what),
+                Err(Problem::Json(what)) => {
+                    errors.add(|| what);
+                    return errors.report(Lost::Unknown, out);
+                }
                 Err(Problem::Schema(version)) => {
-                    return out.warning(AdapterWarning::UnknownSchema { version })
+                    return out.warning(AdapterWarning::UnknownSchema { version }, Lost::Unknown)
                 }
             }
         }
-        errors.report(out);
+        errors.report(Lost::Nothing, out);
         if t.encrypted > 0 {
-            out.warning(AdapterWarning::Encrypted { count: t.encrypted });
+            out.warning(
+                AdapterWarning::Encrypted { count: t.encrypted },
+                Lost::Nothing,
+            );
         }
         out.session(t.session(file, dir, &meta));
     }
 }
 
 fn unreadable(out: &mut dyn Sink, path: PathBuf, e: io::Error) {
-    out.warning(AdapterWarning::StoreUnreadable {
-        path,
-        why: e.to_string(),
-    });
+    out.warning(
+        AdapterWarning::StoreUnreadable {
+            path,
+            why: e.to_string(),
+        },
+        Lost::Unknown,
+    );
 }
 
 enum Problem {
@@ -220,6 +265,26 @@ fn read_json(path: &Path) -> Result<Value, Problem> {
 
 /// `CURRENT` → manifest → projection → chunks: the public transcript entries.
 fn unified_entries(dir: &Path) -> Result<Vec<Value>, Problem> {
+    let mut files = unified_files(dir)?.into_iter();
+    let projection = files.next().map_or(Ok(Value::Null), |p| read_json(&p))?;
+    let mut entries: Vec<Value> = projection
+        .pointer("/snapshot/history/entries")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    // Detached entries: the chunks' arrays, concatenated in the descriptor's order.
+    for path in files {
+        match read_json(&path)? {
+            Value::Array(items) => entries.extend(items),
+            _ => return Err(Problem::Json(format!("{}: not an array", file_name(&path)))),
+        }
+    }
+    Ok(entries)
+}
+
+/// The files that hold the transcript, from `CURRENT` and its manifest: the projection, then its
+/// chunks in order.
+fn unified_files(dir: &Path) -> Result<Vec<PathBuf>, Problem> {
     let current = read_json(&dir.join("CURRENT"))?;
     let format = str_at(&current, "store_format").unwrap_or("none");
     let minor = current
@@ -237,48 +302,29 @@ fn unified_entries(dir: &Path) -> Result<Vec<Value>, Problem> {
     let gen_dir = dir.join("generations").join(generation);
     let manifest = read_json(&gen_dir.join("manifest.json"))?;
     let desc = manifest.get("projection_state").unwrap_or(&Value::Null);
-    let projection_path = match str_at(desc, "path") {
+    let mut files = vec![match str_at(desc, "path") {
         Some(p) if dir.join(p).is_file() => dir.join(p),
         Some(p) => gen_dir.join(p),
         None => gen_dir.join("projection-state.json"),
-    };
-    let projection = read_json(&projection_path)?;
-    let mut entries: Vec<Value> = projection
-        .pointer("/snapshot/history/entries")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    // Detached entries: the chunks' arrays, concatenated in the descriptor's order.
-    for chunk in desc
-        .get("chunks")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    }];
+    let chunks = desc.get("chunks").and_then(Value::as_array);
+    for chunk in chunks.into_iter().flatten() {
         let digest = chunk
             .as_str()
             .or_else(|| str_at(chunk, "sha256"))
             .ok_or_else(|| Problem::Json("manifest: bad chunk reference".into()))?;
         let plain = dir.join("chunks").join(format!("{digest}.json"));
-        let path = if plain.is_file() {
+        files.push(if plain.is_file() {
             plain
         } else {
             dir.join("chunks").join(format!("{digest}.json.gz"))
-        };
-        match read_json(&path)? {
-            Value::Array(items) => entries.extend(items),
-            _ => return Err(Problem::Json(format!("{}: not an array", file_name(&path)))),
-        }
+        });
     }
-    Ok(entries)
+    Ok(files)
 }
 
 /// A 2.x `messages.jsonl`. A bad line is counted and skipped (Vibe itself drops the session).
-fn read_legacy(path: &Path, t: &mut Transcript, errors: &mut ParseErrors) {
-    let text = match fs::read(path) {
-        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-        Err(e) => return errors.add(|| format!("{}: {e}", file_name(path))),
-    };
+fn read_legacy(text: &str, t: &mut Transcript, errors: &mut ParseErrors) {
     let complete = text.ends_with('\n');
     let lines: Vec<&str> = text.lines().collect();
     for (n, line) in lines.iter().enumerate() {

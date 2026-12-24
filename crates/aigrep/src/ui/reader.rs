@@ -9,15 +9,18 @@ use chrono::{DateTime, Local, Utc};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
 
-use super::canvas::{clip, Canvas, Rect32};
+use super::canvas::{clip, width, Canvas, Rect32};
 use super::chrome::{resume_command, resume_off};
 use crate::app::{App, Click, Reader};
+use crate::ui::text::REMOVED_MARK;
 
 /// The widest the message body gets.
 pub const BODY_MAX: i32 = 112;
 /// Columns kept for the hit map on the right edge.
 const MAP_W: i32 = 12;
 pub const TRUNCATED: &str = "… truncated · R reveals full";
+/// [`TRUNCATED`] in a removed session, whose full text is nowhere to reveal from.
+const TRUNCATED_REMOVED: &str = "… truncated";
 
 fn local(t: DateTime<Utc>) -> DateTime<Local> {
     t.with_timezone(&Local)
@@ -237,7 +240,12 @@ fn layout(c: &Canvas, r: &Reader, w: usize) -> Vec<Line> {
             }
         }
         if r.transcript.is_truncated(m.idx) {
-            out.push(line(Style::Note, plain(TRUNCATED), p.warn, false));
+            let note = if r.session.removed {
+                TRUNCATED_REMOVED
+            } else {
+                TRUNCATED
+            };
+            out.push(line(Style::Note, plain(note), p.warn, false));
         }
         out.push(Line {
             mi: None,
@@ -341,6 +349,12 @@ fn header(c: &mut Canvas, app: &mut App, rd: &Reader, r: Rect32) {
         rd.hits.len()
     );
     let hx = c.rtext(right, y, &hl, p.accent, None, true);
+    // The mark keeps its place when the fields before it are cut.
+    let mark_w = if s.removed {
+        width(REMOVED_MARK) + 2
+    } else {
+        0
+    };
 
     let mut x = r.x + 3;
     x += c.chip(x, y, s.key.harness) + 1;
@@ -386,11 +400,14 @@ fn header(c: &mut Canvas, app: &mut App, rd: &Reader, r: Rect32) {
         if text.is_empty() {
             continue;
         }
-        let room = hx - 2 - x;
+        let room = hx - 2 - mark_w - x;
         if room < 4 {
             break;
         }
         x += c.text(x, y, &clip(&text, room), col, None, bold) + 2;
+    }
+    if s.removed {
+        c.text(x.min(hx - mark_w), y, REMOVED_MARK, p.warn, None, true);
     }
 
     // n next  N prev
@@ -414,7 +431,15 @@ fn header(c: &mut Canvas, app: &mut App, rd: &Reader, r: Rect32) {
     }
     line += &match resume_command(s, app) {
         Some(cmd) => format!("resume: {cmd}"),
-        None => format!("resume: n/a — {}", resume_off(s).unwrap_or_default()),
+        None => format!(
+            "{}: n/a — {}",
+            if s.removed {
+                "resume and reveal"
+            } else {
+                "resume"
+            },
+            resume_off(s).unwrap_or_default()
+        ),
     };
     c.text(
         r.x + 3,
@@ -488,10 +513,7 @@ pub(crate) fn transcript(c: &mut Canvas, rd: &mut Reader, b: Rect32, compact: bo
                 cells(c, tx, y, &l.cells, tw - 7, l.fg, bg, false);
                 c.rtext(tx + tw - 1, y, &hhmm(m.ts), p.faint, bg, false);
             }
-            Style::Note => {
-                c.text(tx, y, &clip(TRUNCATED, tw), l.fg, bg, false);
-            }
-            Style::Body | Style::Block => {
+            Style::Note | Style::Body | Style::Block => {
                 cells(c, tx, y, &l.cells, tw, l.fg, bg, l.bold);
             }
         }

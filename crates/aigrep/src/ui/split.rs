@@ -3,11 +3,11 @@
 
 use chrono::Local;
 
-use super::canvas::{clip, Canvas, Rect32};
+use super::canvas::{clip, width, Canvas, Rect32};
 use super::reader::{glyph, short, transcript};
 use super::text;
 use crate::app::{App, Click, FacetRow, Outcome, PickLabel, SplitFocus};
-use crate::ui::text::thousands;
+use crate::ui::text::{thousands, REMOVED_MARK};
 
 /// The facet sidebar's width.
 const SW: i32 = 30;
@@ -189,8 +189,17 @@ fn live(c: &mut Canvas, app: &mut App, r: Rect32) {
         pane(c, r, "Transcript", false);
         return;
     };
-    pane(c, r, "Transcript · live", false);
     let s = rd.session.clone();
+    // Both insets, or a shorter title when the pane is too narrow for them.
+    let mark_x = r.x + r.w - width(REMOVED_MARK) - 6;
+    let title = "Transcript · live";
+    let fits = !s.removed || r.x + 2 + width(title) + 4 <= mark_x;
+    pane(c, r, if fits { title } else { "Transcript" }, false);
+    if s.removed {
+        // At the narrowest, the shorter title and the mark need the cell before the corner.
+        let mark_x = if fits { mark_x } else { mark_x + 1 };
+        c.inset(mark_x, r.y, REMOVED_MARK, p.warn, false);
+    }
     let mut x = r.x + 2;
     x += c.chip(x, r.y + 1, s.key.harness) + 1;
     let orphan = s

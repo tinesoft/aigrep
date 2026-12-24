@@ -9,7 +9,7 @@ use super::canvas::{clip, width, Canvas, Rect32};
 use super::results::{hhmm, shell_prefix};
 use super::text;
 use crate::app::{App, Click};
-use crate::ui::text::plural;
+use crate::ui::text::{plural, REMOVED_MARK};
 
 /// The top block's height at 132×40; shorter terminals give it less.
 const TOP: i32 = 16;
@@ -218,7 +218,13 @@ fn selected(c: &mut Canvas, app: &mut App, groups: &[aigrep_core::SessionGroup],
     let re = r.x + r.w - 3;
     let hl = plural(sr.hit_count, "hit");
     let rx = c.rtext(re, y, &hl, p.accent, None, true);
-    let room = |x: i32| rx - 2 - x;
+    // The mark keeps its place when the fields before it are cut.
+    let mark_w = if ss.removed {
+        width(REMOVED_MARK) + 2
+    } else {
+        0
+    };
+    let room = |x: i32| rx - 2 - mark_w - x;
     let mut x = r.x + 3;
     x += c.chip(x, y, ss.key.harness) + 1;
     let name = ss.harness_name();
@@ -243,7 +249,10 @@ fn selected(c: &mut Canvas, app: &mut App, groups: &[aigrep_core::SessionGroup],
     let mins = (ss.updated - ss.started).num_minutes().max(0);
     let tail = format!("· {mins}m · {model} · {short}");
     if room(x) > 0 {
-        c.text(x, y, &clip(&tail, room(x)), p.faint, None, false);
+        x += c.text(x, y, &clip(&tail, room(x)), p.faint, None, false) + 2;
+    }
+    if ss.removed {
+        c.text(x.min(rx - mark_w), y, REMOVED_MARK, p.warn, None, false);
     }
     c.hline(r.x + 1, y + 1, r.w - 2, p.border);
 

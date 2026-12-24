@@ -12,7 +12,7 @@ use super::reader::{glyph, short};
 use super::results::{hhmm, shell_prefix};
 use super::text;
 use crate::app::{App, Click, Outcome, TreeRow};
-use crate::ui::text::{ago_short, plural};
+use crate::ui::text::{ago_short, plural, REMOVED_MARK};
 use ratatui::crossterm::event::KeyCode;
 
 /// The tree's width (the prototype's `tw`).
@@ -142,15 +142,17 @@ fn tree(c: &mut Canvas, app: &mut App, r: Rect32) {
                 c.text(r.x + 11, y, &when, p.dim, bg, false);
                 c.text(r.x + 29, y, &short(&ss.key.id), p.faint, bg, false);
                 let right = plural(sr.hit_count, "hit");
-                let rx = re - width(&right) - 2;
+                let mut rx = c.rtext(re, y, &right, p.dim, bg, false) - 3;
+                if ss.removed {
+                    rx = c.rtext(rx, y, REMOVED_MARK, p.warn, bg, false) - 3;
+                }
                 if let Some(br) = &ss.branch {
-                    let w = (rx - (r.x + 39) - 2).min(20);
+                    let w = (rx - (r.x + 39) - 2).min(if ss.removed { 13 } else { 20 });
                     if w >= 2 {
                         let b = format!("⎇ {}", clip(br, w));
                         c.text(r.x + 39, y, &b, p.dim, bg, false);
                     }
                 }
-                c.rtext(re, y, &right, p.dim, bg, false);
             }
             TreeRow::Hit { g, s, h } => {
                 let hit = &groups[*g].sessions[*s].hits[*h];

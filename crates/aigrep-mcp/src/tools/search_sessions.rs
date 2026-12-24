@@ -13,12 +13,13 @@ use rmcp::handler::server::tool::schema_for_output;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::CallToolResult;
 use rmcp::service::RequestContext;
-use rmcp::{tool, tool_router, ErrorData, RoleServer};
+use rmcp::{tool, tool_router, RoleServer};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{refuse, success, Output};
 use crate::calling::Calling;
+use crate::failure::Failure;
 use crate::index::{rfc3339, Envelope};
 use crate::paging::Page;
 use crate::session::{cut, CompactSession};
@@ -129,6 +130,10 @@ struct SearchSessionsIn {
     /// Only Sessions that used a model whose name contains this.
     #[serde(default)]
     model: Option<String>,
+    /// Only removed Sessions (`true`: their Harness no longer keeps them) or only the others
+    /// (`false`). Absent: both.
+    #[serde(default)]
+    removed: Option<bool>,
     /// Session order.
     #[serde(default)]
     sort: Order,
@@ -206,14 +211,14 @@ impl Server {
     /// Searches every past AI coding Session on this machine, as aigrep's search does: free
     /// text (literal, regex or fuzzy) and filters, all combined with AND. Gives ranked
     /// Sessions, each with its best Hits, its session reference for `read_session` and its
-    /// resume command. (What `tools/list` shows is [`description`]: it offers semantic mode
-    /// when the Semantic model is installed.)
+    /// resume command, if it has one. (What `tools/list` shows is [`description`]: it offers
+    /// semantic mode when the Semantic model is installed.)
     #[tool(output_schema = schema_for_output::<SearchSessions>())]
     async fn search_sessions(
         &self,
         Parameters(input): Parameters<SearchSessionsIn>,
         ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, ErrorData> {
+    ) -> Result<CallToolResult, Failure> {
         let env = self.index.env().clone();
         let calling = Calling::of(&env, &ctx.meta.0 .0, ctx.client_info().as_ref());
         let text = match query_text(&env, &input, self.index.now()) {
@@ -319,12 +324,15 @@ pub(crate) fn description(semantic: bool) -> &'static str {
          a regex, fuzzily, or by meaning with mode \"semantic\": use semantic when you don't \
          know the words the user used, since it also finds Messages that share none of them, \
          and gives each Hit its similarity. Gives ranked Sessions, each with its best Hits, its \
-         session reference for `read_session` and its resume command."
+         session reference for `read_session` and its resume command. A removed Session (its \
+         Harness no longer keeps it) is found and read like any other, but has no resume \
+         command."
     } else {
         "Searches every past AI coding Session on this machine, as aigrep's search does: free \
          text (literal, regex or fuzzy) and filters, all combined with AND. Gives ranked \
          Sessions, each with its best Hits, its session reference for `read_session` and its \
-         resume command."
+         resume command. A removed Session (its Harness no longer keeps it) is found and read \
+         like any other, but has no resume command."
     }
 }
 
@@ -357,6 +365,9 @@ fn query_text(env: &Env, input: &SearchSessionsIn, now: DateTime<Utc>) -> Result
             facet(key, std::slice::from_ref(value));
         }
     }
+    if let Some(removed) = input.removed {
+        facet("removed", &[if removed { "yes" } else { "no" }.to_string()]);
+    }
     let project = input.project.as_deref().map(|p| {
         let path_like =
             p == "." || p == "~" || ["./", "../", "~/"].iter().any(|s| p.starts_with(s));
@@ -382,8 +393,8 @@ fn query_text(env: &Env, input: &SearchSessionsIn, now: DateTime<Utc>) -> Result
         if let TokenKind::Invalid { reason } = token.kind {
             return Err(format!(
                 "`text` has `{}`, which reads as a filter: {reason}. Filters have their own \
-                 inputs (harness, role, after, before, project, branch, model); put a term in \
-                 double quotes to search it as text",
+                 inputs (harness, role, after, before, project, branch, model, removed); put a \
+                 term in double quotes to search it as text",
                 &text[token.span]
             ));
         }

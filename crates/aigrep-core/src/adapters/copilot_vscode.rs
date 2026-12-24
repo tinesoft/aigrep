@@ -19,9 +19,9 @@ use chrono::{DateTime, TimeZone, Utc};
 use serde_json::Value;
 
 use super::common::ParseErrors;
-use super::common::{append, by_use, mtime, sorted_dirs, sorted_entries, split_fences, str_at};
+use super::common::{append, by_use, mtime, split_fences, str_at};
 use super::formats::vscode::{item, uri_path, user_dirs, workspace_folder, DbCache};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -80,21 +80,26 @@ fn user_data_dirs(env: &Env) -> Vec<PathBuf> {
 }
 
 /// Session files in a `chatSessions`-style dir. A `.json` with a `.jsonl` twin is the older
-/// copy VS Code no longer reads, so it is skipped.
-fn session_files(dir: &Path, store: &'static str) -> impl Iterator<Item = StoreFile> {
-    let files = sorted_entries(dir);
-    let has = |p: &Path, ext: &str| files.contains(&p.with_extension(ext));
-    let keep: Vec<StoreFile> = files
+/// copy VS Code no longer reads, so it is passed over.
+fn session_files(listing: &Listing, dir: &Path, store: &'static str) -> Vec<StoreFile> {
+    let files = listing.entries(dir);
+    files
         .iter()
         .filter(|p| p.is_file())
         .filter(|p| match p.extension().and_then(|e| e.to_str()) {
             Some("jsonl") => true,
-            Some("json") => !has(p, "jsonl"),
+            Some("json") => {
+                let newer = p.with_extension("jsonl");
+                let replaced = files.contains(&newer);
+                if replaced {
+                    listing.pass_over(p.to_path_buf(), Some(&newer));
+                }
+                !replaced
+            }
             _ => false,
         })
         .map(|p| StoreFile::file(p.clone(), store))
-        .collect();
-    keep.into_iter()
+        .collect()
 }
 
 impl Adapter for CopilotVsCode {
@@ -102,14 +107,19 @@ impl Adapter for CopilotVsCode {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut out = vec![];
         for user in user_data_dirs(env) {
-            for ws in sorted_dirs(&user.join("workspaceStorage")) {
-                out.extend(session_files(&ws.join("chatSessions"), "workspace"));
+            for ws in listing.dirs(&user.join("workspaceStorage")) {
+                out.extend(session_files(
+                    listing,
+                    &ws.join("chatSessions"),
+                    "workspace",
+                ));
             }
             for dir in GLOBAL_DIRS {
                 out.extend(session_files(
+                    listing,
                     &user.join("globalStorage").join(dir),
                     "global",
                 ));
@@ -122,10 +132,13 @@ impl Adapter for CopilotVsCode {
         let text = match fs::read_to_string(&file.path) {
             Ok(text) => text,
             Err(e) => {
-                return out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                })
+                return out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                )
             }
         };
         let mut errors = ParseErrors::default();
@@ -141,13 +154,18 @@ impl Adapter for CopilotVsCode {
                 }
             }
         };
-        errors.report(out);
-        let Some(data) = data else { return };
+        let Some(data) = data else {
+            return errors.report(Lost::Unknown, out);
+        };
         let version = data.get("version").and_then(Value::as_u64).unwrap_or(1);
         if !VERSIONS.contains(&version) {
-            return out.warning(AdapterWarning::UnknownSchema {
-                version: format!("chat session version {version}"),
-            });
+            errors.report(Lost::Unknown, out);
+            return out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("chat session version {version}"),
+                },
+                Lost::Unknown,
+            );
         }
         // `chatSessions/` (or `emptyWindowChatSessions/`) sits in the workspace (or global)
         // storage dir, next to its `state.vscdb` and `workspace.json`.
@@ -168,10 +186,12 @@ impl Adapter for CopilotVsCode {
             .get("workingDirectory")
             .and_then(uri_path)
             .or_else(|| storage.and_then(workspace_folder));
-        let Some(session) = to_session(&data, id, file, project, title) else {
-            return;
-        };
-        out.session(session);
+        let session = to_session(&data, id, file, project, title);
+        let named = str_at(&data, "sessionId").is_some();
+        errors.report(Lost::unless(named && session.is_some()), out);
+        if let Some(session) = session {
+            out.session(session);
+        }
     }
 }
 
@@ -234,9 +254,12 @@ fn replay(text: &str, name: &str, errors: &mut ParseErrors, out: &mut dyn Sink) 
         }
     }
     if let Some(kind) = unknown {
-        out.warning(AdapterWarning::UnknownSchema {
-            version: format!("chat mutation kind {kind}"),
-        });
+        out.warning(
+            AdapterWarning::UnknownSchema {
+                version: format!("chat mutation kind {kind}"),
+            },
+            Lost::unless(root.is_some()),
+        );
     }
     root
 }

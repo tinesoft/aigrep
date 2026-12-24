@@ -155,6 +155,9 @@ Run tests and lint through Nx rather than plain `cargo`. Nx builds each crate in
 `dist/target/<crate>` and caches the result; plain `cargo` builds in `dist/target/debug`, so the
 next Nx run (the pre-commit hook included) compiles everything again.
 
+If a build ends with `ld terminated with signal 9`, the machine ran out of memory: lower
+`CARGO_BUILD_JOBS` (the devcontainer sets 5) and pass `--parallel=1` to Nx, as the pre-commit hook does.
+
 Tests drive aigrep through one of four seams and check what a user or a script would see. They
 never assert on private functions or SQL. CI enforces the seams: `tools/scripts/check-test-seams.mjs`
 fails on a `#[cfg(test)]` module under `crates/*/src`.
@@ -174,8 +177,9 @@ fails on a `#[cfg(test)]` module under `crates/*/src`.
    checked against the tool's `outputSchema`.
 
 Snapshots use [insta](https://insta.rs). A changed screen writes a `.snap.new` next to the
-snapshot: read it, then accept it with `cargo insta review` (the devcontainer installs
-`cargo-insta`) or by renaming it to `.snap`.
+snapshot. Read the diff of each, then accept them with `cargo insta accept`
+(`--snapshot <name>.snap` for one), or one at a time in a terminal with `cargo insta review`. The
+devcontainer installs `cargo-insta`.
 
 Point `AIGREP_HOME` at an empty folder when you run aigrep by hand, so your real index and config
 stay untouched:
@@ -207,7 +211,8 @@ cargo fmt --all -- --check    # format check
 
 ## Reviewing
 
-Review each ticket's change as it lands, leaving out fixtures, snapshots and the tracker:
+Review each ticket's change before it is merged (`docs/agents/implementing.md`), leaving out
+fixtures, snapshots and the tracker:
 
 ```sh
 git diff <base>...HEAD -- . ':!**/tests/fixtures/**' ':!**/tests/snapshots/**' ':!.scratch/**'

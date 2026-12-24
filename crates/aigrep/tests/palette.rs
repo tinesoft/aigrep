@@ -15,7 +15,7 @@ fn colon_opens_the_palette_with_every_command() {
     assert_eq!(h.app.modal(), Some(Modal::Palette));
     let screen = h.screen();
     assert!(screen.contains("Command Palette"));
-    assert!(screen.contains("17 commands"));
+    assert!(screen.contains("18 commands"));
     assert!(screen.contains("Open Sources"));
     insta::assert_snapshot!(screen);
 }
@@ -60,7 +60,7 @@ fn arrows_move_the_selection_and_backspace_widens_the_filter() {
     for _ in 0..3 {
         h.key(KeyCode::Backspace);
     }
-    assert!(h.screen().contains("17 commands"));
+    assert!(h.screen().contains("18 commands"));
     h.key(KeyCode::Esc);
     assert_eq!(h.app.modal(), None);
 }

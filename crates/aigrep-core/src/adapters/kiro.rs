@@ -21,12 +21,13 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
 use super::antigravity::file_uri_path;
+use super::beside::if_any;
 use super::common::{
-    append, by_use, mtime, parse_ts, sorted_dirs, sorted_entries, split_fences, str_at,
-    ParseErrors, SUBAGENT_RESUME_OFF,
+    append, by_use, json_beside, mtime, parse_ts, split_fences, str_at, ParseErrors,
+    SUBAGENT_RESUME_OFF,
 };
 use super::tool_calls::{args_value, tool_call};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -149,31 +150,40 @@ impl Adapter for Kiro {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut out = vec![];
         let root = sessions_root(env);
-        for hash in sorted_dirs(&root) {
+        for hash in listing.dirs(&root) {
             if hash.file_name().is_some_and(|n| n == "cli") {
                 continue;
             }
-            for sess in sorted_dirs(&hash) {
+            for sess in listing.dirs(&hash) {
                 let named = sess
                     .file_name()
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| n.starts_with("sess_"));
                 let messages = sess.join("messages.jsonl");
-                if !named || !messages.is_file() {
+                if !named {
                     continue;
                 }
-                out.push(StoreFile::file(messages, "v3"));
-                for sub in sorted_entries(&sess.join("sub-executions")) {
-                    if has_ext(&sub, "jsonl") {
+                let whole = messages.is_file();
+                if whole {
+                    out.push(StoreFile::file(messages, "v3"));
+                }
+                for sub in listing.entries(&sess.join("sub-executions")) {
+                    if !has_ext(&sub, "jsonl") {
+                        continue;
+                    }
+                    if whole {
                         out.push(StoreFile::file(sub, "v3"));
+                    } else {
+                        // Kiro doesn't list a session without its messages.
+                        listing.pass_over(sub, None);
                     }
                 }
             }
         }
-        for path in sorted_entries(&root.join("cli")) {
+        for path in listing.entries(&root.join("cli")) {
             if has_ext(&path, "jsonl") {
                 out.push(StoreFile::file(path, "cli2"));
             }
@@ -182,10 +192,10 @@ impl Adapter for Kiro {
             out.push(StoreFile::sqlite(db, "cli-db"));
         }
         for agent in agent_dirs(env) {
-            for dir in sorted_dirs(&agent) {
+            for dir in listing.dirs(&agent) {
                 if dir.file_name().is_some_and(|n| n == "workspace-sessions") {
-                    for ws in sorted_dirs(&dir) {
-                        for path in sorted_entries(&ws) {
+                    for ws in listing.dirs(&dir) {
+                        for path in listing.entries(&ws) {
                             let index = path.file_name().is_some_and(|n| n == "sessions.json");
                             if has_ext(&path, "json") && !index {
                                 out.push(StoreFile::file(path, "ide"));
@@ -193,7 +203,7 @@ impl Adapter for Kiro {
                         }
                     }
                 } else {
-                    for path in sorted_entries(&dir) {
+                    for path in listing.entries(&dir) {
                         if has_ext(&path, "chat") {
                             out.push(StoreFile::file(path, "ide"));
                         }
@@ -202,6 +212,15 @@ impl Adapter for Kiro {
             }
         }
         out
+    }
+
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        let meta = match file.store {
+            "v3" => session_folder(&file.path).map(|(dir, _)| dir.join("session.json")),
+            "cli2" => Some(file.path.with_extension("json")),
+            _ => None,
+        };
+        meta.and_then(if_any).into_iter().collect()
     }
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
@@ -248,10 +267,13 @@ fn read_text(file: &StoreFile, path: &Path, out: &mut dyn Sink) -> Option<String
     match fs::read(path) {
         Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             None
         }
     }
@@ -411,21 +433,25 @@ fn session(file: &StoreFile, store: &'static str, head: Head, b: Builder) -> Opt
 
 // --- v3: sess_<id>/ ---------------------------------------------------------------------------
 
-fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
-    let sub = file
-        .path
-        .parent()
-        .is_some_and(|p| p.file_name().is_some_and(|n| n == "sub-executions"));
-    let sess_dir = if sub {
-        file.path.parent().and_then(Path::parent)
+/// The `sess_<id>` folder a transcript is in, and whether it is one of its `sub-executions`.
+fn session_folder(transcript: &Path) -> Option<(&Path, bool)> {
+    let dir = transcript.parent()?;
+    if dir.file_name().is_some_and(|n| n == "sub-executions") {
+        Some((dir.parent()?, true))
     } else {
-        file.path.parent()
+        Some((dir, false))
+    }
+}
+
+fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
+    let Some((sess_dir, sub)) = session_folder(&file.path) else {
+        return;
     };
-    let Some(sess_dir) = sess_dir else { return };
-    let meta: Value = fs::read_to_string(sess_dir.join("session.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or(Value::Null);
+    let mut errors = ParseErrors::default();
+    let Ok(meta) = json_beside(&sess_dir.join("session.json"), &mut errors, out) else {
+        return;
+    };
+    let meta = meta.unwrap_or(Value::Null);
     let dir_id = file_name(sess_dir);
     let sess_id = str_at(&meta, "id")
         .map(str::to_owned)
@@ -440,7 +466,6 @@ fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
     let Some(text) = read_text(file, &file.path, out) else {
         return;
     };
-    let mut errors = ParseErrors::default();
     let mut b = Builder::default();
     for event in json_lines(&text, &file_name(&file.path), &mut errors) {
         let ts = time(event.get("timestamp"));
@@ -500,19 +525,21 @@ fn read_v3(file: &StoreFile, out: &mut dyn Sink) {
         };
         session(file, "v3", head, b)
     };
+    let named = sub || str_at(&meta, "id").is_some();
+    errors.report(Lost::unless(named && s.is_some()), out);
     if let Some(s) = s {
         out.session(s);
     }
-    errors.report(out);
 }
 
 // --- CLI 2.x: sessions/cli/<id>.{json,jsonl} -------------------------------------------------
 
 fn read_cli2(file: &StoreFile, out: &mut dyn Sink) {
-    let meta: Value = fs::read_to_string(file.path.with_extension("json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or(Value::Null);
+    let mut errors = ParseErrors::default();
+    let Ok(meta) = json_beside(&file.path.with_extension("json"), &mut errors, out) else {
+        return;
+    };
+    let meta = meta.unwrap_or(Value::Null);
     let Some(text) = read_text(file, &file.path, out) else {
         return;
     };
@@ -520,7 +547,6 @@ fn read_cli2(file: &StoreFile, out: &mut dyn Sink) {
         .pointer("/session_state/rts_model_state/model_info/model_id")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let mut errors = ParseErrors::default();
     let mut b = Builder::default();
     for record in json_lines(&text, &file_name(&file.path), &mut errors) {
         let data = record.get("data").unwrap_or(&Value::Null);
@@ -569,10 +595,12 @@ fn read_cli2(file: &StoreFile, out: &mut dyn Sink) {
         started: time(meta.get("created_at")),
         updated: time(meta.get("updated_at")),
     };
-    if let Some(s) = session(file, "cli2", head, b) {
+    let s = session(file, "cli2", head, b);
+    let named = str_at(&meta, "session_id").is_some();
+    errors.report(Lost::unless(named && s.is_some()), out);
+    if let Some(s) = s {
         out.session(s);
     }
-    errors.report(out);
 }
 
 // --- CLI SQLite: conversations (1.x) and conversations_v2 (2.x) ------------------------------
@@ -586,10 +614,13 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
     let conn = match opened {
         Ok(c) => c,
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             return;
         }
     };
@@ -603,12 +634,16 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
     };
     let (v1, v2) = (has("conversations"), has("conversations_v2"));
     if !v1 && !v2 {
-        out.warning(AdapterWarning::UnknownSchema {
-            version: "kiro-cli database without conversation tables".into(),
-        });
+        out.warning(
+            AdapterWarning::UnknownSchema {
+                version: "kiro-cli database without conversation tables".into(),
+            },
+            Lost::Unknown,
+        );
         return;
     }
     let mut errors = ParseErrors::default();
+    let mut lost = Lost::Nothing;
     // (cwd, id, value, created ms, updated ms)
     type Row = (String, Option<String>, String, Option<i64>, Option<i64>);
     let queries: [(bool, &'static str, &str); 2] = [
@@ -631,9 +666,12 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
         }) {
             Ok(rows) => rows,
             Err(e) => {
-                out.warning(AdapterWarning::UnknownSchema {
-                    version: format!("kiro-cli {store} table: {e}"),
-                });
+                out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: format!("kiro-cli {store} table: {e}"),
+                    },
+                    Lost::Unknown,
+                );
                 continue;
             }
         };
@@ -642,12 +680,14 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
                 Ok(v) => v,
                 Err(e) => {
                     errors.add(|| format!("{store} row {}: {e}", id.as_deref().unwrap_or(&cwd)));
+                    lost.add(id.map_or(Lost::Unknown, Lost::session));
                     continue;
                 }
             };
             let Some(id) = id.or_else(|| str_at(&value, "conversation_id").map(str::to_owned))
             else {
                 errors.add(|| format!("{store} row {cwd}: no conversation id"));
+                lost.add(Lost::Unknown);
                 continue;
             };
             let model = value
@@ -656,17 +696,18 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
                 .and_then(Value::as_str)
                 .map(str::to_owned);
             let mut b = Builder::default();
-            for entry in value
-                .get("history")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+            let history = value.get("history").and_then(Value::as_array);
+            for entry in history.into_iter().flatten() {
                 let (user, assistant) = match entry {
                     Value::Array(pair) => (pair.first(), pair.get(1)),
                     other => (other.get("user"), other.get("assistant")),
                 };
                 history_entry(&mut b, user, assistant, model.as_deref());
+            }
+            if b.messages.is_empty() && history.is_none_or(|h| !h.is_empty()) {
+                errors.add(|| format!("{store} row {id}: a history in an unknown format"));
+                lost.add(Lost::session(id));
+                continue;
             }
             let ms = |v: Option<i64>| v.and_then(|v| Utc.timestamp_millis_opt(v).single());
             let head = Head {
@@ -682,7 +723,7 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
             }
         }
     }
-    errors.report(out);
+    errors.report(lost, out);
 }
 
 /// One `ConversationState.history` entry (Amazon Q CLI shape): a user message (prompt or tool
@@ -741,7 +782,7 @@ fn read_json(file: &StoreFile, out: &mut dyn Sink) -> Option<Value> {
         Err(e) => {
             let mut errors = ParseErrors::default();
             errors.add(|| format!("{}: {e}", file_name(&file.path)));
-            errors.report(out);
+            errors.report(Lost::Unknown, out);
             None
         }
     }

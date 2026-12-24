@@ -112,6 +112,11 @@ impl Env {
         })
     }
 
+    /// The index file in [`Env::index_dir`].
+    pub fn index_path(&self) -> PathBuf {
+        self.index_dir().join("index.db")
+    }
+
     /// Where the Semantic model lives: `AIGREP_HOME/semantic`, else the `aigrep/semantic` folder
     /// of the platform data dir, even when the index is in the cache dir (a large download the OS
     /// mustn't delete on its own).

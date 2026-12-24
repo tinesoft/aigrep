@@ -5,6 +5,7 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+use aigrep_core::actions::REMOVED_WHY;
 use aigrep_core::export::{self, ExportOptions};
 use aigrep_core::hook::Platform;
 use aigrep_core::{
@@ -395,7 +396,8 @@ impl App {
         if !self.config.privacy.allow_reveal {
             return self.show_toast("reveal is off in Settings", ToastKind::Info);
         }
-        if !self.config.privacy.redact {
+        // A removed session stays redacted even then: say why below.
+        if !self.config.privacy.redact && !t.session.removed {
             return self.show_toast("redaction is off in Settings", ToastKind::Info);
         }
         let indexed = self.core.transcript(&t.session.key).unwrap_or_default();
@@ -406,6 +408,15 @@ impl App {
             .sum();
         if values == 0 && indexed.truncated.is_empty() {
             return self.show_toast("nothing redacted in this session", ToastKind::Info);
+        }
+        if t.session.removed {
+            let (what, state) = match values {
+                0 => ("the full text", "truncated"),
+                _ => ("this secret", "redacted"),
+            };
+            let text =
+                format!("can't reveal {what} · {REMOVED_WHY}, and the index only has it {state}");
+            return self.show_toast(&text, ToastKind::Warn);
         }
         let (pos, m) = indexed
             .messages

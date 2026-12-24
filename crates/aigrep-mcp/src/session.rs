@@ -57,8 +57,10 @@ pub(crate) struct CompactSession {
     pub kind: Kind,
     /// The parent Session's reference, for a subagent.
     pub parent: Option<String>,
+    /// Whether its Harness no longer keeps it. It can still be read, but not resumed.
+    pub removed: bool,
     /// The command that resumes it (a subagent: its parent), for the user to run; null when it
-    /// can't resume.
+    /// can't resume, as when it is `removed`.
     pub resume: Option<String>,
     /// Why `resume` is null.
     pub resume_off: Option<String>,
@@ -99,6 +101,7 @@ impl CompactSession {
                 Kind::Session
             },
             parent: s.parent.as_ref().map(reference),
+            removed: s.removed,
             resume,
             resume_off,
         })
@@ -186,15 +189,21 @@ impl CompactSession {
 /// Characters of a title a line keeps.
 const TITLE: usize = 80;
 
-/// The resume command of `s`, or why there is none. A subagent resumes its parent.
+/// The resume command of `s`, or why there is none. A subagent resumes its parent, unless
+/// either is removed.
 fn resume(core: &Aigrep, s: &SessionSummary) -> aigrep_core::Result<Result<String, String>> {
     let parent;
-    let target = if s.kind == SessionKind::Subagent || s.parent.is_some() {
+    let target = if s.removed {
+        s
+    } else if s.kind == SessionKind::Subagent || s.parent.is_some() {
         parent = match &s.parent {
             Some(key) => core.session(key)?,
             None => None,
         };
         match &parent {
+            Some(p) if p.removed => {
+                return Ok(Err("subagent · its parent session is removed".into()))
+            }
             Some(p) => p,
             None => return Ok(Err("subagent · its parent session isn't indexed".into())),
         }

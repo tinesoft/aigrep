@@ -4,7 +4,7 @@ expression: screen
 ---
    (◉)╲ ⌂ aigrep › npx @aigrep/cli  indexed 4 harnesses · 13 sessions · 0.00s                          ◫ Sources   ◖ dark  ◆ teal   
                                                                                                                                     
-   ╭─┤ Sources · 19 harness adapters · 4 found ├────────────────────────────────────────────────────────────────────────────────╮   
+   ╭─┤ Sources · 19 harness adapters · 4 found ├────────────────────────────────────────────────────────┤ no removed sessions ├─╮   
    │  harness                    support        store                                sessions     size   indexed   status       │   
    │▌  cla  Claude Code          ● full         ~/.claude/projects                          3    10 KB   just now  ⚠ adapter    │   
    │   cdx  Codex CLI            ● full         ~/.codex/sessions                           4     9 KB   just now  ⚠ adapter    │   
@@ -39,6 +39,6 @@ expression: screen
    │                                                                                                                            │   
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
                                                                                                                                     
-   ↑↓ move  ·  enter reindex  ·  esc back                                        1–4 layout   : commands   ⚙ s settings    ? help   
+   ↑↓ move  ·  enter reindex  ·  D clean up removed sessions  ·  esc back        1–4 layout   : commands   ⚙ s settings    ? help   
                                                                                                                                     
    ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

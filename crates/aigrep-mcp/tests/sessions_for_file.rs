@@ -59,6 +59,7 @@ async fn sessions_for_file_gives_compact_sessions_as_aigrep_file_does() {
             "updated": "2026-11-02T14:09:00Z",
             "kind": "session",
             "parent": null,
+            "removed": false,
             "resume": format!("claude --resume {S1}"),
             "resumeOff": null,
         }])

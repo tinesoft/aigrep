@@ -10,5 +10,6 @@ pnpm exec lint-staged
 # still runs every project.
 files=$(git diff --cached --name-only | paste -sd, -)
 if [ -n "$files" ]; then
-  pnpm exec nx affected -t test --files="$files"
+  # One crate at a time: linking the test binaries of several at once runs out of memory.
+  pnpm exec nx affected -t test --files="$files" --parallel=1
 fi

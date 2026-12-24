@@ -14,10 +14,10 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, between, by_use, mtime, parse_ts, sorted_entries, split_fences, str_at, ParseErrors,
+    append, between, by_use, mtime, parse_ts, split_fences, str_at, ParseErrors,
     SUBAGENT_RESUME_OFF,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -77,10 +77,10 @@ fn is_rollout(path: &Path) -> bool {
 }
 
 /// Every rollout under `dir`, depth first, in name order.
-fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in sorted_entries(dir) {
+fn walk(listing: &Listing, dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in listing.entries(dir) {
         if entry.is_dir() {
-            walk(&entry, out);
+            walk(listing, &entry, out);
         } else if is_rollout(&entry) {
             out.push(entry);
         }
@@ -92,11 +92,12 @@ impl Adapter for Codex {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let root = root(env);
         let mut live = vec![];
-        walk(&root.join("sessions"), &mut live);
-        let archived = sorted_entries(&root.join("archived_sessions"))
+        walk(listing, &root.join("sessions"), &mut live);
+        let archived = listing
+            .entries(&root.join("archived_sessions"))
             .into_iter()
             .filter(|p| is_rollout(p));
         live.into_iter()
@@ -109,26 +110,37 @@ impl Adapter for Codex {
         let (path, text) = match load(&file.path) {
             Ok(loaded) => loaded,
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
         let mut rollout = Rollout::default();
         let mut errors = ParseErrors::default();
         rollout.parse(&text, &mut errors);
-        errors.report(out);
+        // Without its meta record, the id is a guess from the file's name.
+        let meta_id = rollout.meta.as_ref().and_then(|m| str_at(m, "id"));
+        errors.report(Lost::unless(meta_id.is_some()), out);
         match &rollout.meta {
-            None => out.warning(AdapterWarning::UnknownSchema {
-                version: "rollout without session_meta".into(),
-            }),
+            None => out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "rollout without session_meta".into(),
+                },
+                Lost::Unknown,
+            ),
             Some(meta) => match str_at(meta, "history_mode") {
                 None | Some("legacy" | "paginated") => {}
-                Some(mode) => out.warning(AdapterWarning::UnknownSchema {
-                    version: format!("history_mode {mode}"),
-                }),
+                Some(mode) => out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: format!("history_mode {mode}"),
+                    },
+                    Lost::unless(meta_id.is_some()),
+                ),
             },
         }
         let meta = rollout.meta.take().unwrap_or(Value::Null);

@@ -72,7 +72,7 @@ impl App {
         self.load_sources();
     }
 
-    fn load_sources(&mut self) {
+    pub(super) fn load_sources(&mut self) {
         self.src.rows = self.core.sources().unwrap_or_default();
         self.src.sel = self.src.sel.min(self.src.rows.len().saturating_sub(1));
     }
@@ -106,6 +106,7 @@ impl App {
                     self.src.reindex = Some((s.info.id, false));
                 }
             }
+            KeyCode::Char('D') => self.open_cleanup(),
             KeyCode::Esc | KeyCode::Char('S') => self.close_sources(),
             KeyCode::Char(c @ '1'..='4') => {
                 self.src.back = None;
@@ -136,9 +137,12 @@ impl App {
         let result = self
             .core
             .rescan_harness(h, &mut |_| {})
-            .map(|_| ())
             .map_err(|e| e.to_string());
-        self.harness_reindexed(h, result);
+        let summary = result.as_ref().ok().copied();
+        self.harness_reindexed(h, result.map(|_| ()));
+        if let Some(summary) = summary {
+            self.rescanned(&summary);
+        }
     }
 
     pub(super) fn harness_reindexed(&mut self, h: HarnessId, result: Result<(), String>) {

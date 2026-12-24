@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::adapters::common::{percent_decode, stamp, str_at, StampCache};
 use crate::adapters::snapshot::{sidecar, Snapshot};
-use crate::adapters::{AdapterWarning, Sink};
+use crate::adapters::{AdapterWarning, Lost, Sink};
 use crate::Env;
 
 /// Every existing `<app data>/<product>/User` dir, products in the given order. All three OS
@@ -158,10 +158,13 @@ impl<T> DbCache<T> {
         self.0.get(db, stamp, || {
             read_snapshot(db, env, load)
                 .map_err(|why| {
-                    out.warning(AdapterWarning::StoreUnreadable {
-                        path: db.to_path_buf(),
-                        why,
-                    })
+                    out.warning(
+                        AdapterWarning::StoreUnreadable {
+                            path: db.to_path_buf(),
+                            why,
+                        },
+                        Lost::Nothing,
+                    )
                 })
                 .ok()
         })

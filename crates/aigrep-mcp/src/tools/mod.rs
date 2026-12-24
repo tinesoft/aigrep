@@ -11,6 +11,7 @@ use rmcp::model::{CallToolResult, ContentBlock, Tool, ToolAnnotations};
 use rmcp::ErrorData;
 use serde::Serialize;
 
+use crate::failure::Failure;
 use crate::index::{Envelope, INDEXING_WARNING};
 use crate::Server;
 
@@ -51,7 +52,7 @@ pub(crate) trait Output: Serialize {
 
 /// A successful result: readable `text` plus `out` as `structuredContent`. The text starts
 /// with [`INDEXING_WARNING`] when `out`'s envelope says a rescan is still running.
-pub(crate) fn success(text: String, out: &impl Output) -> Result<CallToolResult, ErrorData> {
+pub(crate) fn success(text: String, out: &impl Output) -> Result<CallToolResult, Failure> {
     let structured =
         serde_json::to_value(out).map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
     let text = if out.envelope().indexing {
@@ -65,6 +66,6 @@ pub(crate) fn success(text: String, out: &impl Output) -> Result<CallToolResult,
 }
 
 /// An `isError` result whose text is `hint`: how to fix the call. It never quotes a transcript.
-pub(crate) fn refuse(hint: String) -> Result<CallToolResult, ErrorData> {
+pub(crate) fn refuse(hint: String) -> Result<CallToolResult, Failure> {
     Ok(CallToolResult::error(vec![ContentBlock::text(hint)]))
 }

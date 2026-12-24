@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use aigrep_core::{HarnessId, IndexEvent, IndexProgress, IndexState, Indexer, Trigger, Watching};
 
-use super::{App, Screen, ToastKind, Watch};
+use super::{App, Modal, Screen, ToastKind, Watch};
 
 /// Commits closer together than this re-run the query once.
 const RERUN_DEBOUNCE: Duration = Duration::from_millis(100);
@@ -21,14 +21,18 @@ pub struct Live {
     pub(crate) progress: Option<IndexProgress>,
     pub(crate) indexing: bool,
     pub(crate) watching: Watching,
-    /// The splash says "index format changed · rebuilding".
-    pub(crate) rebuilding: bool,
+    /// Why the splash says the index is being rebuilt.
+    pub(crate) rebuilding: Option<&'static str>,
     /// The screen the splash returns to.
     pub(crate) back_to: Screen,
     /// The tick at which the splash moves on by itself.
     pub(crate) leave_at: Option<u64>,
     /// A Sources reindex sent to the indexer, until it finishes.
     pub(crate) harness_pending: Option<HarnessId>,
+    /// What to say once the rebuild the user agreed to at launch is done.
+    rebuilt: Option<String>,
+    /// The toast to show as soon as the splash is gone.
+    after_splash: Option<String>,
     /// The trigger of the rescan running.
     running: Option<Trigger>,
     /// When a commit last changed the index, until the query re-runs.
@@ -42,10 +46,12 @@ impl Default for Live {
             progress: None,
             indexing: false,
             watching: Watching::Off,
-            rebuilding: false,
+            rebuilding: None,
             back_to: Screen::Start,
             leave_at: None,
             harness_pending: None,
+            rebuilt: None,
+            after_splash: None,
             running: None,
             dirty: None,
         }
@@ -56,6 +62,12 @@ impl App {
     /// Hands the App the background indexer writing the index it reads.
     pub fn attach(&mut self, indexer: Indexer) {
         self.live.indexer = Some(indexer);
+    }
+
+    /// Shows `done` as a toast once the index is rebuilt and the splash gone. Not when the index
+    /// turns out not to need a rebuild any more (another aigrep did it).
+    pub fn announce_rebuild(&mut self, done: String) {
+        self.live.rebuilt = Some(done);
     }
 
     /// `[index] watch`: starts or stops following the stores at once. Off shows at once too.
@@ -87,8 +99,9 @@ impl App {
                 self.live.indexing = true;
                 self.live.running = Some(why);
                 match why {
-                    Trigger::Open(IndexState::Created) => self.show_splash(false),
-                    Trigger::Open(IndexState::Rebuilt) => self.show_splash(true),
+                    Trigger::Open(state) if state != IndexState::Existing => {
+                        self.show_splash(why_rebuilt(state));
+                    }
                     _ => {}
                 }
             }
@@ -102,7 +115,17 @@ impl App {
             IndexEvent::Finished(result) => {
                 self.live.indexing = false;
                 self.live.dirty.get_or_insert_with(Instant::now);
-                match self.live.running.take() {
+                let summary = result.as_ref().ok().copied();
+                let running = self.live.running.take();
+                let rebuilt = self.live.rebuilt.take();
+                let opened = match running {
+                    Some(Trigger::Open(state)) => why_rebuilt(state),
+                    _ => None,
+                };
+                if result.is_ok() && opened.is_some() {
+                    self.live.after_splash = rebuilt;
+                }
+                match running {
                     Some(Trigger::Harness(h)) if self.live.harness_pending == Some(h) => {
                         self.live.harness_pending = None;
                         self.harness_reindexed(h, result.map(|_| ()));
@@ -112,6 +135,9 @@ impl App {
                             self.show_toast(&format!("indexing failed · {e}"), ToastKind::Warn);
                         }
                     }
+                }
+                if let Some(summary) = summary {
+                    self.rescanned(&summary);
                 }
                 if self.screen == Screen::Splash {
                     self.live.leave_at = Some(self.tick + SPLASH_LINGER);
@@ -125,6 +151,7 @@ impl App {
                 });
                 self.live.watching = w;
             }
+            IndexEvent::Pruned(result) => self.cleaned_up(result),
             IndexEvent::Embedded { .. } => {
                 self.semantic = self.core.semantic_status().ok().flatten();
                 // More Messages have a vector: a semantic search finds more.
@@ -152,20 +179,34 @@ impl App {
         if self.screen == Screen::Splash && self.live.leave_at.is_some_and(|t| self.tick >= t) {
             self.leave_splash();
         }
+        if self.screen != Screen::Splash {
+            if let Some(done) = self.live.after_splash.take() {
+                self.show_toast(&done, ToastKind::Good);
+            }
+        }
     }
 
     /// Re-reads what the index changed: totals, the selected session's messages and the query.
-    fn refresh(&mut self) {
+    pub(super) fn refresh(&mut self) {
         self.stats = self.core.stats().unwrap_or_default();
+        if self.screen == Screen::Sources || matches!(self.modal(), Some(Modal::Cleanup { .. })) {
+            self.load_sources();
+        }
         self.semantic = self.core.semantic_status().ok().flatten();
         // `aigrep index --no-semantic` ran meanwhile: back to literal.
         self.mode = self.runnable(self.mode);
         self.context = None;
+        // The session being read may be a removed one by now.
+        if let Some(r) = &mut self.reader {
+            if let Ok(Some(s)) = self.core.session(&r.session.key) {
+                r.session = s;
+            }
+        }
         self.check_projects();
         self.run();
     }
 
-    fn show_splash(&mut self, rebuilding: bool) {
+    fn show_splash(&mut self, rebuilding: Option<&'static str>) {
         if self.screen != Screen::Splash {
             self.live.back_to = self.screen;
         }
@@ -177,7 +218,7 @@ impl App {
     /// `ctrl-r`: the splash, and every store file read again.
     pub(crate) fn replay_splash(&mut self) {
         self.modals.clear();
-        self.show_splash(false);
+        self.show_splash(None);
         match &self.live.indexer {
             Some(ix) => ix.reindex(),
             None => self.live.leave_at = Some(self.tick + SPLASH_LINGER),
@@ -191,6 +232,15 @@ impl App {
             self.focus = true;
         }
         self.live.leave_at = None;
-        self.live.rebuilding = false;
+        self.live.rebuilding = None;
+    }
+}
+
+/// What the splash says when opening replaced the index.
+fn why_rebuilt(state: IndexState) -> Option<&'static str> {
+    match state {
+        IndexState::Existing | IndexState::Created => None,
+        IndexState::Rebuilt => Some("index format changed · rebuilding"),
+        IndexState::StartedOver => Some("index was damaged · rebuilding"),
     }
 }

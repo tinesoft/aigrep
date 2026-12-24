@@ -13,11 +13,12 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+use super::beside::if_any;
 use super::common::{
-    append, by_use, mtime, parse_ts, read_jsonl, sorted_entries, split_fences, str_at, tool_text,
+    append, by_use, mtime, parse_ts, read_beside, read_jsonl, split_fences, str_at, tool_text,
     ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -56,16 +57,18 @@ static INFO: AdapterInfo = AdapterInfo {
 const KNOWN_VERSIONS: &[i64] = &[1];
 
 const EVENTS: &str = "events.jsonl";
+const WORKSPACE: &str = "workspace.yaml";
 
 impl Adapter for CopilotCli {
     fn info(&self) -> &'static AdapterInfo {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut out = vec![];
         if let Some(home) = env.var("COPILOT_HOME") {
             scan(
+                listing,
                 &Path::new(home).join("session-state"),
                 "session-state",
                 &mut out,
@@ -73,6 +76,7 @@ impl Adapter for CopilotCli {
             return out;
         }
         scan(
+            listing,
             &env.home().join(".copilot/session-state"),
             "session-state",
             &mut out,
@@ -86,25 +90,41 @@ impl Adapter for CopilotCli {
             xdg("XDG_STATE_HOME", ".local/state"),
             xdg("XDG_CONFIG_HOME", ".config"),
         ] {
-            scan(&base.join(".copilot/session-state"), "xdg", &mut out);
+            scan(
+                listing,
+                &base.join(".copilot/session-state"),
+                "xdg",
+                &mut out,
+            );
         }
         out
     }
 
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        let workspace = file.path.with_file_name(WORKSPACE);
+        if_any(workspace).into_iter().collect()
+    }
+
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
         if file.path.file_name().is_some_and(|n| n != EVENTS) {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: "legacy flat session transcript".into(),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "legacy flat session transcript".into(),
+                },
+                Lost::Unknown,
+            );
             return;
         }
         let text = match fs::read(&file.path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
@@ -113,19 +133,28 @@ impl Adapter for CopilotCli {
         let mut errors = ParseErrors::default();
         read_jsonl(&text, &mut errors, |r| log.event(r));
         log.flush();
-        errors.report(out);
+        // Only its first event names the session for sure.
+        let lost = Lost::unless(log.id.is_some());
+        errors.report(lost.clone(), out);
         match log.version {
-            None => out.warning(AdapterWarning::UnknownSchema {
-                version: "events without session.start".into(),
-            }),
-            Some(v) if !KNOWN_VERSIONS.contains(&v) => out.warning(AdapterWarning::UnknownSchema {
-                version: format!("event format {v}"),
-            }),
+            None => out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "events without session.start".into(),
+                },
+                Lost::Unknown,
+            ),
+            Some(v) if !KNOWN_VERSIONS.contains(&v) => out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("event format {v}"),
+                },
+                lost,
+            ),
             Some(_) => {}
         }
-        let ws = fs::read_to_string(dir.join("workspace.yaml"))
-            .map(|t| flat_yaml(&t))
-            .unwrap_or_default();
+        let Ok(ws) = read_beside(&dir.join(WORKSPACE), out) else {
+            return;
+        };
+        let ws = ws.map(|t| flat_yaml(&t)).unwrap_or_default();
         let ws_get = |k: &str| ws.get(k).cloned();
         let Some(id) = log
             .id
@@ -167,8 +196,8 @@ impl Adapter for CopilotCli {
 
 /// Every session folder with an event log under `dir`, plus legacy flat `<id>.jsonl` files
 /// (reported as unsupported).
-fn scan(dir: &Path, store: &'static str, out: &mut Vec<StoreFile>) {
-    for entry in sorted_entries(dir) {
+fn scan(listing: &Listing, dir: &Path, store: &'static str, out: &mut Vec<StoreFile>) {
+    for entry in listing.entries(dir) {
         let events = entry.join(EVENTS);
         if events.is_file() {
             out.push(StoreFile::file(events, store));

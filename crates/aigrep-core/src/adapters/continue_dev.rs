@@ -14,10 +14,9 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::common::{
-    append, by_use, mtime, percent_decode, sorted_entries, split_fences, str_at, tool_text,
-    ParseErrors,
+    append, by_use, mtime, percent_decode, split_fences, str_at, tool_text, ParseErrors,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -66,9 +65,10 @@ impl Adapter for Continue {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         // Every `<id>.json`, not only the ones the index lists: Continue tolerates both.
-        sorted_entries(&sessions_dir(env))
+        listing
+            .entries(&sessions_dir(env))
             .into_iter()
             .filter(|p| {
                 p.extension().is_some_and(|e| e == "json")
@@ -83,10 +83,13 @@ impl Adapter for Continue {
         let bytes = match fs::read(&file.path) {
             Ok(bytes) => bytes,
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: file.path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: file.path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 return;
             }
         };
@@ -96,14 +99,17 @@ impl Adapter for Continue {
             Err(e) => {
                 let mut errors = ParseErrors::default();
                 errors.add(|| format!("{name}: {e}"));
-                errors.report(out);
+                errors.report(Lost::Unknown, out);
                 return;
             }
         };
         let Some(history) = session.get("history").and_then(Value::as_array) else {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("{name}: no history"),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("{name}: no history"),
+                },
+                Lost::Unknown,
+            );
             return;
         };
         // The file name is authoritative, as in Continue's own loader.

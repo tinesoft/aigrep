@@ -14,6 +14,7 @@ pub enum PaletteCommand {
     Transcript,
     Sources,
     Settings,
+    Cleanup,
     Grouping,
     Sort,
     Mode,
@@ -25,7 +26,7 @@ pub enum PaletteCommand {
 }
 
 /// Every command, in the order the palette lists them: label, key hint, command.
-const COMMANDS: [(&str, &str, PaletteCommand); 17] = [
+const COMMANDS: [(&str, &str, PaletteCommand); 18] = [
     ("Search", "/", PaletteCommand::Search),
     ("Go to start screen", "H", PaletteCommand::Home),
     ("Layout: Results", "1", PaletteCommand::Layout('1')),
@@ -35,6 +36,7 @@ const COMMANDS: [(&str, &str, PaletteCommand); 17] = [
     ("Open transcript", "v", PaletteCommand::Transcript),
     ("Open Sources", "S", PaletteCommand::Sources),
     ("Open Settings", "s", PaletteCommand::Settings),
+    ("Clean up removed sessions", "", PaletteCommand::Cleanup),
     ("Cycle grouping", "g", PaletteCommand::Grouping),
     ("Cycle sort order", "o", PaletteCommand::Sort),
     ("Cycle match mode", "tab", PaletteCommand::Mode),
@@ -120,6 +122,7 @@ impl App {
             PaletteCommand::Sources if start => self.browse('S'),
             PaletteCommand::Sources => self.open_sources(),
             PaletteCommand::Settings => self.open_settings(),
+            PaletteCommand::Cleanup => self.open_cleanup(),
             PaletteCommand::Grouping => self.cycle_grouping(),
             PaletteCommand::Sort => self.cycle_sort(),
             PaletteCommand::Mode => self.cycle_mode(),

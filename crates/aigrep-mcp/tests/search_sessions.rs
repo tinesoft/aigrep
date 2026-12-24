@@ -41,6 +41,7 @@ async fn search_sessions_is_a_read_only_tool_with_an_input_and_output_schema() {
         "project",
         "branch",
         "model",
+        "removed",
         "sort",
         "limit",
         "offset",

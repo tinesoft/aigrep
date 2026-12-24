@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
+use aigrep::app::Screen;
 use common::{Harness, Semantic};
 use ratatui::crossterm::event::KeyCode;
 use serve::{Reply, Server};
@@ -164,11 +165,14 @@ fn tui_inside_the_sandbox() {
     }
     // A background indexer builds the index and embeds it while the App runs.
     let mut h = Harness::live_semantic();
-    assert!(
-        h.tick_until(20, |h| h.screen().contains("semantic · tiny-test ")),
-        "{}",
-        h.screen()
-    );
+    // An empty index is wholly covered too: also wait until it holds sessions.
+    let ready = |h: &mut Harness| {
+        let screen = h.screen();
+        h.app.screen() == Screen::Start
+            && !screen.contains("indexed 0 harnesses")
+            && screen.contains("semantic · tiny-test ")
+    };
+    assert!(h.tick_until(60, ready), "{}", h.screen());
     for _ in 0..3 {
         h.key(KeyCode::Tab);
     }

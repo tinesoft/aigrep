@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecursiveMode, Watcher};
 
-use crate::adapters::Adapter;
+use crate::adapters::{discover, Adapter};
 use crate::{Aigrep, Env, HarnessId, IndexProgress, IndexState, RescanSummary};
 
 /// How an [`Indexer`] follows the stores.
@@ -73,7 +73,7 @@ impl LiveOptions {
 pub enum Trigger {
     /// The rescan every run starts with; says what opening found.
     Open(IndexState),
-    /// A watched store changed.
+    /// A watched store changed, or [`Indexer::rescan`].
     Changed,
     /// The polling interval came round.
     Poll,
@@ -102,6 +102,9 @@ pub enum IndexEvent {
     /// The rescan ended; the error is its message.
     Finished(Result<RescanSummary, String>),
     Watching(Watching),
+    /// [`Indexer::prune_removed`] ended: how many removed sessions it dropped, or the error's
+    /// message.
+    Pruned(Result<usize, String>),
     /// Background embedding committed a batch of this many Messages: Semantic coverage grew.
     Embedded {
         messages: usize,
@@ -110,9 +113,11 @@ pub enum IndexEvent {
 
 enum Cmd {
     Reindex,
+    Rescan,
     Harness(HarnessId),
     Changed(Vec<PathBuf>),
     Follow(bool),
+    Prune,
     Stop,
 }
 
@@ -141,6 +146,11 @@ impl Indexer {
         let _ = self.cmds.send(Cmd::Reindex);
     }
 
+    /// Brings the index in step with every store.
+    pub fn rescan(&self) {
+        let _ = self.cmds.send(Cmd::Rescan);
+    }
+
     /// Rescans one harness's stores (Sources' `enter`).
     pub fn rescan_harness(&self, harness: HarnessId) {
         let _ = self.cmds.send(Cmd::Harness(harness));
@@ -150,6 +160,12 @@ impl Indexer {
     /// once. Turning it on rescans, to catch up with what changed meanwhile.
     pub fn follow(&self, on: bool) {
         let _ = self.cmds.send(Cmd::Follow(on));
+    }
+
+    /// Drops every removed session ([`Aigrep::prune_removed`]) once the rescan in progress is
+    /// done.
+    pub fn prune_removed(&self) {
+        let _ = self.cmds.send(Cmd::Prune);
     }
 
     /// The next event, if one is waiting.
@@ -272,7 +288,12 @@ impl Worker {
             match cmds.recv_timeout(wait) {
                 Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Cmd::Reindex) => self.rescan(Trigger::Reindex, None),
+                Ok(Cmd::Rescan) => self.rescan(Trigger::Changed, None),
                 Ok(Cmd::Harness(h)) => self.rescan(Trigger::Harness(h), Some(&[h])),
+                Ok(Cmd::Prune) => {
+                    let result = self.core.prune_removed().map_err(|e| e.to_string());
+                    self.send(IndexEvent::Pruned(result));
+                }
                 Ok(Cmd::Follow(on)) if on != self.follow => {
                     self.set_follow(on);
                     pending.clear();
@@ -406,7 +427,7 @@ impl Worker {
             .adapters
             .iter()
             .filter(|a| !self.roots.iter().any(|r| r.harness == a.info().id))
-            .filter(|a| !a.discover(&self.core.env).is_empty())
+            .filter(|a| !discover(**a, &self.core.env).files.is_empty())
             .map(|a| a.info().id)
             .collect()
     }
@@ -492,7 +513,7 @@ pub(crate) fn watch_roots(adapters: &[&dyn Adapter], env: &Env) -> Vec<Root> {
             }
             continue;
         }
-        let files = adapter.discover(env);
+        let files = discover(*adapter, env).files;
         let mut stores: Vec<&str> = files.iter().map(|f| f.store).collect();
         stores.sort_unstable();
         stores.dedup();

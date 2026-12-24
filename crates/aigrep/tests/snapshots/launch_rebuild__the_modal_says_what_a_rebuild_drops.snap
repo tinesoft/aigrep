@@ -1,0 +1,33 @@
+---
+source: crates/aigrep/tests/launch_rebuild.rs
+assertion_line: 173
+expression: l.screen()
+---
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                          ╭─────────────╮                                                           
+                                                         ╭╯  ◉   ▲   ◉  ╰╮                                                          
+                                                         ╰╮    ▁▁▁▁▁    ╭╯                                                          
+                                                          ╰─────────────╯▙                                                          
+                                                                          ▜▙                                                        
+                      ╭─┤ Index format changed · rebuilding drops 5 removed sessions ├───────────────────────╮                      
+                      │                                                                                      │                      
+                      │  This version of aigrep writes a new index format, so it rebuilds the index from     │                      
+                      │  the stores. They no longer hold these sessions, so a rebuild can't bring them back. │                      
+                      │                                                                                      │                      
+                      │  dropped    ⊘  cdx  4    cla  1                                                      │                      
+                      │  rebuilt    8 sessions, read again from their stores                                 │                      
+                      │                                                                                      │                      
+                      │  ▍ keep a copy                                                                       │                      
+                      │    export writes each removed session to its own Markdown file, secrets redacted,    │                      
+                      │    then rebuilds. You pick the folder next.                                          │                      
+                      │                                                                                      │                      
+                      │  Quitting leaves the index as it is; aigrep asks again at the next launch.           │                      
+                      │                                                                                      │                      
+                      │  [enter] export, then rebuild   [r] rebuild without exporting   [q] quit             │                      
+                      │                                                                                      │                      
+                      ╰──────────────────────────────────────────────────────────────────────────────────────╯

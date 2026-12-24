@@ -8,6 +8,9 @@ use crate::config;
 use crate::hook::Platform;
 use crate::{adapters, AdapterInfo, Env, ResumeSpec, SessionKind, SessionSummary};
 
+/// Why a removed session can be neither resumed nor revealed (the prototype's `REM_WHY`).
+pub const REMOVED_WHY: &str = "removed from its store";
+
 /// Whether and how a session resumes (the prototype's `resOf`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resume {
@@ -23,6 +26,9 @@ pub enum Resume {
 impl Resume {
     /// Decided per session: from its store's descriptor, which a session can only switch off.
     pub fn of(s: &SessionSummary) -> Resume {
+        if s.removed {
+            return Resume::Off(REMOVED_WHY.into());
+        }
         if s.kind == SessionKind::Subagent || s.parent.is_some() {
             return Resume::Off("subagent · resume the parent session".into());
         }
@@ -310,6 +316,7 @@ mod tests {
             kind: SessionKind::Main,
             parent: None,
             resume_off: None,
+            removed: false,
         }
     }
 

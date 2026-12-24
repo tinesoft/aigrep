@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use aigrep_core::config::Removed;
 use aigrep_core::format::{ago, bytes};
 use aigrep_core::{adapters, Grouping, HarnessId, Role, Sort};
 use chrono::{DateTime, Local, NaiveDate, Utc};
@@ -13,7 +14,7 @@ use super::canvas::{clip, width, Canvas, Rect32};
 use super::text;
 use crate::app::{App, Click, Outcome, Row};
 use crate::theme::family_name;
-use crate::ui::text::{coverage_pct, plural, thousands};
+use crate::ui::text::{coverage_pct, plural, thousands, REMOVED_GLYPH, REMOVED_MARK};
 
 fn local(t: DateTime<Utc>) -> DateTime<Local> {
     t.with_timezone(&Local)
@@ -238,11 +239,19 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
                 // Right side first, so the project and branch give way on narrow terminals.
                 let hl = plural(sr.hit_count, "hit");
                 let hx = c.rtext(re, y, &hl, p.dim, bg, false);
+                let rx = match (ss.removed, orphan) {
+                    (true, _) => c.rtext(hx - 3, y, REMOVED_MARK, p.warn, bg, false),
+                    // Nothing before the hits: `✗ folder deleted` takes the id's place.
+                    (false, true) => hx - 1,
+                    (false, false) => {
+                        let short: String = ss.key.id.chars().take(8).collect();
+                        c.rtext(hx - 3, y, &short, p.faint, bg, false)
+                    }
+                };
                 let rx = if orphan {
-                    c.rtext(hx - 3, y, "✗ folder deleted", p.bad, bg, false)
+                    c.rtext(rx - 2, y, "✗ folder deleted", p.bad, bg, false)
                 } else {
-                    let short: String = ss.key.id.chars().take(8).collect();
-                    c.rtext(hx - 3, y, &short, p.faint, bg, false)
+                    rx
                 };
                 let px = ix + 22 + off;
                 let room = |x: i32, w: i32| w.min(rx - 2 - x);
@@ -398,8 +407,11 @@ fn context(
     let pos = messages.iter().position(|m| m.idx == hit_idx).unwrap_or(0);
     let short: String = ss.key.id.chars().take(8).collect();
     let tail = format!("· {short} · msg {}/{}", pos + 1, messages.len());
-    c.text(x, dy, &tail, p.dim, None, false);
+    x += c.text(x, dy, &tail, p.dim, None, false);
     let ky = c.rtext(re, dy, "open transcript", p.dim, None, false);
+    if ss.removed && x + 1 + width(REMOVED_MARK) < ky - 2 {
+        c.text(x + 1, dy, REMOVED_MARK, p.warn, None, false);
+    }
     c.rtext(ky - 2, dy, "v", p.accent, None, true);
     app.hits.reg(
         ky - 2,
@@ -511,6 +523,15 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
             p.fg,
         ),
         (
+            "removed",
+            match (st.removed, app.config().index.removed) {
+                (0, Removed::Keep) => "none".to_string(),
+                (0, Removed::Delete) => "dropped on rescan".to_string(),
+                (n, _) => format!("{REMOVED_GLYPH} {} kept", thousands(n)),
+            },
+            p.fg,
+        ),
+        (
             "on disk",
             format!(
                 "{} · index {}",
@@ -544,7 +565,7 @@ fn lower_band(c: &mut Canvas, app: &mut App, r: Rect32) {
         },
     ];
     for (i, (k, v, col)) in rows.iter().enumerate() {
-        let yy = y0 + 2 + i as i32;
+        let yy = y0 + 1 + i as i32;
         c.text(x2 + 3, yy, k, p.dim, None, false);
         c.text(x2 + 13, yy, &clip(v, w2 - 15), *col, None, false);
     }

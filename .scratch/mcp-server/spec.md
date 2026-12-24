@@ -93,7 +93,10 @@ the libraries it builds on: [research/rmcp.md](research/rmcp.md) and
   - `project` (path or `null`), `orphan`, `title`, `branch`, `models`, `started`, `updated`;
   - `kind` (`session` | `subagent`) and `parent` (reference or `null`);
   - `resume`: the command aigrep would run, as text, or `null` with `resumeOff` giving the reason. For a
-    Subagent session, `resume` resumes its parent.
+    Subagent session, `resume` resumes its parent;
+  - `removed`: whether its Harness no longer keeps it (see
+    [the removed sessions spec](../removed-sessions/spec.md)). A removed Session has no `resume`, a
+    Subagent session included, and neither has a Subagent session whose parent is removed.
 - **The calling Session is excluded**: some MCP hosts tell the server which Session is calling it.
   That Session is left out of `search_sessions` and `sessions_for_file` (totals included). The
   research behind this, with every source, is
@@ -132,6 +135,10 @@ the libraries it builds on: [research/rmcp.md](research/rmcp.md) and
   - an unknown Harness code (list the valid ones);
   - a malformed or unknown Session reference.
 
+  An Index whose rebuild would drop removed Sessions is refused and left untouched (ADR 0007): every
+  tool returns `isError` with a text that asks the user to run `aigrep`. Once they have settled it, the
+  next call rescans and answers, with no restart.
+
   **No error message ever contains transcript text.**
 - **Size limits**: on the perf corpus (5k Sessions, `crates/aigrep-core/tests/perf.rs`), every result
   stays under **40,000 characters of text and 150,000 characters in total**. A test checks this for each
@@ -149,6 +156,7 @@ the libraries it builds on: [research/rmcp.md](research/rmcp.md) and
   - `after` and `before` (a duration like `7d`/`12h` or a date, as the CLI's `--after` takes; Date facet
     semantics). With neither, the config's default `after:` window applies, as in the headless CLI;
   - `project` (path, or `"."`), `branch`, `model`;
+  - `removed` (boolean): only removed Sessions, or only the others; absent, both (the `removed:` Facet);
   - `sort`: `relevance` (default) | `newest` | `oldest`;
   - `limit` (Sessions; default 10, max 50) and `offset`;
   - `hitsPerSession` (default 3, max 10).

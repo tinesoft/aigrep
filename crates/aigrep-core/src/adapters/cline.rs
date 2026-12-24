@@ -19,14 +19,14 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+use super::beside::if_any;
 use super::common::{
-    append, by_use, mtime, parse_ts, sorted_dirs, sorted_entries, split_fences, str_at,
-    ParseErrors, SUBAGENT_RESUME_OFF,
+    append, by_use, mtime, parse_ts, split_fences, str_at, ParseErrors, SUBAGENT_RESUME_OFF,
 };
 use super::formats::cline_tasks::{
-    content_text, discover_tasks, editor_user_dirs, git_branch, read_task, user_words,
+    beside_task, content_text, discover_tasks, editor_user_dirs, git_branch, read_task, user_words,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -84,26 +84,35 @@ impl Adapter for Cline {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let data = data_dir(env);
         let mut out: Vec<StoreFile> = editor_user_dirs(env)
             .into_iter()
             .flat_map(|user| EXTENSIONS.map(|e| user.join("globalStorage").join(e)))
-            .flat_map(|root| discover_tasks(&root, "editor"))
+            .flat_map(|root| discover_tasks(listing, &root, "editor"))
             .collect();
-        out.extend(discover_tasks(&data, "data"));
+        out.extend(discover_tasks(listing, &data, "data"));
         let sessions = env
             .var("CLINE_SESSION_DATA_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| data.join("sessions"));
         out.extend(
-            sorted_dirs(&sessions)
+            listing
+                .dirs(&sessions)
                 .iter()
-                .flat_map(|d| sorted_entries(d))
+                .flat_map(|d| listing.entries(d))
                 .filter(|p| p.to_string_lossy().ends_with(".messages.json") && p.is_file())
                 .map(|p| StoreFile::file(p, "sdk")),
         );
         out
+    }
+
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        if file.store == "sdk" {
+            if_any(manifest(&file.path)).into_iter().collect()
+        } else {
+            beside_task(file)
+        }
     }
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {
@@ -134,10 +143,13 @@ fn load(path: &Path, errors: &mut ParseErrors, out: &mut dyn Sink) -> Result<Opt
         },
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: path.to_path_buf(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: path.to_path_buf(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             Err(())
         }
     }
@@ -157,28 +169,40 @@ fn imported_harness(tool: &str) -> Option<HarnessId> {
     }
 }
 
+/// The `<id>` of a `<id>.messages.json`.
+fn sdk_id(messages: &Path) -> String {
+    name(messages).trim_end_matches(".messages.json").to_owned()
+}
+
+/// The manifest beside a `<id>.messages.json`.
+fn manifest(messages: &Path) -> PathBuf {
+    messages.with_file_name(format!("{}.json", sdk_id(messages)))
+}
+
 /// One SDK session: `<id>.messages.json` and its manifest `<id>.json` beside it.
 fn read_sdk(file: &StoreFile, out: &mut dyn Sink) {
-    let file_name = name(&file.path);
-    let id = file_name.trim_end_matches(".messages.json").to_owned();
-    let manifest_path = file.path.with_file_name(format!("{id}.json"));
+    let id = sdk_id(&file.path);
+    let manifest_path = manifest(&file.path);
     let mut errors = ParseErrors::default();
     let (Ok(manifest), Ok(messages)) = (
         load(&manifest_path, &mut errors, out),
         load(&file.path, &mut errors, out),
     ) else {
-        return errors.report(out);
+        return errors.report(Lost::Unknown, out);
     };
     let (manifest, Some(messages)) = (manifest.unwrap_or(Value::Null), messages) else {
-        return errors.report(out);
+        return errors.report(Lost::Unknown, out);
     };
     for (what, v) in [("manifest", &manifest), ("messages", &messages)] {
         match v.get("version").and_then(Value::as_i64) {
             Some(1) | None => {}
             Some(n) => {
-                return out.warning(AdapterWarning::UnknownSchema {
-                    version: format!("cline session {what} v{n}"),
-                })
+                return out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: format!("cline session {what} v{n}"),
+                    },
+                    Lost::Unknown,
+                )
             }
         }
     }
@@ -258,7 +282,8 @@ fn read_sdk(file: &StoreFile, out: &mut dyn Sink) {
         imported_from,
         messages: t.messages,
     });
-    errors.report(out);
+    // The manifest names the session, if it could be read.
+    errors.report(Lost::unless(str_at(&manifest, "session_id").is_some()), out);
 }
 
 #[derive(Default)]

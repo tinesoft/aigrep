@@ -85,17 +85,47 @@ pub(crate) enum FacetKey {
     Project,
     Branch,
     Model,
+    Removed,
 }
 
-const FACET_KEYS: [(&str, FacetKey); 7] = [
-    ("harness", FacetKey::Harness),
-    ("role", FacetKey::Role),
-    ("after", FacetKey::After),
-    ("before", FacetKey::Before),
-    ("project", FacetKey::Project),
-    ("branch", FacetKey::Branch),
-    ("model", FacetKey::Model),
-];
+/// A facet of the query syntax.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FacetInfo {
+    /// `harness:`, colon included.
+    pub key: &'static str,
+    /// What its values can be, for whoever types one.
+    pub values: &'static str,
+    facet: FacetKey,
+}
+
+/// Every facet, in the order a typed prefix picks from.
+pub const FACETS: [FacetInfo; 8] = {
+    const fn facet(key: &'static str, facet: FacetKey, values: &'static str) -> FacetInfo {
+        FacetInfo { key, values, facet }
+    }
+    [
+        facet(
+            "harness:",
+            FacetKey::Harness,
+            "cla · cdx · cur · … (3-letter codes)",
+        ),
+        facet(
+            "role:",
+            FacetKey::Role,
+            "user · agent · tool · shell · diff · code",
+        ),
+        facet("after:", FacetKey::After, "7d · 2w · 3m · 2026-12-01"),
+        facet("before:", FacetKey::Before, "7d · 2w · 3m · 2026-12-01"),
+        facet("project:", FacetKey::Project, "any part of the folder"),
+        facet("branch:", FacetKey::Branch, "any part of the name"),
+        facet("model:", FacetKey::Model, "any part of the name"),
+        facet(
+            "removed:",
+            FacetKey::Removed,
+            "yes only removed sessions · no leave them out",
+        ),
+    ]
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum FacetValue {
@@ -104,6 +134,8 @@ pub(crate) enum FacetValue {
     Time(When),
     /// Lowercased; matched as a substring, ignoring case.
     Text(String),
+    /// `yes` or `no`.
+    Flag(bool),
 }
 
 /// A point in time, relative to "now" until the query runs.
@@ -197,7 +229,8 @@ fn parse_token(text: &str, span: Range<usize>, mode: MatchMode, out: &mut Parsed
         return;
     };
     let lower = key.to_ascii_lowercase();
-    let Some(&(_, facet)) = FACET_KEYS.iter().find(|(name, _)| *name == lower) else {
+    let named = |f: &&FacetInfo| f.key.strip_suffix(':') == Some(&lower);
+    let Some(&FacetInfo { facet, .. }) = FACETS.iter().find(named) else {
         let kind = if mode == MatchMode::Regex {
             TokenKind::Text
         } else {
@@ -294,6 +327,11 @@ fn parse_value(key: FacetKey, value: &str) -> Result<FacetValue, String> {
                 format!("`{value}` is not a duration (7d, 12h, 2w) or a date (2026-11-01)")
             })
         }
+        FacetKey::Removed => match lower.as_str() {
+            "yes" => Ok(FacetValue::Flag(true)),
+            "no" => Ok(FacetValue::Flag(false)),
+            _ => Err(format!("`{value}` is not yes or no")),
+        },
         FacetKey::Project | FacetKey::Branch | FacetKey::Model => Ok(FacetValue::Text(lower)),
     }
 }

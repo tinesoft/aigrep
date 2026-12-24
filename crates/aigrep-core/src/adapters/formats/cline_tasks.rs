@@ -16,17 +16,18 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
+use crate::adapters::beside::if_any;
 use crate::adapters::common::{
-    append, by_use, dedup_paths, mtime, sorted_dirs, split_fences, stamp, str_at, ParseErrors,
-    StampCache,
+    append, by_use, dedup_paths, mtime, split_fences, stamp, str_at, ParseErrors, StampCache,
 };
 use crate::adapters::formats::vscode;
-use crate::adapters::{AdapterWarning, Sink, StoreFile};
+use crate::adapters::{AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{HarnessId, Message, Role, Session, SessionKey, SessionKind};
 use crate::Env;
 
 const UI: &str = "ui_messages.json";
 const API: &str = "api_conversation_history.json";
+const META: &str = "task_metadata.json";
 
 /// The existing `User` folders of VS Code-family editors, on every OS (through
 /// [`vscode::user_dirs`], so `VSCODE_APPDATA` counts too), then their remote servers'.
@@ -58,11 +59,26 @@ pub(in crate::adapters) fn editor_user_dirs(env: &Env) -> Vec<PathBuf> {
 }
 
 /// One store file per task under `<root>/tasks/`: its UI messages, else its API history.
-pub(in crate::adapters) fn discover_tasks(root: &Path, store: &'static str) -> Vec<StoreFile> {
-    sorted_dirs(&root.join("tasks"))
+pub(in crate::adapters) fn discover_tasks(
+    listing: &Listing,
+    root: &Path,
+    store: &'static str,
+) -> Vec<StoreFile> {
+    listing
+        .dirs(&root.join("tasks"))
         .into_iter()
-        .filter_map(|dir| [UI, API].iter().map(|f| dir.join(f)).find(|p| p.is_file()))
+        .filter_map(|dir| listing.first_file([UI, API].map(|f| dir.join(f))))
         .map(|p| StoreFile::file(p, store))
+        .collect()
+}
+
+/// See [`Adapter::beside`](crate::adapters::Adapter::beside).
+pub(in crate::adapters) fn beside_task(file: &StoreFile) -> Vec<PathBuf> {
+    [UI, API, META]
+        .map(|name| file.path.with_file_name(name))
+        .into_iter()
+        .filter(|path| *path != file.path)
+        .filter_map(if_any)
         .collect()
 }
 
@@ -89,16 +105,19 @@ pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: 
             },
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
             Err(e) => {
-                out.warning(AdapterWarning::StoreUnreadable {
-                    path: path.clone(),
-                    why: e.to_string(),
-                });
+                out.warning(
+                    AdapterWarning::StoreUnreadable {
+                        path: path.clone(),
+                        why: e.to_string(),
+                    },
+                    Lost::Unknown,
+                );
                 Err(())
             }
         }
     };
-    let (Ok(ui), Ok(api), Ok(meta)) = (load(UI), load(API), load("task_metadata.json")) else {
-        return errors.report(out);
+    let (Ok(ui), Ok(api), Ok(meta)) = (load(UI), load(API), load(META)) else {
+        return errors.report(Lost::Unknown, out);
     };
     let item = dir
         .parent()
@@ -128,7 +147,13 @@ pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: 
             }
         }
         (_, Some(Value::Array(api))) => api.iter().for_each(|m| t.api(m)),
-        _ => return errors.report(out), // nothing readable: the parse error says why
+        // Nothing readable: the parse error says why, if there is one.
+        _ => {
+            if errors.count == 0 {
+                errors.add(|| format!("{id}: no list of messages"));
+            }
+            return errors.report(Lost::Unknown, out);
+        }
     }
 
     let mut uses: Vec<String> = meta
@@ -197,7 +222,7 @@ pub(in crate::adapters) fn read_task(file: &StoreFile, harness: HarnessId, out: 
         resume_off: None,
         messages: t.messages,
     });
-    errors.report(out);
+    errors.report(Lost::Nothing, out);
 }
 
 type History = Arc<HashMap<String, Value>>;

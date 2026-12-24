@@ -17,7 +17,7 @@ use serde_json::Value;
 use crate::adapters::common::{
     append, by_use, mtime, split_fences, str_at, ParseErrors, SUBAGENT_RESUME_OFF,
 };
-use crate::adapters::{AdapterWarning, Sink, StoreFile};
+use crate::adapters::{AdapterWarning, Lost, Sink, StoreFile};
 use crate::model::{HarnessId, Message, Role, Session, SessionKey, SessionKind};
 
 /// Where the sessions read from one store go.
@@ -49,10 +49,13 @@ pub(in crate::adapters) fn read_db(file: &StoreFile, harness: HarnessId, out: &m
     let conn = match opened {
         Ok(conn) => conn,
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             return;
         }
     };
@@ -62,10 +65,13 @@ pub(in crate::adapters) fn read_db(file: &StoreFile, harness: HarnessId, out: &m
     {
         Ok(tables) => tables,
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             return;
         }
     };
@@ -73,9 +79,12 @@ pub(in crate::adapters) fn read_db(file: &StoreFile, harness: HarnessId, out: &m
     let v2 = has(&["session_v2", "session_message"]);
     let v1 = has(&["session", "message", "part"]);
     if !v2 && !v1 {
-        out.warning(AdapterWarning::UnknownSchema {
-            version: "opencode database without session tables".into(),
-        });
+        out.warning(
+            AdapterWarning::UnknownSchema {
+                version: "opencode database without session tables".into(),
+            },
+            Lost::Unknown,
+        );
         return;
     }
     let target = Target {
@@ -94,19 +103,26 @@ pub(in crate::adapters) fn read_db(file: &StoreFile, harness: HarnessId, out: &m
     };
     if v2 {
         if let Err(e) = ctx.read_v2(out) {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("opencode v2 tables: {e}"),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("opencode v2 tables: {e}"),
+                },
+                Lost::Unknown,
+            );
         }
     }
     if v1 {
         if let Err(e) = ctx.read_v1(out) {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("opencode v1 tables: {e}"),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("opencode v1 tables: {e}"),
+                },
+                Lost::Unknown,
+            );
         }
     }
-    ctx.errors.report(out);
+    // A message or a part that isn't JSON is left out of its session, never the session.
+    ctx.errors.report(Lost::Nothing, out);
 }
 
 /// project id → worktree, the fallback for sessions with an empty directory.

@@ -164,6 +164,24 @@ fn invalid_tokens_say_why() {
 }
 
 #[test]
+fn the_removed_facet_takes_only_yes_or_no() {
+    assert_eq!(
+        kinds("removed:yes,No,maybe", MatchMode::Literal),
+        [
+            ("removed:", Key),
+            ("yes", Value),
+            ("No", Value),
+            ("maybe", Bad)
+        ]
+    );
+    let tokens = tokenize("removed:maybe", MatchMode::Literal);
+    let TokenKind::Invalid { reason } = &tokens[1].kind else {
+        panic!("{tokens:?}")
+    };
+    assert_eq!(reason, "`maybe` is not yes or no");
+}
+
+#[test]
 fn a_date_facet_value_resolves_to_a_time_as_the_search_reads_it() {
     use aigrep_core::time_of;
     use chrono::{TimeZone, Utc};

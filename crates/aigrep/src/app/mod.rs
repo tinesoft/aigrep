@@ -6,12 +6,14 @@
 //! dispatched from `ui::draw`, and its hints in `ui::chrome::hints`. Adding a modal: a [`Modal`]
 //! variant, its keys in [`App::modal_key`], and its body in `ui::modals`.
 
+mod cleanup;
 mod exit;
 mod hit_actions;
 mod launch;
 mod live;
 mod palette;
 mod reader;
+pub(crate) mod rebuild;
 mod results;
 mod searches;
 pub(crate) mod settings;
@@ -43,6 +45,7 @@ pub use launch::{ActionEnv, PendingResume, ResumePlan};
 pub use live::Live;
 pub use palette::{PaletteCommand, PaletteState};
 pub use reader::Reader;
+pub use rebuild::{Answer, RebuildPrompt};
 pub use results::{group_key, session_key, Outcome, Row, Shape};
 pub use sources::Watch;
 pub use split::{FacetRow, Pick, PickLabel, Split, SplitFocus};
@@ -155,6 +158,11 @@ pub enum Modal {
     Export,
     /// `R`: the warning before showing a redacted secret.
     Reveal,
+    /// Before dropping the removed sessions: Sources' `D`, the palette, or the `removed` setting
+    /// going to `delete` (`setting`).
+    Cleanup {
+        setting: bool,
+    },
     /// `:` or `` ` ``: every command by name, filtered as you type.
     Palette,
 }
@@ -222,6 +230,8 @@ pub enum Click {
     /// The footer's `1–4 layout`: the next layout (from Start, browses layout 1).
     NextLayout,
     CloseModal,
+    /// The launch modal's `ctrl-u clear` (never on an [`App`] screen).
+    ClearFolder,
     /// Swallows the click (a modal's body).
     Nothing,
 }
@@ -313,6 +323,12 @@ pub struct App {
     pub(crate) tree: Tree,
     context: Option<(SessionKey, Vec<Message>)>,
     pub(crate) live: Live,
+    /// A confirmed cleanup of the removed sessions, still running.
+    cleanup: Option<cleanup::Cleanup>,
+    /// The count for a switch of the `removed` setting to `delete`, still running.
+    counting: Option<cleanup::Counting>,
+    /// What the cleanup modal counts, when the `removed` setting asks.
+    removable: Vec<(HarnessId, usize)>,
     exit: exit::ExitState,
     /// The session the resume or orphan modal is about.
     target: Option<launch::Target>,
@@ -367,6 +383,9 @@ impl App {
             tree: Tree::default(),
             context: None,
             live: Live::default(),
+            cleanup: None,
+            counting: None,
+            removable: vec![],
             exit: Default::default(),
             target: None,
             exists: RefCell::default(),
@@ -506,11 +525,7 @@ impl App {
 
     /// `~/…` for paths under the home directory.
     pub(crate) fn display_path(&self, p: &Path) -> String {
-        match p.strip_prefix(&self.opts.home) {
-            Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
-            Ok(rest) => format!("~/{}", rest.display()),
-            Err(_) => p.display().to_string(),
-        }
+        display_path(&self.opts.home, p)
     }
 
     // ---------- events ----------
@@ -522,6 +537,7 @@ impl App {
         }
         self.pump();
         self.sources_tick();
+        self.counting_tick();
         self.fill_hits();
         if self.toast.as_ref().is_some_and(|t| self.tick >= t.until) {
             self.toast = None;
@@ -632,7 +648,7 @@ impl App {
             Click::CloseModal => {
                 self.modals.pop();
             }
-            Click::Nothing => {}
+            Click::Nothing | Click::ClearFolder => {}
         }
         Control::Continue
     }
@@ -730,6 +746,7 @@ impl App {
             (Modal::Orphan, code) => return self.orphan_key(code),
             (Modal::Export, code) => self.export_key(code),
             (Modal::Reveal, KeyCode::Enter) => self.reveal_confirm(),
+            (Modal::Cleanup { setting }, KeyCode::Enter) => self.confirm_cleanup(setting),
             (Modal::Palette, code) => return self.palette_key(code),
             _ => {}
         }
@@ -924,8 +941,14 @@ impl App {
         self.save_config();
     }
 
-    /// Writes the config; a warn toast (and `false`) when it can't.
+    /// Writes the config, leaving `[index] removed` as the file has it; a warn toast (and
+    /// `false`) when it can't.
     fn save_config(&mut self) -> bool {
+        self.read_removed_setting();
+        self.write_config()
+    }
+
+    fn write_config(&mut self) -> bool {
         match self.config.save(&self.opts.config_path) {
             Ok(()) => true,
             Err(e) => {
@@ -1299,6 +1322,15 @@ impl App {
 
     pub(crate) fn theme_mode(&self) -> ThemeMode {
         self.config.ui.theme
+    }
+}
+
+/// `~/…` for paths under `home`.
+fn display_path(home: &Path, p: &Path) -> String {
+    match p.strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => p.display().to_string(),
     }
 }
 

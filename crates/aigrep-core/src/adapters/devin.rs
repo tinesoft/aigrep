@@ -16,7 +16,7 @@ use super::common::{
     append, base_dir, by_use, col_or_null, columns, dedup_paths, open_db, parse_ts, str_at,
     text_of, ParseErrors, Transcript,
 };
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, ResumeSpec, Role, Session, SessionKey, SessionKind, StoreDesc,
     Support,
@@ -67,7 +67,7 @@ impl Adapter for Devin {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, _listing: &Listing) -> Vec<StoreFile> {
         store_dirs(env)
             .into_iter()
             .map(|d| d.join("sessions.db"))
@@ -83,9 +83,12 @@ impl Adapter for Devin {
         let cols = columns(&conn, "sessions");
         let node_cols = columns(&conn, "message_nodes");
         if cols.is_empty() || node_cols.is_empty() {
-            return out.warning(AdapterWarning::UnknownSchema {
-                version: "Devin database without sessions/message_nodes tables".into(),
-            });
+            return out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "Devin database without sessions/message_nodes tables".into(),
+                },
+                Lost::Unknown,
+            );
         }
         let version: i64 = conn
             .query_row(
@@ -96,18 +99,28 @@ impl Adapter for Devin {
             .ok()
             .flatten()
             .unwrap_or(0);
-        if version > SCHEMA {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("Devin schema {version}"),
-            });
-        }
         let mut errors = ParseErrors::default();
-        if let Err(e) = read_sessions(&conn, &cols, &node_cols, file, &mut errors, out) {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("Devin schema {version}: {e}"),
-            });
+        let read = read_sessions(&conn, &cols, &node_cols, file, &mut errors, out);
+        if version > SCHEMA {
+            // A newer schema can keep its sessions elsewhere: finding none proves nothing.
+            let lost = Lost::unless(read.as_ref().is_ok_and(|n| *n > 0));
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("Devin schema {version}"),
+                },
+                lost,
+            );
         }
-        errors.report(out);
+        if let Err(e) = read {
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("Devin schema {version}: {e}"),
+                },
+                Lost::Unknown,
+            );
+        }
+        // A message that isn't JSON is left out of its session, never the session.
+        errors.report(Lost::Nothing, out);
     }
 }
 
@@ -130,6 +143,7 @@ struct Node {
     created: Option<i64>,
 }
 
+/// Gives every session; returns how many the database holds, hidden ones included.
 fn read_sessions(
     conn: &rusqlite::Connection,
     cols: &[String],
@@ -137,7 +151,7 @@ fn read_sessions(
     file: &StoreFile,
     errors: &mut ParseErrors,
     out: &mut dyn Sink,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<usize> {
     let c = |n| col_or_null(cols, n);
     let sql = format!(
         "SELECT id, {}, {}, {}, {}, {}, {}, {}, {} FROM sessions ORDER BY created_at, id",
@@ -171,6 +185,7 @@ fn read_sessions(
          WHERE session_id = ?1 ORDER BY created_at, node_id",
         col_or_null(node_cols, "parent_node_id"),
     ))?;
+    let found = heads.len();
     for head in heads {
         if head.hidden {
             continue;
@@ -235,7 +250,7 @@ fn read_sessions(
         }
         out.session(session(head, t, last, file));
     }
-    Ok(())
+    Ok(found)
 }
 
 /// The nodes of the session's current branch, root first: from `main_chain_id` back through

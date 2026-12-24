@@ -25,7 +25,7 @@ a{color:#5fd6bf}a:hover{color:#8fe6d4}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "settings", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "hook": {"editor": "enum", "options": ["none", "rc", "active"], "default": "none", "tsType": "string", "section": "Environment"}, "pane": {"editor": "enum", "options": ["tmux", "none"], "default": "tmux", "tsType": "string", "section": "Environment"}, "$preview": {"width": 1280, "height": 800}}'>
+<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "settings", "removed", "removed-reader", "removed-facet", "removed-cleanup", "removed-delete", "removed-toast", "removed-truncated", "removed-gone", "removed-one", "removed-many", "removed-uncounted", "removed-counting", "removed-undropped", "rebuild", "rebuild-unread", "rebuild-damaged", "rebuild-export", "rebuild-exporting", "rebuild-splash", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "hook": {"editor": "enum", "options": ["none", "rc", "active"], "default": "none", "tsType": "string", "section": "Environment"}, "pane": {"editor": "enum", "options": ["tmux", "none"], "default": "tmux", "tsType": "string", "section": "Environment"}, "$preview": {"width": 1280, "height": 800}}'>
 const COLS = 132, ROWS = 40, LH = 1.3;
 // screen grid: header 0 · query 2–6 · content 8–35 · hints 37 · status 39 · side margins 3 cols
 const TODAY = Date.UTC(2026, 11, 10);
@@ -44,31 +44,40 @@ const FAMS = { anthropic:'Anthropic', openai:'OpenAI', google:'Google', github:'
 const H = {
   // res: the harness's resume template ({id}, {project}, {source_path}); why: why a session can't resume (with res too: only
   // some of its stores can); np: resumes only from the project folder; note / warn: extra Sources rows
-  cla:{n:'Claude Code',      f:'anthropic', s:'full', ag:'claude',   store:'~/.claude/projects',                         sess:1667, size:'612 MB', last:'2m',  st:'ok',   res:'claude --resume {id}', np:true, d:['#f2a57e','#45210f'], l:['#9c4a24','#f7dccd']},
-  cdx:{n:'Codex CLI',        f:'openai',    s:'full', ag:'codex',    store:'~/.codex/{sessions,archived_sessions}',      sess:884,  size:'301 MB', last:'2m',  st:'ok',   res:'codex resume {id}',    d:['#8fe0c9','#0f3a31'], l:['#0d6352','#cdeee4']},
+  cla:{n:'Claude Code',      f:'anthropic', s:'full', ag:'claude',   store:'~/.claude/projects',                         sess:1667, rem:117, size:'612 MB', last:'2m',  st:'ok',   res:'claude --resume {id}', np:true, d:['#f2a57e','#45210f'], l:['#9c4a24','#f7dccd']},
+  cdx:{n:'Codex CLI',        f:'openai',    s:'full', ag:'codex',    store:'~/.codex/{sessions,archived_sessions}',      sess:884, rem:4, size:'301 MB', last:'2m',  st:'ok',   res:'codex resume {id}',    d:['#8fe0c9','#0f3a31'], l:['#0d6352','#cdeee4']},
   agy:{n:'Antigravity',      f:'google',    s:'partial', ag:'agy',   store:'~/.gemini/antigravity{,-cli,-ide}',          sess:41,   size:'18 MB',  last:'2m',  st:'warn', res:'agy --conversation {id}', np:true, why:'desktop sessions reopen in the app only', warn:'7 legacy .pb conversations are encrypted · not indexed', d:['#f6dca2','#4a3a12'], l:['#6b4c0a','#faefd5']},
   cpc:{n:'Copilot CLI',      f:'github',    s:'full', ag:'copilot',  store:'~/.copilot/session-state',                   sess:318,  size:'88 MB',  last:'2m',  st:'ok',   res:'copilot --resume {id}', d:['#c3a8f2','#2c1f47'], l:['#5b3a9e','#e8ddf7']},
   cpv:{n:'Copilot VS Code',  f:'github',    s:'partial', ag:'copilot', store:'…/Code/User/workspaceStorage/*/chatSessions', sess:126, size:'140 MB', last:'9m', st:'ok',   res:null, why:'no resume by id · open the project in VS Code, then its chat history', d:['#d9c8f7','#3a2c57'], l:['#4a2f85','#f0e8fb']},
   grk:{n:'Grok Build',       f:'xai',       s:'full', ag:'grok',     store:'~/.grok/sessions',                           sess:97,   size:'22 MB',  last:'2m',  st:'ok',   res:'grok --resume {id}',  d:['#d9d9e2','#2f2f38'], l:['#34343c','#e4e4ea']},
   vib:{n:'Vibe',             f:'mistral',   s:'partial', ag:'vibe',  store:'~/.vibe/logs/session/unified',               sess:64,   size:'15 MB',  last:'2m',  st:'ok',   res:'vibe --resume {id}',  d:['#f497a6','#47161f'], l:['#9b2c43','#f8d8de']},
-  cur:{n:'Cursor',           f:'editors',   s:'partial', ag:'agent', store:'~/.cursor/projects/*/agent-transcripts',     sess:702,  size:'410 MB', last:'4m',  st:'ok',   res:'agent --resume {id} --workspace {project}', why:'editor sessions reopen in the editor only', note:'now the Grok Build desktop app · its stores did not move', d:['#8cbcf0','#102f4f'], l:['#245f99','#d6e6f7']},
+  cur:{n:'Cursor',           f:'editors',   s:'partial', ag:'agent', store:'~/.cursor/projects/*/agent-transcripts',     sess:699, rem:4, size:'410 MB', last:'4m',  st:'ok',   res:'agent --resume {id} --workspace {project}', why:'editor sessions reopen in the editor only', note:'now the Grok Build desktop app · its stores did not move', d:['#8cbcf0','#102f4f'], l:['#245f99','#d6e6f7']},
   dvn:{n:'Devin',            f:'editors',   s:'exp',  ag:'devin',    store:'~/.local/share/devin/cli/sessions.db',       sess:188,  size:'96 MB',  last:'4m',  st:'idx',  res:'devin -r {id}', note:'Devin Desktop (formerly Windsurf) and Devin CLI · retired Cascade chats are not read', d:['#93d3f0','#0f3546'], l:['#17637f','#d2ecf6']},
   kir:{n:'Kiro',             f:'editors',   s:'partial', ag:'kiro-cli', store:'~/.kiro/sessions',                        sess:52,   size:'20 MB',  last:'4m',  st:'ok',   res:'kiro-cli chat --resume-id {id}', np:true, why:'IDE sessions reopen in the IDE only', d:['#a9b9f6','#1a2350'], l:['#34479f','#dde2f9']},
   zed:{n:'Zed',              f:'editors',   s:'partial', ag:'zed',   store:'~/.local/share/zed/threads/threads.db',      sess:0,    size:'—',      last:'—',   st:'none', res:null, why:'no resume by id · Zed reopens the project only', d:['#b9cae2','#25303f'], l:['#41536f','#e2e8f0']},
   opc:{n:'opencode',         f:'oss',       s:'full', ag:'opencode', store:'~/.local/share/opencode/opencode.db',        sess:331,  size:'74 MB',  last:'2m',  st:'ok',   res:'opencode --session {id}', d:['#9ddf8c','#173a12'], l:['#2d6f20','#d8f0d1']},
   aid:{n:'Aider',            f:'oss',       s:'partial', ag:'aider',  store:'**/.aider.chat.history.md',                  sess:143,  size:'12 MB',  last:'6m',  st:'ok',   res:'aider --restore-chat-history --chat-history-file {source_path}', np:true, note:'resume restores the whole history file, not one session', d:['#bde38f','#2b3a12'], l:['#4a6f1a','#e5f1d3']},
   cln:{n:'Cline',            f:'oss',       s:'partial', ag:'cline',  store:'~/.cline/data/{sessions,tasks} · …/saoudrizwan.claude-dev', sess:96, size:'58 MB', last:'9m', st:'ok', res:'cline --id {id}', np:true, why:'editor tasks reopen from the task history panel', d:['#8fe2b4','#123a26'], l:['#1c6e45','#d3f1e1']},
-  fdr:{n:'Factory Droid',    f:'oss',       s:'exp',  ag:'droid',    store:'~/.factory/sessions/*',                      sess:0,    size:'—',      last:'—',   st:'none', res:'droid --resume {id}', np:true, d:['#93dbc0','#143a2f'], l:['#22684f','#d5efe5']},
+  fdr:{n:'Factory Droid',    f:'oss',       s:'exp',  ag:'droid',    store:'~/.factory/sessions/*',                      sess:3, rem:3,  size:'—',      last:'—',   st:'none', res:'droid --resume {id}', np:true, d:['#93dbc0','#143a2f'], l:['#22684f','#d5efe5']},
   qwn:{n:'Qwen Code',        f:'oss',       s:'full', ag:'qwen',     store:'~/.qwen/projects/*/chats',                   sess:42,   size:'9 MB',   last:'2m',  st:'ok',   res:'qwen --resume {id}', np:true, d:['#c4eaa6','#2a3d1c'], l:['#456b25','#e6f3da']},
   kil:{n:'Kilo Code',        f:'oss',       s:'full', ag:'kilo',     store:'~/.local/share/kilo/kilo.db',                sess:61,   size:'31 MB',  last:'9m',  st:'ok',   res:'kilo -s {id}', np:true, why:'legacy extension tasks reopen from the task history panel', d:['#b0d98c','#263a14'], l:['#3f6a1c','#e0efd2']},
   gse:{n:'goose',            f:'oss',       s:'partial', ag:'goose', store:'~/.local/share/goose/sessions/sessions.db',  sess:0,    size:'—',      last:'—',   st:'none', res:'goose session --resume --session-id {id}', np:true, d:['#9fe6c9','#143c30'], l:['#1f6a52','#d6f2e7']},
   cnt:{n:'Continue',         f:'oss',       s:'partial', ag:'cn',    store:'~/.continue/sessions',                       sess:0,    size:'—',      last:'—',   st:'none', res:null, why:'no resume by id · cn --fork {id} copies it into a new session', d:['#d8eea8','#383f1b'], l:['#5a6a1e','#eef4d6']},
 };
 const H_ORDER = ['cla','cdx','agy','cpc','cpv','grk','vib','cur','dvn','kir','zed','opc','aid','cln','fdr','qwn','kil','gse','cnt'];
+// removed sessions: the harness no longer keeps them, the index still does (rem: how many of sess). Same mark everywhere:
+// ⊘ in warn. The folder may still exist, so cd, editor and pane stay on; resume and reveal need the store, so they are off
+const REM = '⊘ removed', REM_WHY = 'removed from its store';
+const REM_N = Object.keys(H).reduce((a,h)=>a+(H[h].rem||0),0);
+const REM_DIR = '~/Downloads/aigrep-removed';
+// the harness whose store can't be read in the launch preview "a store can't be read": a rebuild would drop its sessions too
+const UNREAD = 'kil';
+const SPLASH_NEW = 'index format changed · rebuilding', SPLASH_BAD = 'index was damaged · rebuilding';
 // resume is decided per session: a session from a store that can't resume (S.ide) gets the harness's reason instead;
 // a subagent session resumes through its parent; a session with no project can't resume a from-project command
 const NOP = '(no project)';
 const resOf = S => { const h = H[S.h];
+  if(S.removed) return {cmd:null, why:REM_WHY};
   if(S.parent) return {cmd:null, why:'subagent · resume the parent session'};
   if(!h.res || S.ide) return {cmd:null, why:h.why};
   if(S.p===NOP && h.np) return {cmd:null, why:'no project recorded'};
@@ -83,7 +92,9 @@ const HSTAT = { cla:[412,61], cdx:[288,44], cur:[171,29], opc:[96,18], cpc:[84,1
 const ROLE_SHARE = { user:.34, agent:.41, tool:.12, shell:.05, diff:.05, code:.03 };
 const ROLES = ['user','agent','tool','shell','diff','code'];
 const GLYPH = { user:'▸', agent:'◇', tool:'⚙', shell:'$', diff:'±', code:'‹›' };
-const KEYS = ['harness','role','after','before','project','branch','model'];
+const KEYS = ['harness','role','after','before','project','branch','model','removed'];
+// what the query box offers while a facet is being typed
+const FACET_VALS = { harness:'cla · cdx · cur · … (3-letter codes)', role:'user · agent · tool · shell · diff · code', after:'7d · 2w · 3m · 2026-12-01', before:'7d · 2w · 3m · 2026-12-01', project:'any part of the folder', branch:'any part of the name', model:'any part of the name', removed:'yes only removed sessions · no leave them out' };
 const DEFAULT_Q = 'rate limit after:90d';
 const ORPHAN = '~/code/legacy-payments';
 // every review state of the prototype, reachable with the ` picker or the "screen" tweak
@@ -105,6 +116,25 @@ const SCREENS = [
   {g:'Modals',  id:'init',     l:'Shell hook setup'},
   {g:'Modals',  id:'help',     l:'Help'},
   {g:'Modals',  id:'quit',     l:'Quit'},
+  {g:'Removed sessions', id:'removed',         l:'Removed session · results'},
+  {g:'Removed sessions', id:'removed-reader',  l:'Removed session · transcript'},
+  {g:'Removed sessions', id:'removed-facet',   l:'Typing the removed: facet'},
+  {g:'Removed sessions', id:'removed-cleanup', l:'Clean up from Sources'},
+  {g:'Removed sessions', id:'removed-delete',  l:'Settings · removed set to delete'},
+  {g:'Removed sessions', id:'removed-toast',   l:'config.toml set to delete · toast'},
+  {g:'Removed sessions', id:'removed-truncated', l:'Removed session · truncated message'},
+  {g:'Removed sessions', id:'removed-gone',    l:'Sources · store gone, sessions kept'},
+  {g:'Removed sessions', id:'removed-one',     l:'Clean up one session · already on delete'},
+  {g:'Removed sessions', id:'removed-many',    l:'Clean up · more harnesses than fit'},
+  {g:'Removed sessions', id:'removed-uncounted', l:'Settings · couldn\'t count · toast'},
+  {g:'Removed sessions', id:'removed-counting', l:'Settings · still counting · toast'},
+  {g:'Removed sessions', id:'removed-undropped', l:'Sources · couldn\'t drop · toast'},
+  {g:'Removed sessions', id:'rebuild',         l:'Launch · index format changed'},
+  {g:'Removed sessions', id:'rebuild-unread',  l:'Launch · a store can\'t be read'},
+  {g:'Removed sessions', id:'rebuild-damaged', l:'Launch · index damaged'},
+  {g:'Removed sessions', id:'rebuild-export',  l:'Launch · export folder'},
+  {g:'Removed sessions', id:'rebuild-exporting', l:'Launch · export progress'},
+  {g:'Removed sessions', id:'rebuild-splash',  l:'Launch · splash after a damaged index'},
   {g:'Themes',  id:'light-indigo',   l:'Light · indigo · results'},
   {g:'Themes',  id:'light-amber',    l:'Light · amber · timeline'},
 ];
@@ -149,7 +179,8 @@ const DEF = [
         {r:'diff', t:'16:52', x:'modules/api_gateway/stage.tf  +9 −2', lines:['+  throttling_rate_limit  = 500    # [[rate limit]], prod only','+  throttling_burst_limit = 1000','-  throttling_rate_limit  = 100'], rel:.78},
         {r:'agent',t:'16:58', x:'Staging keeps the default [[rate limit]]; the change is scoped to the prod stage through a variable.', rel:.8},
         {r:'shell',t:'17:02', x:'terraform plan -target=module.api_gateway', out:['Plan: 0 to add, 1 to change, 0 to destroy.']} ]},
-  { id:'a4c8e2b1-90f3-4d5a-b7e6-1c2d3e4f5a6b', h:'cdx', p:'~/code/billing-api', br:'main', d:'2026-11-29', t:'11:05', dur:22, model:'gpt-5-codex', files:['src/clients/upstream.rs','load/retry.js'],
+  // a removed session: Codex CLI no longer keeps it; it also holds a redacted secret, so both r and R show their reason
+  { id:'a4c8e2b1-90f3-4d5a-b7e6-1c2d3e4f5a6b', h:'cdx', removed:true, p:'~/code/billing-api', br:'main', d:'2026-11-29', t:'11:05', dur:22, model:'gpt-5-codex', files:['src/clients/upstream.rs','load/retry.js'],
     m:[ {r:'agent',t:'11:07', x:'Retries now respect the upstream [[rate limit]] with exponential backoff plus jitter.', rel:.77},
         {r:'user', t:'11:15', x:'export OPENAI_API_KEY={{SECRET:sk-proj-7Hq2Lx9vRt4WmZp1Kc}} then rerun the [[rate limit]] load test', rel:.72},
         {r:'shell',t:'11:16', x:'k6 run load/retry.js --vus 20', out:['429 handled: 318 of 318','p(95)=88ms']} ], ask:'upstream keeps 429ing us, make the client back off properly'},
@@ -193,6 +224,12 @@ const DEF = [
   // a session with no project recorded (Zed threads before 2026-02, Copilot empty-window chats): not an orphan; cd, editor and pane are off
   { id:'5c14d6f8-9a2c-4d35-9b71-9dbf3a5d7f91', h:'zed', p:'(no project)', br:'—', d:'2026-11-14', t:'09:05', dur:6, model:'claude-sonnet-4.5', files:[],
     m:[ {r:'user', t:'09:05', x:'what headers should a [[rate limit]] response carry besides Retry-After?', rel:.5} ]},
+  // a removed session: Claude Code cleans up transcripts after 30 days. trunc: the index holds only the start of a long
+  // message (its first 64 KB; shortened here)
+  { id:'6d25e7a9-0b3d-4e46-8c82-aec04b6e8fa2', h:'cla', removed:true, p:'~/code/notifications', br:'fix/digest-burst', d:'2026-11-04', t:'15:26', dur:18, model:'claude-sonnet-4.5', files:['src/digest/send.ts'],
+    m:[ {r:'user', t:'15:26', x:'the daily digest blows through the mail provider\'s [[rate limit]] at 9am sharp', rel:.8},
+        {r:'shell',t:'15:29', x:'journalctl -u digest --since 09:00', out:['09:00:00 digest: 18,204 recipients queued','09:00:01 smtp: 250 accepted','09:00:01 smtp: 250 accepted','09:00:02 smtp: 421 too many messages, try again later','09:00:02 smtp: 421 too many messages, try again later'], trunc:true},
+        {r:'agent',t:'15:34', x:'Digests now leave in batches of 50 per second, which stays under the provider\'s [[rate limit]].', rel:.72} ]},
 ];
 
 const SYN_ASK = ['why does the client retry storm when we hit the [[rate limit]]?','add a [[rate limit]] test for the burst case',
@@ -257,9 +294,9 @@ class Component extends DCLogic {
       sel:-1, sug:-1, splitSel:0, splitFocus:'hits', facetSel:1, treeSel:3, tOpen:{}, tlDay:1, tlBlk:0, srcSel:0,
       rid:null, rHit:0, rScroll:null,
       modal: props.startModal && props.startModal!=='none' ? {kind:props.startModal} : null,
-      toast:null, revealed:false, hook:['rc','active'].includes(props.hook)?props.hook:'none', hookAdded:null, pane:props.pane==='none'?null:'tmux', pendingCd:null, exported:{tools:true, out:true, redact:true, hits:false, fm:false}, exSel:0, shell:'zsh',
+      toast:null, revealed:false, hook:['rc','active'].includes(props.hook)?props.hook:'none', hookAdded:null, pane:props.pane==='none'?null:'tmux', pendingCd:null, dropped:false, rem:null, unread:false, expDir:REM_DIR, expErr:null, expN:null, rebuilding:null, atLaunch:false, exported:{tools:true, out:true, redact:true, hits:false, fm:false}, exSel:0, shell:'zsh',
       scanPct: this.still ? 64 : 0, exited:false,
-      setSel:1, cfg:{startOn:'start screen', caseMode:'smart', range:'any time', per:3, watch:true, sub:true, idx:'data dir', allowReveal:true, history:true, editor:'$EDITOR', enter:'cd on exit', pane:'auto'}, envPane:props.pane==='none'?null:'tmux',
+      setSel:1, cfg:{startOn:'start screen', caseMode:'smart', range:'any time', per:3, watch:true, sub:true, removed:'keep', idx:'data dir', allowReveal:true, history:true, editor:'$EDITOR', enter:'cd on exit', pane:'auto'}, envPane:props.pane==='none'?null:'tmux',
     };
     this.rScrollTop = 0; this.listScroll = 0; this.treeScroll = 0; this.tlScroll = 0;
     this.fs = 15; this.cellW = 9; this.cellH = 17.4; this.click = []; this.tick = 0;
@@ -275,7 +312,8 @@ class Component extends DCLogic {
   }
   stateFor(id){
     const base = {query:DEFAULT_Q, mode:'literal', qFocus:false, sel:-1, sug:-1, group:'harness', sort:'relevance', fold:{}, more:{},
-      modal:null, exited:false, rScroll:null, toast:null, splitFocus:'hits', treeSel:3, tOpen:{}, srcSel:0};
+      modal:null, exited:false, rScroll:null, toast:null, splitFocus:'hits', treeSel:3, tOpen:{}, srcSel:0,
+      dropped:false, rem:null, unread:false, expDir:REM_DIR, expErr:null, expN:null, rebuilding:null, atLaunch:false, cfg:Object.assign({},this.state.cfg,{removed:'keep'})};
     const res = {view:1, prevView:1}, rd = {view:'reader', prevView:1, rid:DEF[0].id, rHit:2};
     const M = k => ({modal:{kind:k}});
     const o = {
@@ -284,6 +322,21 @@ class Component extends DCLogic {
       semantic:{view:1, prevView:1, mode:'semantic', sem:'catching', query:'throttle requests per key'},
       resume:Object.assign({},res,M('resume')), orphan:Object.assign({},res,M('orphan')), export:Object.assign({},rd,M('export'),{exSel:0}),
       reveal:Object.assign({},rd,M('reveal'),{rHit:5}), init:Object.assign({},res,M('init')), help:Object.assign({},res,M('help')), quit:Object.assign({},res,M('quit')),
+      removed:Object.assign({},res,{query:'rate limit removed:yes'}), 'removed-reader':Object.assign({},rd,{rid:DEF.find(S=>S.removed).id, rHit:1}),
+      'removed-facet':Object.assign({},res,{query:'rate limit removed:', qFocus:true}),
+      'removed-cleanup':Object.assign({view:'sources', prevView:1},M('cleanup')), 'removed-delete':{view:'settings', prevView:1, modal:{kind:'cleanup', setting:true}},
+      'removed-toast':Object.assign({},res,{dropped:true, cfg:Object.assign({},base.cfg,{removed:'delete'}), toast:{text:this.remToast(), kind:'info'}}),
+      rebuild:Object.assign({view:'splash', prevView:1, scanPct:0},M('rebuild')), 'rebuild-export':Object.assign({view:'splash', prevView:1, scanPct:0},M('rebuildExport')),
+      'removed-truncated':Object.assign({},rd,{rid:DEF.find(S=>S.removed && S.msgs.some(m=>m.trunc)).id, rHit:0}),
+      'removed-gone':{view:'sources', prevView:1, srcSel:H_ORDER.indexOf('fdr')},
+      'removed-one':Object.assign({view:'sources', prevView:1, srcSel:H_ORDER.indexOf('cdx'), rem:{cdx:1}, cfg:Object.assign({},base.cfg,{removed:'delete'})},M('cleanup')),
+      'removed-many':Object.assign({view:'sources', prevView:1, rem:{cla:117, cdx:4, agy:2, cpc:9, cpv:3, grk:2, vib:1, cur:4, kir:6, opc:12, aid:5, cln:8, fdr:3}},M('cleanup')),
+      'removed-uncounted':{view:'settings', prevView:1, toast:{text:'couldn\'t count the removed sessions · nothing changed · index: database is locked', kind:'warn'}},
+      'removed-counting':{view:'settings', prevView:1, toast:{text:'still counting the removed sessions', kind:'info'}},
+      'removed-undropped':{view:'sources', prevView:1, toast:{text:'couldn\'t drop the removed sessions · index: database is locked', kind:'warn'}},
+      'rebuild-unread':Object.assign({view:'splash', prevView:1, scanPct:0, unread:true},M('rebuild')), 'rebuild-damaged':Object.assign({view:'splash', prevView:1, scanPct:0},M('rebuildDamaged')),
+      // these two hold still, to be looked at; the real flow runs from the launch modal
+      'rebuild-exporting':Object.assign({view:'splash', prevView:1, scanPct:0, expN:52},M('rebuildExport')), 'rebuild-splash':{view:'splash', prevView:1, scanPct:55, dropped:true, rebuilding:SPLASH_BAD},
       'light-indigo':Object.assign({},res,{theme:'light', accent:'indigo'}), 'light-amber':{view:4, prevView:4, theme:'light', accent:'amber'},
     }[id];
     if(!o) return {};
@@ -291,12 +344,13 @@ class Component extends DCLogic {
     // selections that depend on the results: compute against the next state
     const saved = this.state; this.state = Object.assign({}, saved, next);
     if(id==='orphan') next.sel = this.rowOf(DEF[2].id, 0);
+    if(id==='removed-delete'||id==='removed-uncounted'||id==='removed-counting') next.setSel = this.settingsRows().findIndex(x=>x.key==='removed');
     if(next.view===4){ const D = this.days(this.results()); next.tlDay = 2; next.tlBlk = Math.max(0, D[2].list.findIndex(x=>x.S===DEF[0])); }
     this.state = saved;
     return next;
   }
   jump(id){
-    clearInterval(this._scan);
+    clearInterval(this._scan); clearInterval(this._exp); clearTimeout(this._toastT); this._after = id==='rebuild-splash' ? 'index rebuilt' : null;
     this.listScroll = 0; this.treeScroll = 0; this.tlScroll = 0;
     this.setState(this.stateFor(id));
     if(id==='splash' && !this.still) this.runScan();
@@ -334,7 +388,7 @@ class Component extends DCLogic {
   componentWillUnmount(){
     window.removeEventListener('resize', this._rsz);
     if(this.root){ this.root.removeEventListener('keydown', this._key); this.root.removeEventListener('mousedown', this._down); this.root.removeEventListener('mousemove', this._move); this.root.removeEventListener('mouseleave', this._leave); }
-    clearInterval(this._t); clearInterval(this._scan); clearTimeout(this._toastT); clearTimeout(this._att);
+    clearInterval(this._t); clearInterval(this._scan); clearInterval(this._exp); clearTimeout(this._toastT); clearTimeout(this._att);
   }
   fit(){
     const W = (window.innerWidth || 1280) - 64, H2 = (window.innerHeight || 800) - 56;
@@ -457,7 +511,7 @@ class Component extends DCLogic {
   }
   defRange(){ const r = this.state.cfg.range, f = this.Q().f; if(r==='any time' || !this.state.query.trim() || f.after || f.before) return null; return 'after:'+{'90 days':'90d','30 days':'30d','7 days':'7d'}[r]+' · default'; }
   validFacet(k,v){ if(!v) return false; v = v.toLowerCase();
-    if(k==='harness') return !!H[v]; if(k==='role') return ROLES.includes(v);
+    if(k==='harness') return !!H[v]; if(k==='role') return ROLES.includes(v); if(k==='removed') return v==='yes'||v==='no';
     if(k==='after'||k==='before') return /^\d+[dwmy]$/.test(v) || /^\d{4}-\d{2}-\d{2}$/.test(v);
     return true; }
   durDays(v){ if(/^\d{4}-/.test(v)) return (TODAY-Date.parse(v+'T00:00:00Z'))/86400000; const n = parseInt(v,10); return n*({d:1,w:7,m:30,y:365}[v.slice(-1)]||1); }
@@ -489,6 +543,8 @@ class Component extends DCLogic {
   facetPass(S,f){
     const inc = (e,val,sub) => { if(!e) return true; const v = val.toLowerCase(); const m = x => sub ? v.indexOf(x)>=0 : v===x;
       if(e.inc.length && !e.inc.some(m)) return false; if(e.exc.some(m)) return false; return true; };
+    if(S.removed ? !this.remOf(S.h) : this.lost(S.h)) return false;
+    if(!inc(f.removed,S.removed?'yes':'no',false)) return false;
     if(!inc(f.harness,S.h,false)) return false;
     if(f.project && S.p===NOP) return false;   // project: facets never match a session with no project
     if(!inc(f.project,S.p,true)) return false;
@@ -515,7 +571,12 @@ class Component extends DCLogic {
     let ageF = 1; if(f.after && f.after.inc.length){ const d = this.durDays(f.after.inc[0]); ageF = d>=90 ? 1 : Math.pow(Math.max(1,d)/90,.8); }
     if(f.before && f.before.inc.length) ageF *= .5;
     const projF = f.project||f.branch||f.model ? .14 : 1;
-    const mock = Q.def;
+    const mock = Q.def && sess.length>0;
+    // share of a harness's sessions that removed: (or a cleanup) leaves in the mock totals
+    const remF = h => { const sh = H[h].sess ? (H[h].rem||0)/H[h].sess : 0, ok = v => !f.removed || ((!f.removed.inc.length || f.removed.inc.includes(v)) && !f.removed.exc.includes(v));
+      return (ok('yes') ? this.remOf(h)/(H[h].sess||1) : 0) + (ok('no') ? 1-sh : 0); };
+    const exact = {}; sess.forEach(x => { const e = (exact[x.S.h] = exact[x.S.h] || [0,0]); e[0] += x.hits.length; e[1]++; });
+    const est = (h,i,k) => Math.max(f.removed ? exact[h][i] : 0, Math.round(HSTAT[h][i]*k*remF(h)));
     const order = (a,b) => st.sort==='newest' ? b.ts-a.ts : st.sort==='oldest' ? a.ts-b.ts : b.rel-a.rel;
     const map = new Map();
     sess.forEach(x => { const k = gm==='harness' ? x.S.h : gm==='project' ? x.S.p : gm==='day' ? x.S.d : 'all';
@@ -525,8 +586,8 @@ class Component extends DCLogic {
       g.sess.sort(order);
       const exactHits = g.sess.reduce((a,x)=>a+x.hits.length,0);
       if(mock && gm==='harness' && HSTAT[g.key]){
-        g.hits = Math.max(exactHits, Math.round(HSTAT[g.key][0]*roleF*ageF*projF));
-        g.n = Math.max(g.sess.length, Math.round(HSTAT[g.key][1]*ageF*projF));
+        g.hits = Math.max(exactHits, est(g.key,0,roleF*ageF*projF));
+        g.n = Math.max(g.sess.length, est(g.key,1,ageF*projF));
       } else { g.hits = exactHits; g.n = g.sess.length; }
       g.ts = Math.max.apply(null, g.sess.map(x=>x.ts)); g.tsMin = Math.min.apply(null, g.sess.map(x=>x.ts));
     });
@@ -538,8 +599,8 @@ class Component extends DCLogic {
     if(mock){
       const byH = {}; sess.forEach(x => byH[x.S.h] = 1);
       const hs = Object.keys(byH);
-      const hits = hs.reduce((a,h)=>a+(HSTAT[h] ? Math.round(HSTAT[h][0]*roleF*ageF*projF) : 1),0);
-      const n = hs.reduce((a,h)=>a+(HSTAT[h] ? Math.round(HSTAT[h][1]*ageF*projF) : 1),0);
+      const hits = hs.reduce((a,h)=>a+(HSTAT[h] ? est(h,0,roleF*ageF*projF) : 1),0);
+      const n = hs.reduce((a,h)=>a+(HSTAT[h] ? est(h,1,ageF*projF) : 1),0);
       tot = {hits:Math.max(hits,1), sess:Math.max(n,sess.length), proj:Math.max(1,Math.min(37,Math.round(37*Math.sqrt(hits/1284)))), harn:hs.length};
     } else {
       const ps = {}, hs = {}; sess.forEach(x => { ps[x.S.p] = 1; hs[x.S.h] = 1; });
@@ -612,6 +673,25 @@ class Component extends DCLogic {
   sById(id){ return DEF.find(S=>S.id===id); }
   hitsOf(S){ const Q = this.Q(); const out = []; S.msgs.forEach((m,i) => { if(!Q.text || Q.err) { if(this.msgText(m).indexOf('[[')>=0) out.push(i); } else if(this.msgMatch(m,Q)) out.push(i); }); return out; }
   orphan(S){ return S.p===ORPHAN; }
+  // removed sessions of one harness (state.rem: a preview's own counts), and in all
+  remOf(h){ const st = this.state; return st.dropped ? 0 : (st.rem ? st.rem[h] : H[h].rem)||0; }
+  remN(){ return H_ORDER.reduce((a,h)=>a+this.remOf(h),0); }
+  // the sessions of a store that couldn't be read, once a rebuild dropped them
+  lost(h){ return this.state.dropped && this.state.unread && h===UNREAD; }
+  sessOf(h){ return this.lost(h) ? 0 : H[h].sess-(H[h].rem||0)+this.remOf(h); }
+  // [harness, count], most first: the removed sessions, and at launch also what a store that can't be read doesn't give
+  remList(launch){ const n = h => this.remOf(h)+(launch && this.state.unread && h===UNREAD ? H[h].sess : 0);
+    return H_ORDER.filter(n).map(h=>[h,n(h)]).sort((a,b)=>b[1]-a[1]); }
+  // what a rebuild at launch would drop
+  stake(){ const list = this.remList(true); return {list, n:list.reduce((a,x)=>a+x[1],0), noun:this.state.unread ? 'session' : 'removed session'}; }
+  nSess(){ return this.fmtN(H_ORDER.reduce((a,h)=>a+this.sessOf(h),0)); }
+  remToast(){ return 'config.toml: removed = "delete" · dropped '+this.pl(REM_N,'removed session'); }
+  // the facet being typed at the end of the query: its values, or its name while it is still a prefix
+  facetHint(){
+    const w = /(^|\s)-?([a-z]+)(:[^\s]*)?$/i.exec(this.state.query); if(!w) return null;
+    const k = w[2].toLowerCase();
+    if(w[3]) return FACET_VALS[k] ? [k+':', FACET_VALS[k]] : null;
+    const m = k.length>1 && KEYS.find(x => x.indexOf(k)===0); return m ? [m+':', FACET_VALS[m]] : null; }
   short(id){ return id.slice(0,8); }
   fmtN(n){ return Number(n).toLocaleString('en-US'); }
   pl(n,w){ return this.fmtN(n)+' '+w+(n===1?'':'s'); }
@@ -658,7 +738,7 @@ class Component extends DCLogic {
     this.reg(3,0,13,1,()=>this.goHome());
     this.text(17,0,'›',C('faint'),hb);
     this.text(19,0,'npx @aigrep/cli',C('dim'),hb);
-    this.text(36,0,'indexed 19 harnesses · 4,812 sessions · 0.04s',C('faint'),hb);
+    this.text(36,0,'indexed 19 harnesses · '+this.nSess()+' sessions · 0.04s',C('faint'),hb);
     const names = {1:'Results',2:'Split',3:'Tree',4:'Timeline'};
     const pos = typeof st.view==='number' ? st.view+'/4  '+names[st.view] : st.view==='sources' ? '◫ Sources' : st.view==='settings' ? '⚙ Settings' : st.view==='home' ? '⌕ Search' : '≣ Transcript';
     const th = st.theme==='dark' ? '◖ dark' : '◗ light', ac = '◆ '+st.accent;
@@ -714,6 +794,7 @@ class Component extends DCLogic {
     if(foc && (this.still || this.tick%8<5)) this.put(qx,qy,' ',P,C('accent'));
     // bottom insets
     if(R.err) this.inset(x+2,y+h-1,R.err,C('bad'));
+    else if(foc && this.facetHint()){ const [fk,fv] = this.facetHint(); this.inset(x+2,y+h-1,fk+'  '+fv,C('dim')); this.text(x+4,y+h-1,fk,C('accent'),null,true); }
     else if(foc && semMode) this.inset(x+2,y+h-1,'enter search (or pause) · tab mode · ctrl-u clear · esc leave',C('dim'));
     else if(foc) this.inset(x+2,y+h-1,'enter run · tab mode · ctrl-u clear · esc leave',C('dim'));
     else this.inset(x+2,y+h-1,'/ to type · facets: harness: role: after: project:',C('faint'));
@@ -733,14 +814,15 @@ class Component extends DCLogic {
     else if(m==='orphan') hints = [['a','copy aikill command'],['r','resume in ~',!inHome,homeWhy],['y','copy path'],['esc','close']];
     else if(m==='export') hints = [['↑↓','option'],['space','toggle'],['enter','export'],['esc','cancel']];
     else if(m==='reveal') hints = [['enter','reveal'],['esc','keep hidden']];
+    else if(m==='cleanup') hints = [['enter','drop '+this.pl(this.remN(),'session')],['esc',this.remN()===1 ? 'keep it' : 'keep them']];
     else if(m==='init') hints = [['enter','append to '+rcOf(st.shell)],['c','copy'],['tab','shell'],['esc','not now']];
     else if(m==='quit') hints = [['q','quit'],['esc','stay']];
     else if(m) hints = [['esc','close']];
     else if(st.view==='home' && st.qFocus) hints = [['type','query'],['enter','search'],['tab','mode: '+st.mode],['esc','leave']];
     else if(st.view==='home') hints = [['/','type'],['enter','search'],['↑↓','suggestion'],['S','sources'],['q','quit']];
     else if(st.qFocus) hints = [['type','query'],['tab','mode: '+st.mode],['enter','run'],['ctrl-u','clear'],['esc','leave']];
-    else if(st.view==='reader') hints = [['n/N','next/prev hit'],['j/k','scroll'],['c','copy code'],['p','copy prompt'],['x','export'],['R', st.revealed?'hide secret':'reveal'],resume,['esc','back']];
-    else if(st.view==='sources') hints = [['↑↓','move'],['enter','reindex'],['esc','back']];
+    else if(st.view==='reader') hints = [['n/N','next/prev hit'],['j/k','scroll'],['c','copy code'],['p','copy prompt'],['x','export'],['R', st.revealed?'hide secret':'reveal', !!(c&&c.S.removed), REM_WHY],resume,['esc','back']];
+    else if(st.view==='sources') hints = [['↑↓','move'],['enter','reindex'],['D','clean up removed sessions'],['esc','back']];
     else if(st.view==='settings') hints = [['↑↓','setting'],['←→','change value'],['enter','toggle'],['esc','back'],['t','theme'],['A','accent']];
     else if(st.view===2) hints = st.splitFocus==='facets' ? [['↑↓','facet'],['space','toggle'],['f','back to hits'],['/','search'],['tab','mode']] : [['/','search'],['↑↓','hit'],['f','facets'],['enter','cd'],resume,['v','read'],['y','copy path'],['o','sort']];
     else if(st.view===3) hints = [['/','search'],['↑↓','move'],['h/l','collapse/expand'],['enter','cd'],resume,['e','editor'],['w','pane',!st.pane,PANE_WHY],['v','read']];
@@ -748,6 +830,13 @@ class Component extends DCLogic {
     else hints = [['/','search'],['↑↓','move'],['h/l','fold'],['g','group'],['o','sort'],['enter','cd'],resume,['e','editor'],['v','read']];
     if(orph && !m && !st.qFocus) hints = hints.map(h => h[0]==='enter' ? ['enter','cd',true,'folder deleted'] : h);
     let x = 3; const lim = COLS-54;
+    // a removed session: the reason goes where it doesn't fit (toast and reader header give it), then the hints before esc, but x: an export keeps the session
+    if(hints.some(h => h[2] && h[3]===REM_WHY)){
+      const wide = () => hints.reduce((a,h)=>a+h[0].length+1+h[1].length+(h[2]&&h[3] ? h[3].length+3 : 0)+5,-5) > lim-x;
+      hints = hints.slice();
+      for(let i=hints.length-1;i>=0;i--) if(wide() && hints[i][2] && hints[i][3]===REM_WHY) hints[i] = [hints[i][0],hints[i][1],true,''];
+      if(hints[hints.length-1][0]==='esc') while(wide()){ let i = hints.length-1; while(i>=0 && (hints[i][0]==='x'||hints[i][0]==='esc')) i--; if(i<0) break; hints.splice(i,1); }
+    }
     for(const h of hints){
       const [k,d,dis,why] = h; const extra = dis && why ? ' ('+why+')' : '';
       const need = k.length+1+d.length+extra.length;
@@ -777,7 +866,7 @@ class Component extends DCLogic {
     const C = k=>this.C(k), y = 39, st = this.state, P = C('panel');
     this.fill(0,y,COLS,1,P);
     const R = this.results(); const t = R.tot;
-    const stats = st.view==='home' ? [['≣','4,812','sessions',4],['◉','15/19','harnesses','sources'],['◫','148','projects',3]] : [['⌕',this.fmtN(t.hits),'hits',1],['≣',this.fmtN(t.sess),'sessions',4],['◫',String(t.proj),'projects',3],['◉',t.harn+'/'+H_ORDER.length,'harnesses','sources']];
+    const stats = st.view==='home' ? [['≣',this.nSess(),'sessions',4],['◉','15/19','harnesses','sources'],['◫','148','projects',3]] : [['⌕',this.fmtN(t.hits),'hits',1],['≣',this.fmtN(t.sess),'sessions',4],['◫',String(t.proj),'projects',3],['◉',t.harn+'/'+H_ORDER.length,'harnesses','sources']];
     let x = 3;
     stats.forEach(([ic,n,l,go]) => { const x0 = x;
       this.text(x,y,ic,C('accent'),P); x += 2; x += this.text(x,y,n,C('fg'),P,true)+1; x += this.text(x,y,l,C('dim'),P)+3;
@@ -849,7 +938,7 @@ class Component extends DCLogic {
     this.fill(bx,by,bw,bh,P);
     // typing (accent box, cursor) vs not typing (plain box: single keys are shortcuts)
     const foc = st.qFocus, bc = foc ? C('accent') : C('border');
-    this.box(bx,by,bw,bh,'search 4,812 sessions · 15 harnesses'+(foc?' · typing':''),bc,{titleFg:foc?C('accent'):C('fg'),bold:true});
+    this.box(bx,by,bw,bh,'search '+this.nSess()+' sessions · 15 harnesses'+(foc?' · typing':''),bc,{titleFg:foc?C('accent'):C('fg'),bold:true});
     this.reg(bx,by,bw,bh,()=>this.setState({qFocus:true}));
     const qy = by+3;
     this.text(bx+4,qy,'⌕',C('accent'),P,true);
@@ -886,11 +975,13 @@ class Component extends DCLogic {
     this.put(bx+bw-6-sem.length,by+bh-1,'┤',bc); this.text(bx+bw-5-sem.length,by+bh-1,' '+sem+' ',st.sem==='catching'?C('warn'):C('faint'),P); this.put(bx+bw-3,by+bh-1,'├',bc);
     // facet cheat line
     const fy = by+bh+1;
-    const facts = ['harness:cla,cdx','role:user','after:30d','project:billing','-harness:cur'];
-    const fw = 8 + facts.reduce((a,f)=>a+f.length+3,0);
+    const facts = ['harness:cla,cdx','role:user','after:30d','project:billing','-harness:cur','removed:no'];
+    const fh = foc && this.facetHint();
+    const fw = fh ? fh[0].length+2+fh[1].length : 8 + facts.reduce((a,f)=>a+f.length+3,0);
     let fx = cx-Math.floor(fw/2);
-    fx += this.text(fx,fy,'facets',C('dim'))+2;
-    facts.forEach(f => { const m = /^(-?\w+:)(.*)$/.exec(f); fx += this.text(fx,fy,m[1],C('accent'),null,true); fx += this.text(fx,fy,m[2],C('fg'))+3; });
+    if(fh){ fx += this.text(fx,fy,fh[0],C('accent'),null,true)+2; this.text(fx,fy,fh[1],C('dim')); }
+    else fx += this.text(fx,fy,'facets',C('dim'))+2;
+    if(!fh) facts.forEach(f => { const m = /^(-?\w+:)(.*)$/.exec(f); fx += this.text(fx,fy,m[1],C('accent'),null,true); fx += this.text(fx,fy,m[2],C('fg'))+3; });
     // suggestions: try · saved · recent
     const S = this.homeSugs(); const cw = 33, gap = 4; const sy = fy+2;
     const groups = [['try','▍ try'],['saved','▍ saved'],['recent','▍ recent']];
@@ -943,7 +1034,7 @@ class Component extends DCLogic {
     if(sel < this.listScroll) this.listScroll = sel;
     if(sel >= this.listScroll+listH) this.listScroll = sel-listH+1;
     this.listScroll = Math.max(0, Math.min(this.listScroll, Math.max(0, rows.length-listH)));
-    if(R.empty) this.text(ix+2,listTop+1,'type a query — every session from 19 harnesses is searchable, 4,812 sessions indexed',C('dim'));
+    if(R.empty) this.text(ix+2,listTop+1,'type a query — every session from 19 harnesses is searchable, '+this.nSess()+' sessions indexed',C('dim'));
     if(R.err) { this.text(ix+2,listTop+1,'✗ '+R.err,C('bad'),null,true); this.text(ix+2,listTop+2,'fix the pattern or press tab for fuzzy mode',C('dim')); }
     if(!R.empty && !R.err && !rows.length) this.text(ix+2,listTop+1,'no hits · try fewer facets or fuzzy mode (tab)',C('dim'));
     for(let k=0;k<listH;k++){
@@ -974,8 +1065,9 @@ class Component extends DCLogic {
         this.text(ix+52+off,y,'⎇ '+this.clip(S.br,22),C('dim'),bg);
         const hl = this.pl(row.x.hits.length,'hit');
         const hx2 = this.rtext(re,y,hl,C('dim'),bg);
-        if(orph) this.rtext(hx2-3,y,'✗ folder deleted',C('bad'),bg);
-        else this.rtext(hx2-3,y,this.short(S.id),C('faint'),bg);
+        const mk2 = S.removed ? this.rtext(hx2-3,y,REM,C('warn'),bg)-2 : hx2-3;
+        if(orph) this.rtext(mk2,y,'✗ folder deleted',C('bad'),bg);
+        else if(!S.removed) this.rtext(hx2-3,y,this.short(S.id),C('faint'),bg);
       } else if(row.k==='h'){
         const S = row.x.S, m = S.msgs[row.mi];
         this.glyph(ix+6,y,m.r,bg);
@@ -1002,6 +1094,7 @@ class Component extends DCLogic {
       x += this.text(x,dy,'·',C('faint'))+1; x += this.chip(x,dy,S.h)+1;
       x += this.text(x,dy,S.p,this.orphan(S)?C('bad'):C('info'))+1;
       x += this.text(x,dy,'· '+this.short(S.id)+' · msg '+(c.mi+1)+'/'+S.msgs.length,C('dim'));
+      if(S.removed) this.text(x+1,dy,REM,C('warn'));
       const ky = this.rtext(re,dy,'open transcript',C('dim')); this.rtext(ky-2,dy,'v',C('accent'),null,true); this.reg(ky-2,dy,17,1,()=>this.press('v'));
       const a = Math.max(0, Math.min(c.mi-3, S.msgs.length-7));
       for(let j=0;j<7;j++){
@@ -1028,9 +1121,9 @@ class Component extends DCLogic {
     const sp = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(this.tick/2)%10];
     // values get w2-15 = 21 cols. Other states, all within that: updated 'now · incremental' (not 'just now');
     // watching 'polling every 30s' (warn), 'off · rescan on start' (faint).
-    [['sessions','4,812 in 15 stores'],['on disk','1.9 GB · index 84 MB'],['updated','2m ago · incremental'],['watching',sp+' 15 stores live'],['semantic',{off:'off', catching:sp+' english · 82%', on:'english · 77 MB'}[st.sem]]].forEach(([k,v],i) => {
+    [['sessions',this.nSess()+' in 15 stores'],['removed',this.remN() ? '⊘ '+this.fmtN(this.remN())+' kept' : st.cfg.removed==='delete' ? 'dropped on rescan' : 'none'],['on disk','1.9 GB · index 84 MB'],['updated','2m ago · incremental'],['watching',sp+' 15 stores live'],['semantic',{off:'off', catching:sp+' english · 82%', on:'english · 77 MB'}[st.sem]]].forEach(([k,v],i) => {
       const sc = st.sem==='off' ? C('faint') : st.sem==='catching' ? C('warn') : C('fg');
-      this.text(x2+3,y0+2+i,k,C('dim')); this.text(x2+13,y0+2+i,v,k==='semantic'?sc:k==='watching'?C('good'):C('fg')); });
+      this.text(x2+3,y0+1+i,k,C('dim')); this.text(x2+13,y0+1+i,v,k==='semantic'?sc:k==='watching'?C('good'):C('fg')); });
     const x3 = x2+w2+2;
     this.box(x3,y0,w3,bh,'Same thing, headless',C('border'),{titleFg:C('fg')});
     const cmds = [['npx @aigrep/cli "retry" --harness cla --json','same hits as JSON'],['npx @aigrep/cli --file src/auth.rs','every session that touched it'],['npx @aigrep/mcp','serve the index to agents']];
@@ -1101,6 +1194,7 @@ class Component extends DCLogic {
     if(!e){ this.box(px,r.y,pw,r.h,'Transcript',C('border'),{titleFg:C('fg')}); return; }
     const S = e.x.S;
     this.box(px,r.y,pw,r.h,'Transcript · live',C('border'),{titleFg:C('fg')});
+    if(S.removed) this.inset(px+pw-15,r.y,REM,C('warn'));
     let hx = px+2; hx += this.chip(hx,r.y+1,S.h)+1; this.text(hx,r.y+1,this.clip(S.p+'  ⎇ '+S.br,pw-hx+px-3),this.orphan(S)?C('bad'):C('info'));
     this.text(px+2,r.y+2,this.short(S.id)+' · '+S.d+' '+S.t+' · '+S.dur+'m',C('dim'));
     this.hline(px+1,r.y+3,pw-2,C('border'));
@@ -1114,15 +1208,16 @@ class Component extends DCLogic {
     const name = H[S.h].ag;
     S.msgs.forEach((m,mi) => {
       const isHit = hs.indexOf(mi)>=0, isCur = mi===cur;
+      const end = () => { if(m.trunc) lines.push({mi, cur:isCur, cells:this.cells(S.removed ? '… truncated' : '… truncated · R reveals full'), fg:this.C('warn')}); lines.push({blank:true}); };
       const head = (g, label, col) => lines.push({mi, gut:m.r, head:true, cur:isCur, cells:this.cells(label), fg:col, time:m.t, hit:isHit});
       if(m.r==='tool'){ lines.push({mi, gut:'tool', cur:isCur, cells:this.cells(m.x+'  ▸ collapsed'), fg:this.C('faint'), time:m.t, hit:isHit}); lines.push({blank:true}); return; }
       if(m.r==='user') head('user','you',this.C('fg'));
       else if(m.r==='agent') head('agent',name,this.C('fg'));
-      else if(m.r==='shell'){ lines.push({mi, gut:'shell', head:true, cur:isCur, cells:this.cells('$ '+m.x), fg:this.C('fg'), bold:true, time:m.t, hit:isHit}); (m.out||[]).forEach(o => lines.push({mi, cells:this.cells(o), fg:this.C('dim'), block:true, cur:isCur})); lines.push({blank:true}); return; }
-      else if(m.r==='diff'){ head('diff',m.x,this.C('fg')); (m.lines||[]).forEach(o => lines.push({mi, cells:this.cells(o), fg:o[0]==='+'?this.C('good'):o[0]==='-'?this.C('bad'):this.C('dim'), block:true, cur:isCur})); lines.push({blank:true}); return; }
-      else if(m.r==='code'){ head('code',m.x+' · '+(m.lang||'text'),this.C('fg')); (m.code||[]).forEach(o => lines.push({mi, cells:this.cells(o||' '), fg:this.C('fg'), block:true, cur:isCur})); lines.push({blank:true}); return; }
+      else if(m.r==='shell'){ lines.push({mi, gut:'shell', head:true, cur:isCur, cells:this.cells('$ '+m.x), fg:this.C('fg'), bold:true, time:m.t, hit:isHit}); (m.out||[]).forEach(o => lines.push({mi, cells:this.cells(o), fg:this.C('dim'), block:true, cur:isCur})); end(); return; }
+      else if(m.r==='diff'){ head('diff',m.x,this.C('fg')); (m.lines||[]).forEach(o => lines.push({mi, cells:this.cells(o), fg:o[0]==='+'?this.C('good'):o[0]==='-'?this.C('bad'):this.C('dim'), block:true, cur:isCur})); end(); return; }
+      else if(m.r==='code'){ head('code',m.x+' · '+(m.lang||'text'),this.C('fg')); (m.code||[]).forEach(o => lines.push({mi, cells:this.cells(o||' '), fg:this.C('fg'), block:true, cur:isCur})); end(); return; }
       this.wrapCells(this.cells(m.x), w).forEach(c => lines.push({mi, cells:c, fg:this.C('fg'), cur:isCur}));
-      lines.push({blank:true});
+      end();
     });
     return lines;
   }
@@ -1168,8 +1263,8 @@ class Component extends DCLogic {
         this.rtext(re,y,this.pl(row.hits,'hit')+' · '+this.pl(row.n,'session'),C('dim'),bg); }
       else if(row.k==='p'){ const orph = row.p===ORPHAN; this.put(r.x+6,y,ar,C('faint'),bg); this.text(r.x+8,y,row.p,orph?C('bad'):C('info'),bg,on);
         if(orph) this.text(r.x+9+row.p.length,y,'✗ orphaned',C('bad'),bg); this.rtext(re,y,row.list.length+(row.list.length===1?' session':' sessions'),C('dim'),bg); }
-      else if(row.k==='s'){ const S = row.x.S; this.put(r.x+9,y,ar,C('faint'),bg); this.text(r.x+11,y,S.d+' '+S.t,C('dim'),bg); this.text(r.x+29,y,this.short(S.id),C('faint'),bg); this.text(r.x+39,y,'⎇ '+this.clip(S.br,20),C('dim'),bg);
-        this.rtext(re,y,row.x.hits.length+(row.x.hits.length===1?' hit':' hits'),C('dim'),bg); }
+      else if(row.k==='s'){ const S = row.x.S; this.put(r.x+9,y,ar,C('faint'),bg); this.text(r.x+11,y,S.d+' '+S.t,C('dim'),bg); this.text(r.x+29,y,this.short(S.id),C('faint'),bg); this.text(r.x+39,y,'⎇ '+this.clip(S.br,S.removed?13:20),C('dim'),bg);
+        const hx3 = this.rtext(re,y,row.x.hits.length+(row.x.hits.length===1?' hit':' hits'),C('dim'),bg); if(S.removed) this.rtext(hx3-3,y,REM,C('warn'),bg); }
       else { const m = row.x.S.msgs[row.mi]; this.text(r.x+11,y,'├',C('border'),bg); this.glyph(r.x+13,y,m.r,bg); this.rich(r.x+16,y,this.oneLine(m),re-r.x-16-6,fg,bg); this.rtext(re,y,m.t,C('faint'),bg); }
       this.reg(r.x+1,y,tw-2,1,()=>{ if(this.state.treeSel===i && row.k!=='i') this.treeToggle(row); else this.setState({treeSel:i}); });
     }
@@ -1260,7 +1355,8 @@ class Component extends DCLogic {
     this.box(r.x,y2,r.w,h2,'Session · '+this.dayLbl(S.d)+' '+S.t,C('border'),{titleFg:C('fg')});
     let hx = r.x+3; hx += this.chip(hx,y2+1,S.h)+1; hx += this.text(hx,y2+1,H[S.h].n,C('fg'),null,true)+2;
     hx += this.text(hx,y2+1,S.p,this.orphan(S)?C('bad'):C('info'))+2; hx += this.text(hx,y2+1,'⎇ '+S.br,C('dim'))+2;
-    this.text(hx,y2+1,'· '+S.dur+'m · '+(S.model==='—'?'model unknown':S.model)+' · '+this.short(S.id),C('faint'));
+    hx += this.text(hx,y2+1,'· '+S.dur+'m · '+(S.model==='—'?'model unknown':S.model)+' · '+this.short(S.id),C('faint'))+2;
+    if(S.removed) this.text(hx,y2+1,REM,C('warn'));
     this.rtext(r.x+r.w-3,y2+1,x.hits.length+' hits',C('accent'),null,true);
     this.hline(r.x+1,y2+2,r.w-2,C('border'));
     const meterX = r.x+r.w-3-7, timeX = meterX-7;
@@ -1274,6 +1370,8 @@ class Component extends DCLogic {
   drawSources(r){
     const C = k=>this.C(k), st = this.state;
     this.box(r.x,r.y,r.w,r.h,'Sources · 19 harness adapters · 15 found',C('accent'),{titleFg:C('accent'),bold:true});
+    const rn = this.remN(), rl = rn ? '⊘ '+this.pl(rn,'removed session')+' kept · D clean up' : st.cfg.removed==='delete' ? 'removed sessions are dropped on rescan' : 'no removed sessions';
+    this.inset(r.x+r.w-rl.length-6,r.y,rl,C('faint')); if(rn){ this.put(r.x+r.w-14,r.y,'D',C('accent'),null,true); this.reg(r.x+r.w-14,r.y,10,1,()=>this.press('D')); }
     const PA = C('panelAlt'), hy = r.y+1;
     this.fill(r.x+1,hy,r.w-2,1,PA);
     const cols = {chip:r.x+3, name:r.x+9, sup:r.x+30, store:r.x+45, sess:r.x+89, size:r.x+98, last:r.x+102, stat:r.x+112};
@@ -1286,7 +1384,8 @@ class Component extends DCLogic {
       this.chip(cols.chip,y,h,nf); this.text(cols.name,y,s.n,base,bg,on&&!nf);
       const [d,dc] = this.dot(h); this.put(cols.sup,y,d,nf?C('faint'):dc,bg); this.text(cols.sup+2,y,{full:'full',partial:'partial',exp:'experimental'}[s.s],nf?C('faint'):C('dim'),bg);
       this.text(cols.store,y,this.clip(s.store,36),nf?C('faint'):C('info'),bg);
-      this.rtext(cols.sess,y,nf?'—':this.fmtN(s.sess),base,bg,!nf); this.rtext(cols.size,y,s.size,nf?C('faint'):C('dim'),bg);
+      const none = nf && !this.remOf(h); // a harness whose stores are gone may still have removed sessions
+      this.rtext(cols.sess,y,none?'—':this.fmtN(this.sessOf(h)),none?C('faint'):on?C('selFg'):C('fg'),bg,!none); this.rtext(cols.size,y,s.size,nf?C('faint'):C('dim'),bg);
       this.text(cols.last,y,nf?'—':s.last+' ago',nf?C('faint'):C('dim'),bg);
       const stt = s.st==='ok' ? ['✓ ok',C('good')] : s.st==='idx' ? ['⠹ indexing',C('info')] : s.st==='warn' ? ['⚠ adapter',C('warn')] : ['not found',C('faint')];
       this.text(cols.stat,y,stt[0],stt[1],bg,s.st==='warn');
@@ -1302,6 +1401,7 @@ class Component extends DCLogic {
       ['reads', s.s==='full' ? 'messages, tool calls, diffs, shell commands, model, cwd, git branch' : s.s==='partial' ? 'messages and diffs · tool calls are summarised, no model name' : 'messages only · format may change between releases'],
       ['resume', s.res ? '$ '+s.res.replace('{id}','<session-id>').replace('{project}','<project>').replace('{source_path}','<history file>')+(s.np?' · from the project folder only':'')+(s.why?' · '+s.why:'') : 'not available — '+s.why],
     ];
+    if(this.remOf(h)) rows.push(['removed', '⊘ '+this.pl(this.remOf(h),'session')+' '+s.n+' no longer keeps · still searchable and readable']);
     if(s.note) rows.push(['note', s.note]);
     if(s.st==='warn') rows.push(['warning', s.warn]);
     else if(s.st==='none') rows.push(['status','store not found on this machine · aigrep checks again on every launch']);
@@ -1318,17 +1418,16 @@ class Component extends DCLogic {
     this.box(r.x,r.y,r.w,r.h,'Transcript',C('accent'),{titleFg:C('accent'),bold:true});
     let x = r.x+3; const y = r.y+1;
     x += this.chip(x,y,S.h)+1; x += this.text(x,y,H[S.h].n,C('fg'),null,true)+2;
-    x += this.text(x,y,S.p,this.orphan(S)?C('bad'):C('info'),null,true)+2;
-    x += this.text(x,y,'⎇ '+S.br,C('dim'))+2;
-    x += this.text(x,y,S.model==='—'?'model unknown':S.model,C('dim'))+2;
-    x += this.text(x,y,S.d+' '+S.t,C('dim'))+2;
-    this.text(x,y,'· '+S.dur+' min',C('dim'));
-    const hl = 'hit '+(hs.length?hi+1:0)+'/'+hs.length;
-    this.rtext(r.x+r.w-3,y,hl,C('accent'),null,true);
+    const hl = 'hit '+(hs.length?hi+1:0)+'/'+hs.length, hx = this.rtext(r.x+r.w-3,y,hl,C('accent'),null,true);
+    // the fields before the removed mark are cut, so that it keeps its place
+    const markW = S.removed ? REM.length+2 : 0;
+    for(const [t,col,b] of [[S.p,this.orphan(S)?C('bad'):C('info'),true],['⎇ '+S.br,C('dim')],[S.model==='—'?'model unknown':S.model,C('dim')],[S.d+' '+S.t,C('dim')],['· '+S.dur+' min',C('dim')]]){
+      const room = hx-2-markW-x; if(room<4) break; x += this.text(x,y,this.clip(t,room),col,null,!!b)+2; }
+    if(S.removed) this.text(Math.min(x,hx-markW),y,REM,C('warn'),null,true);
     const nx = this.rtext(r.x+r.w-3,y+1,'prev',C('dim')); this.rtext(nx-2,y+1,'N',C('accent'),null,true);
     const nx2 = this.rtext(nx-6,y+1,'next',C('dim')); this.rtext(nx2-2,y+1,'n',C('accent'),null,true);
     this.reg(nx2-2,y+1,6,1,()=>this.press('n')); this.reg(nx-2,y+1,6,1,()=>this.press('N'));
-    this.text(r.x+3,y+1,this.short(S.id)+'…  ·  '+S.msgs.length+' messages  ·  '+(S.parent ? '↳ subagent of '+this.short(S.parent)+'…  ·  ' : '')+'resume: '+(resOf(S).cmd ? fillCmd(resOf(S).cmd,S,this.short(S.id)+'…') : 'n/a — '+resOf(S).why),C('faint'));
+    this.text(r.x+3,y+1,this.short(S.id)+'…  ·  '+S.msgs.length+' messages  ·  '+(S.parent ? '↳ subagent of '+this.short(S.parent)+'…  ·  ' : '')+(S.removed ? 'resume and reveal: ' : 'resume: ')+(resOf(S).cmd ? fillCmd(resOf(S).cmd,S,this.short(S.id)+'…') : 'n/a — '+resOf(S).why),C('faint'));
     this.hline(r.x+1,r.y+3,r.w-2,C('border'));
     const box = {x:r.x+2, y:r.y+4, w:Math.min(r.w-6, 112), h:r.h-5};
     const out = this.drawTranscript(S,mi,box,st.rScroll,false);
@@ -1361,20 +1460,26 @@ class Component extends DCLogic {
   }
   runScan(){ clearInterval(this._scan); this.setState({scanPct:0});
     this._scan = setInterval(() => { const p = Math.min(100, this.state.scanPct+3); this.setState({scanPct:p});
-      if(p>=100){ clearInterval(this._scan); setTimeout(()=>{ if(this.state.view==='splash') this.setState({view:this.state.prevView||1}); }, 700); } }, 70); }
+      if(p>=100){ clearInterval(this._scan); setTimeout(()=>{ if(this.state.view==='splash' && !this.state.modal) this.leaveSplash(); }, 700); } }, 70); }
+  // a rebuild at launch goes on to the start screen, then says what it did
+  leaveSplash(){ clearInterval(this._scan); const done = this._after; this._after = null;
+    if(this.state.rebuilding) this.goHome(); else this.setState({view:this.state.prevView||1});
+    this.setState({scanPct:100, rebuilding:null}); if(done) this.toast(done); }
   drawSplash(){
     const C = k=>this.C(k), st = this.state; const cx = Math.floor(COLS/2);
     const y = 6;
     this.drawArt(cx-10,y);
     const wm = 'a i g r e p'; this.text(cx-Math.floor(wm.length/2),y+7,wm,C('accent'),null,true);
     const tg = 'search everything you ever asked your AI agents'; this.text(cx-Math.floor(tg.length/2),y+9,tg,C('dim'));
+    if(st.modal) return; // launch modal: nothing is indexing yet
+    if(st.rebuilding) this.text(cx-Math.floor(st.rebuilding.length/2),y+10,st.rebuilding,C('warn'));
     const bw = 64, f = Math.round(bw*st.scanPct/100);
     this.text(cx-bw/2-1,y+12,'['+'█'.repeat(f)+'░'.repeat(bw-f)+']',C('accent'));
     this.text(cx+bw/2+3,y+12,String(st.scanPct).padStart(3)+'%',C('fg'),null,true);
     const found = H_ORDER.filter(h => H[h].st!=='none');
-    const total = found.reduce((a,h)=>a+H[h].sess,0);
+    const total = found.reduce((a,h)=>a+this.sessOf(h),0);
     const n = Math.min(found.length-1, Math.floor(st.scanPct/100*found.length));
-    const done = found.slice(0,n).reduce((a,h)=>a+H[h].sess,0);
+    const done = found.slice(0,n).reduce((a,h)=>a+this.sessOf(h),0);
     this.text(cx-32,y+13,'indexing '+this.fmtN(done)+' of '+this.fmtN(total)+' sessions · '+(n)+' of '+H_ORDER.length+' harnesses',C('faint'));
     const vis = 14; const start = Math.max(0, n-vis+1);
     for(let i=start;i<=n;i++){
@@ -1383,7 +1488,7 @@ class Component extends DCLogic {
       this.text(cx-32,ry,cur?sp:'✓',cur?C('warn'):C('good'),null,true);
       this.chip(cx-30,ry,h);
       this.text(cx-24,ry,this.clip(H[h].store,40),cur?C('fg'):C('dim'));
-      this.rtext(cx+33,ry,cur?'scanning…':this.fmtN(H[h].sess)+' sessions',cur?C('warn'):C('dim'));
+      this.rtext(cx+33,ry,cur?'scanning…':this.fmtN(this.sessOf(h))+' sessions',cur?C('warn'):C('dim'));
     }
     const ft = 'esc  start searching now'; const fx = cx-Math.floor(ft.length/2);
     this.text(fx,ROWS-3,'esc',C('accent'),null,true); this.text(fx+5,ROWS-3,'start searching now',C('faint'));
@@ -1394,7 +1499,9 @@ class Component extends DCLogic {
     const dir = st.pendingCd || '~/code';
     let y = 2;
     this.text(2,y,'~/code',C('info')); this.text(9,y,'❯',C('accent'),null,true); this.text(11,y,'aigrep "rate limit"',C('fg')); y++;
-    this.text(2,y,'aigrep · 1,284 hits in 212 sessions · '+(st.hookAdded ? 'added hook to '+st.hookAdded : 'read-only, nothing changed')+(st.pendingCd ? ' · cd '+dir : ''),C('faint')); y++;
+    if(st.atLaunch) this.text(2,y,'aigrep · nothing rebuilt, the index is as it was',C('faint'));
+    else this.text(2,y,'aigrep · 1,284 hits in 212 sessions · '+(st.hookAdded ? 'added hook to '+st.hookAdded : 'read-only, nothing changed')+(st.pendingCd ? ' · cd '+dir : ''),C('faint'));
+    y++;
     this.text(2,y,dir,C('info')); this.text(3+dir.length,y,'❯',C('accent'),null,true); this.put(5+dir.length,y,' ',C('bg'),C('fg'));
     const ft = 'prototype · aigrep has exited · press any key to relaunch';
     this.text(Math.floor((COLS-ft.length)/2),ROWS-3,ft,C('faint'));
@@ -1411,6 +1518,13 @@ class Component extends DCLogic {
     this.box(x,y,w,h,title,col||C('accent'),{titleFg:col||C('accent'),bold:true});
     return {x,y,w,h};
   }
+  // sessions per harness, in w cells: '+N more' for the harnesses that don't fit
+  remChips(x,y,w,list,bg){ const g = this.text(x,y,'⊘',this.C('warn'),bg,true)+1; this.hChips(x+g,y,w-g,list,bg); }
+  // the same without the ⊘
+  hChips(x,y,w,list,bg){ const end = x+w;
+    for(let i=0;i<list.length;i++){ const [h,c] = list[i], n = this.fmtN(c), left = list.length-i, more = '+'+left+' more';
+      if(x+6+n.length+(left>1 ? more.length+3 : 0) > end){ this.text(x,y,more,this.C('dim'),bg); return; }
+      x += this.chip(x,y,h)+1; x += this.text(x,y,n,this.C('fg'),bg)+3; } }
   keys(x,y,list){ const C = k=>this.C(k); const P = C('panel');
     list.forEach(([k,l,dis,act]) => { this.text(x,y,'['+k+']',dis?C('faint'):C('accent'),P,!dis); const x0 = x; x += k.length+3; x += this.text(x,y,l,dis?C('faint'):C('fg'),P)+3;
       if(!dis) this.reg(x0,y,x-x0-3,1,()=>this.press(act||k)); }); }
@@ -1470,6 +1584,57 @@ class Component extends DCLogic {
       this.text(b.x+3,b.y+8,'aigrep never writes it anywhere; redaction returns when you leave the session.',C('dim'),P);
       this.keys(b.x+3,b.y+11,[['enter','reveal','','Enter'],['esc','keep hidden','','Escape']]);
     }
+    else if(kind==='cleanup'){
+      // from Sources, the command palette, or Settings when removed goes to delete (modal.setting)
+      const set = !!st.modal.setting, n = this.remN(), b = this.centeredBox(84,15,set ? 'Delete removed sessions from now on?' : 'Clean up removed sessions?',C('warn'));
+      this.text(b.x+3,b.y+2,'⚠',C('warn'),P,true); this.text(b.x+5,b.y+2,'this drops '+this.pl(n,'removed session')+' from the index',C('warn'),P,true);
+      this.remChips(b.x+5,b.y+4,b.w-8,this.remList(),P);
+      this.text(b.x+3,b.y+6,n===1 ? 'Its harness no longer keeps it, so a reindex can\'t bring it back.' : 'Their harnesses no longer keep them, so a reindex can\'t bring them back.',C('fg'),P);
+      this.text(b.x+3,b.y+7,'To keep one, open it and press x to export it first.',C('dim'),P);
+      this.text(b.x+3,b.y+9,set ? 'removed becomes "delete" · each rescan then drops newly removed sessions too.' : st.cfg.removed==='delete' ? 'removed stays "delete" · each rescan drops newly removed sessions too.' : 'removed stays "keep" · sessions removed from now on are kept.',C('dim'),P);
+      if(!set) this.text(b.x+3,b.y+10,'from the shell: aigrep index --prune',C('faint'),P);
+      this.keys(b.x+3,b.y+12,[['enter','drop '+this.pl(n,'session'),'','Enter'],['esc',n===1 ? 'keep it' : 'keep them','','Escape']]);
+    }
+    else if(kind==='rebuild'){
+      // state.unread: some of these sessions are in a store that can't be read now, which takes two rows more: which harnesses, and why
+      const {list,n,noun} = this.stake(), u = st.unread ? 2 : 0, b = this.centeredBox(88,17+u,'Index format changed · rebuilding drops '+this.pl(n,noun),C('warn')), y = b.y+u;
+      this.text(b.x+3,b.y+2,'This version of aigrep writes a new index format, so it rebuilds the index from',C('fg'),P);
+      this.text(b.x+3,b.y+3,u ? 'the stores. They don\'t give these sessions now, so a rebuild can\'t bring them back.' : 'the stores. They no longer hold these sessions, so a rebuild can\'t bring them back.',C('fg'),P);
+      this.text(b.x+3,b.y+5,'dropped',C('dim'),P); this.remChips(b.x+14,b.y+5,b.w-17,list,P);
+      this.text(b.x+3,b.y+6,'rebuilt',C('dim'),P); this.text(b.x+14,b.y+6,this.fmtN(H_ORDER.reduce((a,h)=>a+H[h].sess,0)-n)+' sessions, read again from their stores',C('fg'),P);
+      if(u){ this.text(b.x+3,b.y+7,'unread',C('dim'),P); this.hChips(b.x+14,b.y+7,b.w-17,[[UNREAD,H[UNREAD].sess]],P); this.text(b.x+14,b.y+8,H[UNREAD].sess===1 ? 'its store can\'t be read now: fix that first to keep it' : 'their stores can\'t be read now: fix that first to keep them',C('warn'),P); }
+      this.text(b.x+3,y+8,'▍ keep a copy',C('accent'),P,true);
+      this.text(b.x+5,y+9,'export writes each '+noun+' to its own Markdown file, secrets redacted,',C('dim'),P);
+      this.text(b.x+5,y+10,'then rebuilds. You pick the folder next.',C('dim'),P);
+      this.text(b.x+3,y+12,'Quitting leaves the index as it is; aigrep asks again at the next launch.',C('dim'),P);
+      this.keys(b.x+3,y+14,[['enter','export, then rebuild','','Enter'],['r','rebuild without exporting'],['q','quit']]);
+    }
+    else if(kind==='rebuildDamaged'){
+      // nothing to count, nothing to export
+      const b = this.centeredBox(88,13,'Index can\'t be read · rebuilding starts it over',C('warn'));
+      this.text(b.x+3,b.y+2,'The index is damaged, so aigrep can\'t tell whether it holds removed sessions, and',C('fg'),P);
+      this.text(b.x+3,b.y+3,'can\'t export them. A rebuild can\'t bring back what the stores no longer hold.',C('fg'),P);
+      this.text(b.x+3,b.y+5,'error',C('dim'),P); this.text(b.x+14,b.y+5,'not a SQLite file',C('bad'),P);
+      this.text(b.x+3,b.y+6,'rebuilt',C('dim'),P); this.text(b.x+14,b.y+6,'every session your stores still hold',C('fg'),P);
+      this.text(b.x+3,b.y+8,'Quitting leaves the index as it is; aigrep asks again at the next launch.',C('dim'),P);
+      this.keys(b.x+3,b.y+10,[['r','rebuild'],['q','quit']]);
+    }
+    else if(kind==='rebuildExport'){
+      const {n,noun} = this.stake(), run = st.expN!=null, b = this.centeredBox(84,14,'Export '+this.pl(n,noun)+' to a folder'), PA = C('panelAlt'), S2 = DEF.find(s=>s.removed), dir = st.expDir;
+      this.text(b.x+3,b.y+2,'folder',C('dim'),P); this.fill(b.x+13,b.y+2,b.w-16,1,PA);
+      const shown = dir.length>b.w-19 ? '…'+dir.slice(-(b.w-20)) : dir;
+      this.text(b.x+14,b.y+2,shown,C('info'),PA,true); if(!run && (this.still || this.tick%8<5)) this.put(b.x+14+shown.length,b.y+2,' ',PA,C('accent'));
+      if(run) this.text(b.x+14,b.y+3,'writing · '+this.fmtN(st.expN)+' of '+this.pl(n,'file'),C('accent'),P,true);
+      else if(st.expErr){ // one line, and the free row below it for a longer reason
+        const e = '✗ '+st.expErr, w = b.w-17, sp = e.lastIndexOf(' ',w), at = e.length<=w ? e.length : sp>1 ? sp : w;
+        this.text(b.x+14,b.y+3,e.slice(0,at),C('bad'),P); this.text(b.x+14,b.y+4,this.clip(e.slice(at).trim(),w),C('bad'),P); }
+      else this.text(b.x+14,b.y+3,'created if it doesn\'t exist',C('faint'),P);
+      this.text(b.x+3,b.y+5,'writes',C('dim'),P); this.text(b.x+14,b.y+5,this.pl(n,'Markdown file')+' · secrets redacted · YAML front matter',C('fg'),P);
+      this.text(b.x+3,b.y+6,'like',C('dim'),P); this.text(b.x+14,b.y+6,S2.d+' '+S2.p.split('/').pop()+' '+S2.h+' '+this.short(S2.id)+'.md',C('fg'),P);
+      this.text(b.x+3,b.y+8,'The rebuild starts only once every file is written.',C('dim'),P);
+      if(run) this.keys(b.x+3,b.y+11,[['ctrl-c','quit, rebuilding nothing','','C-c']]);
+      else this.keys(b.x+3,b.y+11,[['enter','export and rebuild',!dir.trim(),'Enter'],['ctrl-u','clear','','C-u'],['esc','back','','Escape']]);
+    }
     else if(kind==='init'){
       const b = this.centeredBox(86,17,'One-time setup · shell hook');
       this.text(b.x+3,b.y+2,'To let enter cd into a project when aigrep exits, add this hook to your shell:',C('fg'),P);
@@ -1483,12 +1648,13 @@ class Component extends DCLogic {
       this.keys(b.x+3,b.y+14,[['enter','append to '+rc,'','Enter'],['c','copy line'],['tab','shell','','Tab'],['esc','not now','','Escape']]);
     }
     else if(kind==='help'){
-      const b = this.centeredBox(104,26,'aigrep · keys');
+      const b = this.centeredBox(104,28,'aigrep · keys');
       const L = [['Search',[['/','focus the query'],['tab','literal → regex → fuzzy'],['ctrl-u','clear query'],['f','facets'],['esc','empty query → start']]],
         ['Move',[['1–4','results · split · tree · timeline'],['j/k ↑↓','move'],['h/l','collapse / expand'],['n/N','next / previous hit'],['g','group: harness·project·day·none'],['o','sort: relevance·newest·oldest']]],
         ['Read',[['v space','open transcript'],['S','sources'],['H','start screen'],['esc','back']]]];
       const Rr = [['Act on a hit',[['enter','cd into the project on exit'],['r','resume in its harness'],['e','open folder in $EDITOR'],['w','open folder in a new pane'],['y','copy path'],['c','copy nearest code block'],['p','copy the prompt'],['x','export to Markdown']]],
-        ['Look',[[': `','command palette'],['s','settings'],['t','dark / light'],['A','accent: teal·indigo·amber'],['R','reveal a redacted secret'],['ctrl-r','replay the indexing splash'],['?','this help'],['q','quit']]]];
+        ['Look',[[': `','command palette'],['s','settings'],['t','dark / light'],['A','accent: teal·indigo·amber'],['R','reveal a redacted secret'],['ctrl-r','replay the indexing splash'],['?','this help'],['q','quit']]],
+        ['Facets',[['key:value','harness · role · after · before'],['','project · branch · model · removed'],['removed:','yes only removed · no leaves out']]]];
       const col = (x,groups) => { let y = b.y+2; groups.forEach(([g,rows]) => { this.text(x,y,'▍ '+g,C('accent'),P,true); y++; rows.forEach(([k,d]) => { this.text(x+2,y,k,C('fg'),P,true); this.text(x+13,y,d,C('dim'),P); y++; }); y++; }); };
       col(b.x+3,L); col(b.x+54,Rr);
     }
@@ -1511,9 +1677,9 @@ class Component extends DCLogic {
       if(start+vis<cmds.length) this.put(b.x+w-2,b.y+h-3,'▼',C('faint'),P);
     }
     else if(kind==='jump'){
-      const b = this.centeredBox(84,21,'Jump to a screen');
+      const b = this.centeredBox(84,28,'Jump to a screen');
       this.text(b.x+3,b.y+2,'Every review state of the prototype. Keys keep working from wherever you land.',C('dim'),P);
-      const cols = [['Layouts','Screens','Themes'],['Modals']];
+      const cols = [['Layouts','Screens','Themes'],['Modals','Removed sessions']];
       const cur = this.state.jSel;
       cols.forEach((gs,ci) => { let y = b.y+4; const x = b.x+3+ci*40;
         gs.forEach(g => { this.text(x,y,'▍ '+g,C('accent'),P,true); y++;
@@ -1522,7 +1688,7 @@ class Component extends DCLogic {
             this.text(x+2,y,sc.l,on?C('selFg'):C('fg'),bg,on);
             this.reg(x-1,y,38,1,()=>{ this.closeModal(); this.jump(sc.id); }); y++; });
           y++; }); });
-      this.keys(b.x+3,b.y+19,[['↑↓','pick',null,'ArrowDown'],['enter','open','','Enter'],['esc','close','','Escape']]);
+      this.keys(b.x+3,b.y+26,[['↑↓','pick',null,'ArrowDown'],['enter','open','','Enter'],['esc','close','','Escape']]);
     }
     else if(kind==='quit'){
       const b = this.centeredBox(56,8,'Quit aigrep?');
@@ -1534,7 +1700,21 @@ class Component extends DCLogic {
 
   // ---------- actions ----------
   toast(text, kind){ clearTimeout(this._toastT); this.setState({toast:{text, kind:kind||'good'}}); this._toastT = setTimeout(()=>this.setState({toast:null}), 2600); }
-  closeModal(){ this.setState({modal:null}); }
+  closeModal(){ const k = this.state.modal && this.state.modal.kind;
+    if(k==='rebuild'||k==='rebuildDamaged'||this.state.expN!=null) return;   // nothing to fall back to at launch: export, rebuild or quit
+    this.setState({modal: k==='rebuildExport' ? {kind:'rebuild'} : null, expErr:null}); }
+  openCleanup(setting){ if(!this.remN()) return this.toast('no removed sessions to clean up','info'); this.setState({modal:{kind:'cleanup', setting:!!setting}}); }
+  // the rebuild after the launch modal: the splash says why, then the start screen, without what was dropped
+  rebuild(after,why){ this.setState({modal:null, dropped:true, view:'splash', prevView:1, rebuilding:why||SPLASH_NEW, expN:null, scanPct:0});
+    this._after = after; if(this.still) return this.leaveSplash(); this.runScan(); }
+  // writes every file, then rebuilds; until then the only way out is to quit
+  exportAll(){ const {n,noun} = this.stake(), done = () => this.rebuild('index rebuilt · '+this.pl(n,noun)+' exported to '+this.state.expDir.trim());
+    if(this.still) return done();
+    clearInterval(this._exp); this.setState({expErr:null, expN:0});
+    this._exp = setInterval(() => { const w = Math.min(n, this.state.expN+Math.ceil(n/40)); if(w<n) return this.setState({expN:w}); clearInterval(this._exp); done(); }, 60); }
+  quitLaunch(){ clearInterval(this._exp); const st = this.state;
+    this.setState({modal:null, expN:null, exited:true, atLaunch:st.modal.kind==='rebuildDamaged' ? 'rebuild-damaged' : st.unread ? 'rebuild-unread' : 'rebuild'}); }
+  relaunch(){ if(this.state.atLaunch) return this.jump(this.state.atLaunch); this.setState({exited:false, view:1, modal:null}); }
   openJump(){ this.openPalette(); }
   openPalette(){ this.setState({modal:{kind:'palette'}, palQuery:'', palSel:0}); }
   paletteCmds(){
@@ -1550,6 +1730,7 @@ class Component extends DCLogic {
       {label:'Open transcript', hint:'v', run:()=>{ close(); this.openReader(this.cur()); }},
       {label:'Open Sources', hint:'S', run:()=>{ close(); this.openSources(); }},
       {label:'Open Settings', hint:'s', run:()=>{ close(); if(st.view!=='settings') this.openSettings(); }},
+      {label:'Clean up removed sessions', hint:'', run:()=>{ close(); this.openCleanup(); }},
       {label:'Cycle grouping', hint:'g', run:()=>{ close(); this.press('g'); }},
       {label:'Cycle sort order', hint:'o', run:()=>{ close(); this.press('o'); }},
       {label:'Cycle match mode', hint:'tab', run:()=>{ close(); this.cycleMode(); }},
@@ -1558,7 +1739,7 @@ class Component extends DCLogic {
       {label:'Replay indexing splash', hint:'ctrl-r', run:()=>{ close(); this.jump('splash'); }},
       {label:'Help', hint:'?', run:()=>this.setState({modal:{kind:'help'}})},
       {label:'Quit', hint:'q', run:()=>this.setState({modal:{kind:'quit'}})},
-    ].concat(SCREENS.filter(sc=>sc.g==='Modals'||sc.g==='Themes').map(sc => ({label:'Preview: '+sc.l, hint:'demo', run:()=>{ close(); this.jump(sc.id); }})));
+    ].concat(SCREENS.filter(sc=>sc.g==='Modals'||sc.g==='Removed sessions'||sc.g==='Themes').map(sc => ({label:'Preview: '+sc.l, hint:'demo', run:()=>{ close(); this.jump(sc.id); }})));
     const q = (st.palQuery||'').toLowerCase();
     return q ? all.filter(c => c.label.toLowerCase().indexOf(q)>=0) : all;
   }
@@ -1588,6 +1769,8 @@ class Component extends DCLogic {
       {t:'sec',label:'Index'},
       bool('watch','watch stores live','Re-index as harnesses write new sessions. Off: aigrep rescans on every launch instead.',c.watch,v=>set({watch:v})),
       bool('sub','include subagent sessions','Show sessions a harness starts on its own inside another session. They stay in the index and resume through their parent.',c.sub,v=>set({sub:v})),
+      en('removed','removed sessions','Sessions their harness no longer keeps. keep: they stay searchable and readable, marked ⊘, but can\'t be resumed or revealed. delete: each rescan drops them. Switching to delete asks first.',['keep','delete'],c.removed,
+        v=>{ if(v==='delete' && this.remN()) return this.openCleanup(true); set({removed:v}); this.toast(v==='keep' ? 'removed sessions are kept from now on' : 'each rescan now drops removed sessions','info'); }),
       en('idx','index location','Where the search index lives: the platform data dir (~/.local/share/aigrep on Linux) or cache dir (~/.cache/aigrep), to keep it out of backups. Applies at the next launch; AIGREP_HOME overrides it. Transcripts are never copied.',['data dir','cache dir'],c.idx,v=>{ set({idx:v}); this.toast('index moves at next launch','info'); }),
       {t:'row',key:'sem',label:'semantic search',desc:'Matches messages by meaning. Turn it on with aigrep index --semantic (english, 46 MB; --semantic-model multilingual, 250 MB) and off with --no-semantic. Shows the model, coverage and disk space.',
         disp:{off:'off · aigrep index --semantic', catching:'english · 82% covered', on:'english · 77 MB'}[st.sem], ok:st.sem==='off'?false:st.sem==='on'?true:undefined,
@@ -1610,7 +1793,7 @@ class Component extends DCLogic {
     this.box(r.x,r.y,lw,r.h,'Settings',C('accent'),{titleFg:C('accent'),bold:true});
     const rows = this.settingsRows();
     const sel = rows[st.setSel] && rows[st.setSel].t==='row' ? st.setSel : 1;
-    let y = r.y+2;
+    let y = r.y+1; // 23 settings in 5 sections fill the box
     rows.forEach((row,i) => {
       if(row.t==='sec'){
         if(i>0) y++;
@@ -1639,7 +1822,7 @@ class Component extends DCLogic {
     const toml = [
       c.editor==='$EDITOR' ? ['# editor','$VISUAL / $EDITOR','editor'] : ['editor',q(c.editor),'editor'],[''],['[ui]'],['theme',q(st.theme),'theme'],['accent',q(st.accent),'accent'],['open_on',q(c.startOn==='start screen'?'start':'last')+'','start'],['layout',q(LAY[st.prevView]||'results'),'layout'],['group_by',q(st.group),'group'],['sort',q(st.sort),'sort'],
       [''],['[search]'],['mode',q(st.mode),'mode'],['case',q(c.caseMode),'case'],['after',q({'any time':'any','90 days':'90d','30 days':'30d','7 days':'7d'}[c.range]),'range'],['per_group',q(c.per),'per'],
-      [''],['[index]'],['watch',q(c.watch),'watch'],['subagents',q(c.sub),'sub'],['location',q(c.idx==='cache dir'?'cache':'data'),'idx'],
+      [''],['[index]'],['watch',q(c.watch),'watch'],['subagents',q(c.sub),'sub'],['removed',q(c.removed),'removed'],['location',q(c.idx==='cache dir'?'cache':'data'),'idx'],
       [''],['[privacy]'],['redact',q(!st.revealed),'redact'],['allow_reveal',q(c.allowReveal),'reveal'],['history',q(c.history),'history'],
       [''],['[actions]'],['pane',q(c.pane),'pane'],['on_enter',q({'cd on exit':'cd','copy path':'copy','print path':'print'}[c.enter]),'enter'],
     ];
@@ -1683,7 +1866,8 @@ class Component extends DCLogic {
     if(k==='x') return this.setState({modal:{kind:'export'}, exSel:0});
     if(k==='R'){ const has = S.msgs.some(m => this.msgText(m).indexOf('{{SECRET:')>=0);
       if(this.state.revealed){ this.setState({revealed:false}); return this.toast('redaction back on'); }
-      if(!has) return this.toast('nothing redacted in this session','info'); return this.setState({modal:{kind:'reveal'}}); }
+      if(!has && !S.msgs.some(m => m.trunc)) return this.toast('nothing redacted in this session','info');
+      if(S.removed) return this.toast('can\'t reveal '+(has ? 'this secret' : 'the full text')+' · '+REM_WHY+', and the index only has it '+(has ? 'redacted' : 'truncated'),'warn'); return this.setState({modal:{kind:'reveal'}}); }
   }
   press(k){ this.onKey({key:k, synthetic:true, preventDefault(){}, stopPropagation(){}, ctrlKey:k.slice(0,2)==='C-'}); }
   onKey(e){
@@ -1691,11 +1875,33 @@ class Component extends DCLogic {
     if(!e.synthetic && e.ctrlKey && k.length===1) k = 'C-'+k.toLowerCase();
     if(e.metaKey || e.altKey) return;
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if(st.exited){ stop(); this.setState({exited:false, view:1, modal:null}); return; }
-    if(st.view==='splash'){ if(k==='Escape'||k==='Enter'){ stop(); clearInterval(this._scan); this.setState({view:st.prevView||1, scanPct:100}); } return; }
+    if(st.exited){ stop(); this.relaunch(); return; }
+    if(st.view==='splash' && !st.modal){ if(k==='Escape'||k==='Enter'){ stop(); this.leaveSplash(); } return; }
     if(st.modal){
       stop(); const kind = st.modal.kind;
+      if(k==='C-c' && kind.indexOf('rebuild')===0) return this.quitLaunch();
+      if(st.expN!=null) return;   // exporting
+      if(kind==='rebuildDamaged'){
+        if(k==='r') return this.rebuild('index rebuilt',SPLASH_BAD);
+        if(k==='q'||k==='Escape') return this.quitLaunch();
+        return; }
+      if(kind==='rebuild'){
+        if(k==='Enter') return this.setState({modal:{kind:'rebuildExport'}});
+        if(k==='r') { const {n,noun} = this.stake(); return this.rebuild('index rebuilt · dropped '+this.pl(n,noun)); }
+        if(k==='q'||k==='Escape') return this.quitLaunch();
+        return; }
       if(k==='Escape') return this.closeModal();
+      if(kind==='rebuildExport'){
+        const dir = st.expDir;
+        if(k==='Backspace') return this.setState({expDir:dir.slice(0,-1), expErr:null});
+        if(k==='C-u') return this.setState({expDir:'', expErr:null});
+        // prototype stand-in for a folder that can't be written: anything outside ~
+        if(k==='Enter' && dir.trim()) return dir.trim()[0]!=='~' ? this.setState({expErr:'can\'t write to '+dir.trim()+' · nothing dropped, pick another folder'}) : this.exportAll();
+        if(k.length===1) return this.setState({expDir:dir+k, expErr:null});
+        return; }
+      if(kind==='cleanup'){ if(k==='Enter'){ const n = this.remN(), set = !!st.modal.setting;
+          this.setState(Object.assign({modal:null, dropped:true, sel:-1}, set ? {cfg:Object.assign({},st.cfg,{removed:'delete'})} : {}));
+          this.toast('dropped '+this.pl(n,'removed session')+(set ? ' · removed is now "delete"' : '')); } return; }
       if(kind==='help' && (k==='?'||k==='q')) return this.closeModal();
       if(kind==='palette'){
         const cmds = this.paletteCmds(), sel = Math.min(st.palSel||0, Math.max(0,cmds.length-1));
@@ -1793,7 +1999,8 @@ class Component extends DCLogic {
     if(v==='sources'){
       if(k==='ArrowDown'||k==='j'){ handled(); return this.setState({srcSel:Math.min(21,st.srcSel+1)}); }
       if(k==='ArrowUp'||k==='k'){ handled(); return this.setState({srcSel:Math.max(0,st.srcSel-1)}); }
-      if(k==='Enter'){ handled(); const h = H[H_ORDER[st.srcSel]]; return this.toast(h.st==='none' ? h.n+' not found · nothing to index' : 'reindexing '+h.n+' · '+this.fmtN(h.sess)+' sessions', h.st==='none'?'warn':'info'); }
+      if(k==='D'){ handled(); return this.openCleanup(); }
+      if(k==='Enter'){ handled(); const h = H[H_ORDER[st.srcSel]]; return this.toast(h.st==='none' ? h.n+' not found · nothing to index' : 'reindexing '+h.n+' · '+this.fmtN(this.sessOf(H_ORDER[st.srcSel]))+' sessions', h.st==='none'?'warn':'info'); }
       return;
     }
     if(v==='reader'){
@@ -1880,7 +2087,7 @@ class Component extends DCLogic {
     const term = this.root && this.root.querySelector('[data-aig-term]'); if(!term) return;
     const rc = term.getBoundingClientRect(); if(!rc.width) return;
     const cx = Math.floor((e.clientX-rc.left)/(rc.width/COLS)), cy = Math.floor((e.clientY-rc.top)/(rc.height/ROWS));
-    if(this.state.exited){ this.setState({exited:false, view:1}); return; }
+    if(this.state.exited){ this.relaunch(); return; }
     for(let i=this.click.length-1;i>=0;i--){ const r = this.click[i]; if(cx>=r.x && cx<r.x+r.w && cy>=r.y && cy<r.y+r.h){ e.preventDefault(); r.fn(); return; } }
     if(this.state.qFocus) this.setState({qFocus:false});
   }

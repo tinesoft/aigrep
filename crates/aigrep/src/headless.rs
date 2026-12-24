@@ -28,7 +28,7 @@ pub fn print_results(results: &Search, out: &mut impl Write) -> io::Result<()> {
                 out,
                 "{}  {}",
                 session_line(&s.session),
-                count(s.hits.len(), "hit") + &subagent_note(&s.session)
+                count(s.hits.len(), "hit") + &notes(&s.session)
             )?;
             for hit in &s.hits {
                 writeln!(out, "    {} {}", hit.role.glyph(), snippet(hit))?;
@@ -92,7 +92,7 @@ pub fn print_sessions(sessions: &[SessionSummary], out: &mut impl Write) -> io::
             count(group.len(), "session")
         )?;
         for s in group {
-            writeln!(out, "{}{}", session_line(s), subagent_note(s))?;
+            writeln!(out, "{}{}", session_line(s), notes(s))?;
         }
     }
     writeln!(out, "\n{}", count(sessions.len(), "session"))
@@ -120,6 +120,7 @@ fn session_json(s: &SessionSummary) -> Value {
         "updated": s.updated,
         "kind": match s.kind { SessionKind::Main => "main", SessionKind::Subagent => "subagent" },
         "parent": s.parent.as_ref().map(|p| &p.id),
+        "removed": s.removed,
     })
 }
 
@@ -138,14 +139,19 @@ fn session_line(meta: &SessionSummary) -> String {
     line + "  " + short(&meta.key.id)
 }
 
-fn subagent_note(meta: &SessionSummary) -> String {
-    match (meta.kind, &meta.parent) {
+/// Which session started it, and whether it is a removed one.
+fn notes(meta: &SessionSummary) -> String {
+    let mut notes = match (meta.kind, &meta.parent) {
         (SessionKind::Subagent, Some(parent)) => format!("  ↳ subagent of {}", short(&parent.id)),
         _ => String::new(),
+    };
+    if meta.removed {
+        notes += "  removed";
     }
+    notes
 }
 
-fn count(n: usize, noun: &str) -> String {
+pub(crate) fn count(n: usize, noun: &str) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
 

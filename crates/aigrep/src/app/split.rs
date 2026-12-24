@@ -410,7 +410,10 @@ impl App {
         let (g, s, h) = self.split_current()?;
         let sr = &self.outcome.groups()[g].sessions[s];
         let mut live = match self.split.live.take() {
-            Some(r) if r.session.key == sr.session.key => r,
+            Some(mut r) if r.session.key == sr.session.key => {
+                r.session = sr.session.clone();
+                r
+            }
             _ => self.reader_at(g, s, h, Screen::Split),
         };
         live.go_to_hit(h);

@@ -10,10 +10,9 @@
 
 use std::path::PathBuf;
 
-use super::common::sorted_entries;
-use super::formats::cline_tasks::{discover_tasks, editor_user_dirs, read_task};
+use super::formats::cline_tasks::{beside_task, discover_tasks, editor_user_dirs, read_task};
 use super::formats::opencode_db::read_db;
-use super::{Adapter, Sink, StoreFile};
+use super::{Adapter, Listing, Sink, StoreFile};
 use crate::model::{AdapterInfo, Family, HarnessId, ResumeSpec, StoreDesc, Support};
 use crate::Env;
 
@@ -58,10 +57,11 @@ impl Adapter for KiloCode {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let root = data_root(env);
         // `kilo.db`, `kilo-<channel>.db`, or a dev channel's `opencode-<channel>.db`.
-        let mut dbs: Vec<PathBuf> = sorted_entries(&root)
+        let mut dbs: Vec<PathBuf> = listing
+            .entries(&root)
             .into_iter()
             .filter(|p| {
                 let name = p.file_name().unwrap_or_default().to_string_lossy();
@@ -77,12 +77,24 @@ impl Adapter for KiloCode {
             }
         }
         let legacy = editor_user_dirs(env).into_iter().flat_map(|user| {
-            discover_tasks(&user.join("globalStorage/kilocode.kilo-code"), "legacy")
+            discover_tasks(
+                listing,
+                &user.join("globalStorage/kilocode.kilo-code"),
+                "legacy",
+            )
         });
         dbs.into_iter()
             .map(|p| StoreFile::sqlite(p, "db"))
             .chain(legacy)
             .collect()
+    }
+
+    fn beside(&self, file: &StoreFile) -> Vec<PathBuf> {
+        if file.sqlite {
+            vec![]
+        } else {
+            beside_task(file)
+        }
     }
 
     fn read(&self, file: &StoreFile, _env: &Env, out: &mut dyn Sink) {

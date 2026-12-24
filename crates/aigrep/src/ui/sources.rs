@@ -1,14 +1,16 @@
 //! Sources (`S`, the prototype's `drawSources`): a row per registered harness, then a detail
 //! block for the selected one.
 
+use aigrep_core::config::Removed;
 use aigrep_core::format::{ago, bytes};
 use aigrep_core::{reads, Support};
+use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
 
-use super::canvas::{clip, Canvas, Rect32};
+use super::canvas::{clip, width, Canvas, Rect32};
 use crate::app::{App, Click, Watch};
 use crate::theme::{family_name, SPINNER};
-use crate::ui::text::thousands;
+use crate::ui::text::{plural, thousands, REMOVED_GLYPH};
 
 /// One `key  value` line of the detail block.
 struct Detail {
@@ -24,6 +26,8 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
     let found = app.sources().iter().filter(|s| s.found()).count();
     let title = format!("Sources · {rows} harness adapters · {found} found");
     c.boxed(r, Some(&title), p.accent, p.accent, true);
+
+    removed_count(c, app, r, width(&title));
 
     // Columns (the prototype's offsets at 132 columns); the store column takes the slack and
     // goes away on narrow terminals.
@@ -107,8 +111,15 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
             let fg = if nf { p.faint } else { p.info };
             c.text(x, y, &clip(label, w - 2), fg, bg, false);
         }
+        // A harness whose stores are gone may still have removed sessions.
+        let empty = nf && s.removed == 0;
         let (sessions, size, when) = if nf {
-            ("—".to_string(), "—".to_string(), "—".to_string())
+            let sessions = if empty {
+                "—".to_string()
+            } else {
+                thousands(s.sessions)
+            };
+            (sessions, "—".to_string(), "—".to_string())
         } else {
             (
                 thousands(s.sessions),
@@ -116,7 +127,12 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
                 s.indexed.map_or_else(|| "—".into(), |t| ago(now, t)),
             )
         };
-        c.rtext(sess_x, y, &sessions, base_fg, bg, !nf);
+        let sessions_fg = match (empty, on) {
+            (true, _) => p.faint,
+            (false, true) => p.sel_fg,
+            (false, false) => p.fg,
+        };
+        c.rtext(sess_x, y, &sessions, sessions_fg, bg, !empty);
         c.rtext(
             size_x,
             y,
@@ -174,6 +190,32 @@ pub fn draw(c: &mut Canvas, app: &mut App, r: Rect32) {
     app.mark_reindex_drawn();
 }
 
+/// How many removed sessions the index keeps, at the right of the title bar, with `D` to clean
+/// them up. Left out when it doesn't fit beside the title (`title_w` wide).
+fn removed_count(c: &mut Canvas, app: &mut App, r: Rect32, title_w: i32) {
+    let p = c.p;
+    let n = app.stats.removed;
+    let label = if n > 0 {
+        let sessions = plural(n, "removed session");
+        format!("{REMOVED_GLYPH} {sessions} kept · D clean up")
+    } else if app.config().index.removed == Removed::Delete {
+        "removed sessions are dropped on rescan".into()
+    } else {
+        "no removed sessions".into()
+    };
+    let x = r.x + r.w - width(&label) - 6;
+    if x <= r.x + title_w + 7 {
+        return;
+    }
+    c.inset(x, r.y, &label, p.faint, false);
+    if n > 0 {
+        let x = r.x + r.w - 14;
+        c.put(x, r.y, 'D', p.accent, None, true);
+        let press = Click::Press(KeyCode::Char('D'));
+        app.hits.reg(x, r.y, width("D clean up"), 1, press);
+    }
+}
+
 /// The selected harness's detail lines: store, reads, resume, note, warnings, status.
 fn details(app: &App) -> Vec<Detail> {
     let p = app.palette();
@@ -194,6 +236,14 @@ fn details(app: &App) -> Vec<Detail> {
             Err(why) => line("resume", format!("not available — {why}"), p.faint, false),
         },
     ];
+    if s.removed > 0 {
+        let sessions = plural(s.removed, "session");
+        let text = format!(
+            "{REMOVED_GLYPH} {sessions} {} no longer keeps · still searchable and readable",
+            s.info.name
+        );
+        out.push(line("removed", text, p.fg, false));
+    }
     if let Some(note) = s.note() {
         out.push(line("note", note.to_string(), p.fg, false));
     }

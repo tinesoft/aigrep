@@ -43,6 +43,7 @@ dependencies = [
  "insta",
  "ratatui",
  "regex",
+ "rusqlite",
  "rustls",
  "serde",
  "serde_json",

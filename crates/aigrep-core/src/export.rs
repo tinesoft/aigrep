@@ -1,11 +1,13 @@
 //! A session as Markdown (the export modal's `x`): one `##` heading per message, fenced shell,
 //! diff and code blocks, optional YAML front matter. Redacts unless asked not to, whatever text
-//! it is given.
+//! it is given. [`everything`] is the export before a rebuild, which leaves nothing out.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use chrono::{DateTime, Local, Utc};
 
+use crate::browse::Transcript;
 use crate::model::{HarnessId, Message, Role};
 use crate::query::SessionSummary;
 use crate::redact::redact;
@@ -37,6 +39,9 @@ impl Default for ExportOptions {
     }
 }
 
+/// The most bytes of the project's folder name in an export's file name.
+const PROJECT_CAP: usize = 150;
+
 /// `<date> <project> <harness> <id8>.md`, the plan's file name (the date is the session's last
 /// update, local time).
 pub fn file_name(s: &SessionSummary) -> String {
@@ -45,6 +50,8 @@ pub fn file_name(s: &SessionSummary) -> String {
         .as_deref()
         .and_then(|p| p.file_name())
         .map_or_else(|| "no-project".into(), |n| n.to_string_lossy().into_owned());
+    // A folder name can be as long as a whole file name may be: leave room for the rest.
+    let project = &project[..project.floor_char_boundary(PROJECT_CAP)];
     let name = format!(
         "{} {} {} {}.md",
         local(s.updated).format("%Y-%m-%d"),
@@ -104,6 +111,33 @@ pub fn markdown(
     hits: &[(u32, Vec<Range<usize>>)],
     opts: &ExportOptions,
 ) -> String {
+    render(s, messages, hits, opts, None)
+}
+
+/// What follows a message the index holds only in part.
+const CUT: &str = "*… truncated · the index holds only the start of this message*";
+
+/// The session as redacted Markdown with all the index holds of its messages, for when no other
+/// copy will be left: tool messages whole, and a note after each message the index cut.
+pub(crate) fn everything(s: &SessionSummary, t: &Transcript) -> String {
+    let opts = ExportOptions {
+        tools: true,
+        shell_output: true,
+        redact: true,
+        bold_hits: false,
+        front_matter: true,
+    };
+    render(s, &t.messages, &[], &opts, Some(&t.truncated))
+}
+
+/// `whole`: keep tool messages whole and say which messages, by idx, the index cut.
+fn render(
+    s: &SessionSummary,
+    messages: &[Message],
+    hits: &[(u32, Vec<Range<usize>>)],
+    opts: &ExportOptions,
+    whole: Option<&BTreeSet<u32>>,
+) -> String {
     let clean = |t: &str| -> String {
         if opts.redact {
             redact(t).into_owned()
@@ -118,13 +152,13 @@ pub fn markdown(
         field("harness", s.key.harness.code());
         field("session", &s.key.id);
         if let Some(p) = &s.project {
-            field("project", &p.to_string_lossy());
+            field("project", &clean(&p.to_string_lossy()));
         }
         if let Some(m) = s.models.first() {
             field("model", m);
         }
         if let Some(b) = &s.branch {
-            field("branch", b);
+            field("branch", &clean(b));
         }
         field("started", &s.started.to_rfc3339());
         field("updated", &s.updated.to_rfc3339());
@@ -133,7 +167,7 @@ pub fn markdown(
     let project = s
         .project
         .as_ref()
-        .map_or_else(|| "(no project)".into(), |p| p.display().to_string());
+        .map_or_else(|| "(no project)".into(), |p| clean(&p.to_string_lossy()));
     out.push_str(&format!(
         "# {} · {} · {}\n",
         project,
@@ -166,6 +200,22 @@ pub fn markdown(
                 };
                 out.push_str(&bold(&text, &ranges));
                 out.push('\n');
+                if let Some(fence) = whole.and_then(|_| open_fence(&text)) {
+                    if text.ends_with('\n') {
+                        out.pop();
+                    }
+                    out.push_str(&format!("{fence}\n"));
+                }
+            }
+            Role::Tool if whole.is_some() => {
+                for f in &m.files {
+                    let path = f.to_string_lossy();
+                    if !m.text.contains(&*path) {
+                        out.push_str(&code_line(&clean(&path)));
+                        out.push('\n');
+                    }
+                }
+                out.push_str(&code_line(&clean(&m.text)));
             }
             Role::Tool => {
                 let line = m.text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
@@ -187,10 +237,15 @@ pub fn markdown(
             Role::Diff => out.push_str(&fenced("diff", &clean(&m.text))),
             Role::Code => {
                 if let Some(f) = m.files.first() {
-                    out.push_str(&format!("`{}`\n\n", f.display()));
+                    out.push_str(&format!("`{}`\n\n", clean(&f.to_string_lossy())));
                 }
-                out.push_str(&fenced(m.lang.as_deref().unwrap_or(""), &clean(&m.text)));
+                // The rest of the line that opened the block: it can be more than a language.
+                let lang = clean(m.lang.as_deref().unwrap_or(""));
+                out.push_str(&fenced(&lang, &clean(&m.text)));
             }
+        }
+        if whole.is_some_and(|cut| cut.contains(&m.idx)) {
+            out.push_str(&format!("\n{CUT}\n"));
         }
     }
     out
@@ -261,6 +316,100 @@ fn fenced(lang: &str, body: &str) -> String {
     let fence = "`".repeat(longest.max(2) + 1);
     let body = body.trim_end_matches('\n');
     format!("{fence}{lang}\n{body}\n{fence}\n")
+}
+
+/// `text` unchanged as code: inline when it is one line, in a fenced block when that can't hold it.
+fn code_line(text: &str) -> String {
+    let line = text.trim_end_matches('\n');
+    if line.trim() == line && !line.is_empty() && !line.contains(['\n', '\r', '`']) {
+        format!("`{line}`\n")
+    } else {
+        fenced("", text)
+    }
+}
+
+/// The line that closes the fenced block `text` leaves open, indented as the one that opened it.
+/// Without it, that block would run on over the messages after it. A block in a list needs none:
+/// the next message's heading ends the list, and the block with it.
+fn open_fence(text: &str) -> Option<String> {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut open: Option<(usize, char, usize)> = None;
+    // How far a line is indented to be in the current list item.
+    let mut item: Option<usize> = None;
+    let mut after_text = false;
+    for line in text.lines() {
+        let rest = line.trim_start_matches(' ');
+        let indent = line.len() - rest.len();
+        let fence = fence(rest).filter(|_| indent <= 3);
+        if let Some((_, opened, least)) = open {
+            if fence.is_some_and(|(mark, len, after)| {
+                mark == opened && len >= least && after.trim().is_empty()
+            }) {
+                open = None;
+            }
+            continue;
+        }
+        if rest.trim().is_empty() {
+            after_text = false;
+            continue;
+        }
+        if item.is_some_and(|content| indent >= content) {
+            after_text = fence.is_none();
+            continue;
+        }
+        if let Some(content) = list_item(rest, after_text && item.is_none()).filter(|_| indent <= 3)
+        {
+            item = Some(indent + content);
+            after_text = true;
+        } else if let Some((mark, len, _)) = fence {
+            item = None;
+            open = Some((indent, mark, len));
+        } else {
+            // Text right under an item's text goes on with it.
+            if !after_text || rest.starts_with(['#', '>']) {
+                item = None;
+            }
+            after_text = !rest.starts_with(['#', '>']);
+        }
+    }
+    open.map(|(indent, mark, len)| " ".repeat(indent) + &mark.to_string().repeat(len))
+}
+
+/// The mark, length and rest of a line that opens or closes a fenced block.
+fn fence(line: &str) -> Option<(char, usize, &str)> {
+    let mark = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let after = line.trim_start_matches(mark);
+    let len = line.len() - after.len();
+    // Backticks further on make it inline code.
+    (len >= 3 && !(mark == '`' && after.contains('`'))).then_some((mark, len, after))
+}
+
+/// How far into `line` the content of the list item it starts begins, if it starts one. Right
+/// under a paragraph (`in_text`), only a bullet or a `1` with something after it does.
+fn list_item(line: &str, in_text: bool) -> Option<usize> {
+    let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let marker = match line[digits..].chars().next()? {
+        '-' | '+' | '*' if digits == 0 => 1,
+        '.' | ')' if (1..=9).contains(&digits) => digits + 1,
+        _ => return None,
+    };
+    let after = &line[marker..];
+    let content = after.trim_start_matches([' ', '\t']);
+    let spaces = after.len() - content.len();
+    let rule = |mark: char| line.chars().all(|c| c == mark || c == ' ' || c == '\t');
+    let is_rule = matches!(line.chars().next(), Some(c @ ('-' | '*')) if rule(c) && line.matches(c).count() >= 3);
+    if is_rule || (spaces == 0 && !content.is_empty()) {
+        return None;
+    }
+    if in_text && (content.is_empty() || (digits > 0 && line[..digits].parse() != Ok(1))) {
+        return None;
+    }
+    // Five spaces or more start indented code, one space in.
+    Some(if content.is_empty() || spaces > 4 {
+        marker + 1
+    } else {
+        marker + spaces
+    })
 }
 
 /// A YAML scalar: JSON strings are valid YAML.

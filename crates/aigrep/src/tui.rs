@@ -5,7 +5,7 @@ use std::io::{self, IsTerminal};
 use std::time::{Duration, Instant};
 
 use aigrep_core::config::Config;
-use aigrep_core::{Aigrep, Indexer, LiveOptions};
+use aigrep_core::{Aigrep, Env, Error, Indexer, LiveOptions};
 use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event};
 use ratatui::crossterm::execute;
@@ -14,28 +14,31 @@ use ratatui::crossterm::terminal::{
 };
 use ratatui::Terminal;
 
-use crate::app::{App, AppOptions, Control, Effect, TICK_MS};
+use crate::app::{Answer, App, AppOptions, Control, Effect, RebuildPrompt, TICK_MS};
 use crate::Failure;
 
 /// Opens the index, runs the TUI over it while a background indexer rescans and follows the
-/// stores, then prints the exit summary.
+/// stores, then prints the exit summary. When opening would drop removed sessions, the launch
+/// modal asks first.
 pub(crate) fn run() -> Result<(), Failure> {
     let env = crate::env();
-    let index = Config::read(&env).index;
-    let core = Aigrep::open(env.clone())?;
-    let reader = core.reader()?;
-    let mut app = App::new(reader, AppOptions::from_env(&env));
-    app.attach(Indexer::spawn(
-        core,
-        LiveOptions::default().following(index.watch),
-    ));
+    let config = Config::read(&env);
+    let launch = match Aigrep::open(env.clone()) {
+        // Nobody to ask: refuse, as every command does.
+        Err(Error::WouldDropRemoved(at_stake)) if io::stdin().is_terminal() => {
+            let truecolor = crate::theme::truecolor_supported();
+            let prompt = RebuildPrompt::new(env.clone(), at_stake, &config, truecolor);
+            Launch::Ask(Box::new(prompt))
+        }
+        opened => Launch::Open(Box::new(app(opened?, &env, &config)?)),
+    };
 
     // Open where we draw first: failing after raw mode would leave the shell in it.
     let mut out = terminal()?;
     enable_raw_mode()?;
     execute!(out, EnterAlternateScreen, EnableMouseCapture)?;
     let mut term = Terminal::new(CrosstermBackend::new(out))?;
-    let result = event_loop(&mut term, &mut app);
+    let result = session(&mut term, launch, &env, &config);
     disable_raw_mode()?;
     execute!(
         term.backend_mut(),
@@ -43,7 +46,12 @@ pub(crate) fn run() -> Result<(), Failure> {
         LeaveAlternateScreen
     )?;
     term.show_cursor()?;
-    result?;
+    let Some(app) = result? else {
+        if io::stdout().is_terminal() {
+            println!("aigrep · nothing rebuilt, the index is as it was");
+        }
+        return Ok(());
+    };
     let (resume, effects): (Vec<_>, Vec<_>) = app
         .exit_effects()
         .into_iter()
@@ -65,6 +73,80 @@ pub(crate) fn run() -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+/// How the TUI starts.
+enum Launch {
+    Open(Box<App>),
+    /// The index must be rebuilt, which would drop removed sessions.
+    Ask(Box<RebuildPrompt>),
+}
+
+/// The App on `core`, which a background indexer keeps up to date.
+fn app(core: Aigrep, env: &Env, config: &Config) -> Result<App, Failure> {
+    let mut app = App::new(core.reader()?, AppOptions::from_env(env));
+    let options = LiveOptions::default().following(config.index.watch);
+    app.attach(Indexer::spawn(core, options));
+    Ok(app)
+}
+
+/// Runs the TUI until the user quits; `None` when they quit at the launch modal.
+fn session<B: ratatui::backend::Backend + io::Write>(
+    term: &mut Terminal<B>,
+    launch: Launch,
+    env: &Env,
+    config: &Config,
+) -> Result<Option<App>, Failure> {
+    let mut app = match launch {
+        Launch::Open(app) => *app,
+        Launch::Ask(mut prompt) => loop {
+            let Some(done) = ask(term, &mut prompt)? else {
+                return Ok(None);
+            };
+            // `None`: more is at stake by now, so the modal asks again.
+            if let Some(core) = prompt.open()? {
+                let mut app = app(core, env, config)?;
+                app.announce_rebuild(done);
+                break app;
+            }
+        },
+    };
+    event_loop(term, &mut app)?;
+    Ok(Some(app))
+}
+
+/// Shows the launch modal until the user decides: what to say after the rebuild, or `None` to
+/// leave the index as it is.
+fn ask<B: ratatui::backend::Backend>(
+    term: &mut Terminal<B>,
+    prompt: &mut RebuildPrompt,
+) -> io::Result<Option<String>> {
+    // Keys typed before the modal shows (a search, typed ahead) are no answer to it.
+    while event::poll(Duration::ZERO)? {
+        event::read()?;
+    }
+    let tick = Duration::from_millis(TICK_MS);
+    let mut last = Instant::now();
+    loop {
+        term.draw(|f| prompt.draw(f))?;
+        let mut answer = Answer::Wait;
+        if event::poll(tick.saturating_sub(last.elapsed()))? {
+            answer = match event::read()? {
+                Event::Key(k) => prompt.key(k),
+                Event::Mouse(m) => prompt.mouse(m),
+                _ => Answer::Wait,
+            };
+        }
+        if answer == Answer::Wait && last.elapsed() >= tick {
+            answer = prompt.tick();
+            last = Instant::now();
+        }
+        match answer {
+            Answer::Wait => {}
+            Answer::Quit => return Ok(None),
+            Answer::Rebuild(done) => return Ok(Some(done)),
+        }
+    }
 }
 
 /// Where the TUI draws: stdout, or the controlling terminal when stdout is captured

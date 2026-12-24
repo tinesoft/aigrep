@@ -16,9 +16,9 @@ use chrono::{DateTime, TimeZone, Utc};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
-use super::common::{between, mtime, parse_ts, sorted_entries, split_fences, str_at, ParseErrors};
+use super::common::{between, mtime, parse_ts, split_fences, str_at, ParseErrors};
 use super::tool_calls::{args_value, tool_call};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -83,13 +83,13 @@ impl Adapter for Antigravity {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let mut out = vec![];
         for (dir, store) in ROOTS {
             let root = env.home().join(".gemini").join(dir);
             let conversations = root.join("conversations");
             let mut ids = BTreeSet::new();
-            for path in sorted_entries(&conversations) {
+            for path in listing.entries(&conversations) {
                 let ext = path.extension().and_then(|e| e.to_str());
                 if matches!(ext, Some("db" | "pb")) {
                     if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
@@ -97,7 +97,7 @@ impl Adapter for Antigravity {
                     }
                 }
             }
-            for path in sorted_entries(&root.join("brain")) {
+            for path in listing.entries(&root.join("brain")) {
                 if path.is_dir() {
                     if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
                         ids.insert(name.to_owned());
@@ -106,19 +106,18 @@ impl Adapter for Antigravity {
             }
             for id in ids {
                 let logs = root.join("brain").join(&id).join(".system_generated/logs");
-                let transcript = ["transcript_full.jsonl", "transcript.jsonl"]
-                    .iter()
-                    .map(|n| logs.join(n))
-                    .find(|p| p.is_file());
-                let db = conversations.join(format!("{id}.db"));
-                let pb = conversations.join(format!("{id}.pb"));
-                if let Some(t) = transcript {
-                    out.push(StoreFile::file(t, store));
-                } else if db.is_file() {
-                    out.push(StoreFile::sqlite(db, store));
-                } else if pb.is_file() {
-                    out.push(StoreFile::file(pb, store));
-                }
+                let first = listing.first_file([
+                    logs.join("transcript_full.jsonl"),
+                    logs.join("transcript.jsonl"),
+                    conversations.join(format!("{id}.db")),
+                    conversations.join(format!("{id}.pb")),
+                ]);
+                out.extend(
+                    first.map(|p| match p.extension().is_some_and(|e| e == "db") {
+                        true => StoreFile::sqlite(p, store),
+                        false => StoreFile::file(p, store),
+                    }),
+                );
             }
         }
         out
@@ -129,7 +128,7 @@ impl Adapter for Antigravity {
             Some("jsonl") => read_transcript(file, out),
             Some("db") => read_db(file, out),
             // Legacy conversations are AES-256-GCM-encrypted: counted, never decrypted.
-            _ => out.warning(AdapterWarning::Encrypted { count: 1 }),
+            _ => out.warning(AdapterWarning::Encrypted { count: 1 }, Lost::Unknown),
         }
     }
 }
@@ -288,10 +287,13 @@ fn read_transcript(file: &StoreFile, out: &mut dyn Sink) {
     let text = match fs::read(&file.path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(e) => {
-            out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            });
+            out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            );
             return;
         }
     };
@@ -316,10 +318,11 @@ fn read_transcript(file: &StoreFile, out: &mut dyn Sink) {
         transcript_step(&step, &mut b);
     }
     let project = root_of(&file.path).and_then(|root| last_workspace(root, &id));
-    if let Some(session) = b.finish(id, file, project) {
+    let session = b.finish(id, file, project);
+    errors.report(Lost::unless(session.is_some()), out);
+    if let Some(session) = session {
         out.session(session);
     }
-    errors.report(out);
 }
 
 fn transcript_step(step: &Value, b: &mut Builder) {
@@ -361,10 +364,13 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
         None => Connection::open_with_flags(&file.path, OpenFlags::SQLITE_OPEN_READ_ONLY),
     };
     let unreadable = |out: &mut dyn Sink, e: rusqlite::Error| {
-        out.warning(AdapterWarning::StoreUnreadable {
-            path: file.path.clone(),
-            why: e.to_string(),
-        })
+        out.warning(
+            AdapterWarning::StoreUnreadable {
+                path: file.path.clone(),
+                why: e.to_string(),
+            },
+            Lost::Unknown,
+        )
     };
     let conn = match opened {
         Ok(c) => c,
@@ -393,9 +399,12 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
         cols.iter().any(|c| c == "step_type") && cols.iter().any(|c| c == "step_payload")
     });
     let Some(steps) = steps else {
-        out.warning(AdapterWarning::UnknownSchema {
-            version: "antigravity database without a steps table".into(),
-        });
+        out.warning(
+            AdapterWarning::UnknownSchema {
+                version: "antigravity database without a steps table".into(),
+            },
+            Lost::Unknown,
+        );
         return;
     };
     let rows: Vec<(i64, Option<Vec<u8>>)> = match conn
@@ -407,9 +416,12 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
     {
         Ok(rows) => rows,
         Err(e) => {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: format!("antigravity steps table: {e}"),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("antigravity steps table: {e}"),
+                },
+                Lost::Unknown,
+            );
             return;
         }
     };
@@ -468,10 +480,11 @@ fn read_db(file: &StoreFile, out: &mut dyn Sink) {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    if let Some(session) = b.finish(id, file, project) {
+    let session = b.finish(id, file, project);
+    errors.report(Lost::unless(session.is_some()), out);
+    if let Some(session) = session {
         out.session(session);
     }
-    errors.report(out);
 }
 
 // --- a schema-less protobuf walker --------------------------------------------------------

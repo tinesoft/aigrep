@@ -1,10 +1,23 @@
 use std::fmt;
+use std::path::PathBuf;
+
+use crate::rebuild::AtStake;
 
 /// Anything that can go wrong in the core.
 #[derive(Debug)]
 pub enum Error {
     Io(std::io::Error),
     Index(rusqlite::Error),
+    /// The index must be rebuilt, which would drop its removed sessions for good. Nothing was
+    /// changed. [`crate::Aigrep::export_dropped`] saves them first;
+    /// [`crate::Aigrep::open_dropping`] or [`crate::Aigrep::rebuild_dropping`]
+    /// goes on once the user has confirmed.
+    WouldDropRemoved(AtStake),
+    /// An export can't write this file or folder.
+    CantWrite {
+        path: PathBuf,
+        source: std::io::Error,
+    },
     /// The free text of a regex-mode query is not a valid pattern.
     InvalidRegex(String),
     /// A semantic-mode query, while no Semantic model is installed.
@@ -23,6 +36,13 @@ impl fmt::Display for Error {
         match self {
             Error::Io(e) => write!(f, "{e}"),
             Error::Index(e) => write!(f, "index: {e}"),
+            Error::WouldDropRemoved(at_stake) => write!(
+                f,
+                "{at_stake}: run `aigrep index --rebuild` in a terminal to choose what to do"
+            ),
+            Error::CantWrite { path, source } => {
+                write!(f, "can't write to {}: {source}", path.display())
+            }
             Error::InvalidRegex(e) => write!(f, "invalid regex: {e}"),
             Error::SemanticOff => f.write_str(SEMANTIC_OFF),
             Error::Semantic(e) => write!(f, "semantic model: {e}"),

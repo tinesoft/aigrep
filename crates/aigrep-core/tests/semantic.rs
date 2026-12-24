@@ -418,6 +418,7 @@ fn a_session_leaving_the_index_takes_its_vectors_with_it() {
     )
     .unwrap();
     core.rescan(&mut |_| {}).unwrap();
+    assert_eq!(core.prune_removed().unwrap(), 1);
     let after = core.search(&semantic_query(WHY)).unwrap();
     assert!(!after
         .groups
@@ -736,6 +737,7 @@ fn a_long_message_is_embedded_in_overlapping_chunks_that_never_carry_a_secret() 
     // Every chunk goes with its Session.
     std::fs::remove_file(file).unwrap();
     core.rescan(&mut |_| {}).unwrap();
+    core.prune_removed().unwrap();
     let results = core.search(&semantic_query("planted token")).unwrap();
     assert!(hits(&results).is_empty(), "{:?}", hits(&results));
 }

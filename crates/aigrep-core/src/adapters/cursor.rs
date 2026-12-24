@@ -22,11 +22,11 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 
 use super::common::{
-    append, between, by_use, mtime, sorted_dirs, sorted_entries, split_fences, str_at, ParseErrors,
-    SUBAGENT_RESUME_OFF,
+    append, between, by_use, mtime, split_fences, str_at, ParseErrors, SUBAGENT_RESUME_OFF,
 };
 use super::formats::vscode::{item, text_of, uri_path, user_dirs, workspace_folder, DbCache};
-use super::{Adapter, AdapterWarning, Sink, StoreFile};
+use super::listing::entries;
+use super::{Adapter, AdapterWarning, Listing, Lost, Sink, StoreFile};
 use crate::model::{
     AdapterInfo, Family, HarnessId, Message, ResumeSpec, Role, Session, SessionKey, SessionKind,
     StoreDesc, Support,
@@ -82,23 +82,19 @@ impl Adapter for Cursor {
         &INFO
     }
 
-    fn discover(&self, env: &Env) -> Vec<StoreFile> {
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile> {
         let root = cursor_root(env);
         let mut out = vec![];
-        for project in sorted_dirs(&root.join("projects")) {
-            for entry in sorted_entries(&project.join("agent-transcripts")) {
+        for project in listing.dirs(&root.join("projects")) {
+            for entry in listing.entries(&project.join("agent-transcripts")) {
                 if entry.is_dir() {
                     let name = entry.file_name().unwrap_or_default().to_os_string();
                     let main = entry.join(&name).with_extension("jsonl");
-                    let main = if main.is_file() {
-                        Some(main)
-                    } else {
-                        let mut n = name.clone();
-                        n.push(".jsonl");
-                        Some(entry.join(n)).filter(|p| p.is_file())
-                    };
+                    let mut other = name.clone();
+                    other.push(".jsonl");
+                    let main = listing.first_file([main, entry.join(other)]);
                     out.extend(main.map(|p| StoreFile::file(p, "ide")));
-                    for sub in sorted_entries(&entry.join("subagents")) {
+                    for sub in listing.entries(&entry.join("subagents")) {
                         if sub.extension().is_some_and(|e| e == "jsonl") && sub.is_file() {
                             out.push(StoreFile::file(sub, "ide"));
                         }
@@ -111,10 +107,11 @@ impl Adapter for Cursor {
                 }
             }
         }
-        let chats = sorted_dirs(&root.join("chats"))
+        let chats = listing
+            .dirs(&root.join("chats"))
             .into_iter()
-            .flat_map(|hash| sorted_dirs(&hash));
-        let acp = sorted_dirs(&root.join("acp-sessions"));
+            .flat_map(|hash| listing.dirs(&hash));
+        let acp = listing.dirs(&root.join("acp-sessions"));
         for dir in chats.chain(acp) {
             let db = dir.join("store.db");
             if db.is_file() {
@@ -128,9 +125,12 @@ impl Adapter for Cursor {
         if file.sqlite {
             read_cli(file, out);
         } else if file.path.extension().is_some_and(|e| e == "txt") {
-            out.warning(AdapterWarning::UnknownSchema {
-                version: "legacy .txt agent transcript".into(),
-            });
+            out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: "legacy .txt agent transcript".into(),
+                },
+                Lost::Unknown,
+            );
         } else {
             read_transcript(file, env, out);
         }
@@ -221,7 +221,8 @@ fn enrich(id: &str, project_slug: &str, env: &Env, out: &mut dyn Sink) -> Enrich
                 .get(&db, env, out, load_composers)
                 .filter(|c| c.contains_key(id));
         }
-        for ws in sorted_dirs(&user.join("workspaceStorage")) {
+        // Without it the session only lacks its project.
+        for ws in entries(&user.join("workspaceStorage")).0 {
             if by_id.is_some() {
                 break;
             }
@@ -390,10 +391,13 @@ fn read_transcript(file: &StoreFile, env: &Env, out: &mut dyn Sink) {
     let text = match fs::read_to_string(&file.path) {
         Ok(text) => text,
         Err(e) => {
-            return out.warning(AdapterWarning::StoreUnreadable {
-                path: file.path.clone(),
-                why: e.to_string(),
-            })
+            return out.warning(
+                AdapterWarning::StoreUnreadable {
+                    path: file.path.clone(),
+                    why: e.to_string(),
+                },
+                Lost::Unknown,
+            )
         }
     };
     let mut errors = ParseErrors::default();
@@ -426,7 +430,7 @@ fn read_transcript(file: &StoreFile, env: &Env, out: &mut dyn Sink) {
             }
         }
     }
-    errors.report(out);
+    errors.report(Lost::unless(!b.messages.is_empty()), out);
     if b.messages.is_empty() {
         return;
     }
@@ -577,10 +581,13 @@ fn hex_decode(text: &str) -> Option<Vec<u8>> {
 
 fn read_cli(file: &StoreFile, out: &mut dyn Sink) {
     let unreadable = |out: &mut dyn Sink, why: String| {
-        out.warning(AdapterWarning::StoreUnreadable {
-            path: file.path.clone(),
-            why,
-        })
+        out.warning(
+            AdapterWarning::StoreUnreadable {
+                path: file.path.clone(),
+                why,
+            },
+            Lost::Unknown,
+        )
     };
     let opened = match &file.snapshot {
         Some(copy) => Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE),
@@ -600,9 +607,12 @@ fn read_cli(file: &StoreFile, out: &mut dyn Sink) {
             }),
             Err(rusqlite::Error::QueryReturnedNoRows) => None,
             Err(e) => {
-                return out.warning(AdapterWarning::UnknownSchema {
-                    version: format!("cursor store.db: {e}"),
-                })
+                return out.warning(
+                    AdapterWarning::UnknownSchema {
+                        version: format!("cursor store.db: {e}"),
+                    },
+                    Lost::Unknown,
+                )
             }
         };
     let blobs: Vec<(String, Vec<u8>)> = match conn
@@ -621,9 +631,12 @@ fn read_cli(file: &StoreFile, out: &mut dyn Sink) {
         }) {
         Ok(blobs) => blobs,
         Err(e) => {
-            return out.warning(AdapterWarning::UnknownSchema {
-                version: format!("cursor store.db: {e}"),
-            })
+            return out.warning(
+                AdapterWarning::UnknownSchema {
+                    version: format!("cursor store.db: {e}"),
+                },
+                Lost::Unknown,
+            )
         }
     };
     let mut errors = ParseErrors::default();
@@ -695,7 +708,8 @@ fn read_cli(file: &StoreFile, out: &mut dyn Sink) {
             }
         }
     }
-    errors.report(out);
+    let given = !b.messages.is_empty() && str_at(&meta, "agentId").is_some();
+    errors.report(Lost::unless(given), out);
     if b.messages.is_empty() {
         return;
     }

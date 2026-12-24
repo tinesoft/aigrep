@@ -8,34 +8,34 @@ expression: screen
    │                                                                                                                            │   
    │   ⌕  rate limit                                                       literal  ·  regex  ·  fuzzy  ·  semantic  │ 5 hits   │   
    │                                                                                                                            │   
-   ╰─┤ / to type · facets: harness: role: after: project: ├──────────────┤ semantic off · enable with aigrep index --semantic ├─╯   
-              ╭─┤ aigrep · keys ├────────────────────────────────────────────────────────────────────────────────────╮              
-   ╭─┤ Results│                                                                                                      │ o sort ├─╮   
-   │  harness │  ▍ Search                                           ▍ Act on a hit                                   │elevance  │   
-   │  ▾  cla  │    /          focus the query                         enter      cd into the project on exit         │sessions  │   
-   │    ▾ 2026│    tab        literal → regex → fuzzy                 r          resume in its harness               │  3 hits  │   
-   │▌       ▸ │    ctrl-u     clear query                             e          open folder in $EDITOR              │▰▰▰▰▰▰▰▰  │   
-   │        ◇ │    f          facets                                  w          open folder in a new pane           │▰▰▰▰▰▰▰▰  │   
-   │        ▸ │    esc        empty query → start                     y          copy path                           │▰▰▰▰▰▰▰▰  │   
-   │    ▾ 2026│                                                       c          copy nearest code block             │1  1 hit  │   
-   │        ▸ │  ▍ Move                                               p          copy the prompt                     │▰▰▰▰▰▰▰▱  │   
-   │    ▾ 2026│    1–4        results · split · tree · timeline       x          export to Markdown                  │d  1 hit  │   
-   │──────────│    j/k ↑↓     move                                                                                   │──────────│   
-   │  ▍ contex│    h/l        collapse / expand                     ▍ Look                                           │anscript  │   
-   │▌   14:03 │    n/N        next / previous hit                     : `        command palette                     │          │   
-   │    14:04 │    g          group: harness·project·day·none         s          settings                            │          │   
+   ╰─┤ / to ty╭─┤ aigrep · keys ├────────────────────────────────────────────────────────────────────────────────────╮emantic ├─╯   
+              │                                                                                                      │              
+   ╭─┤ Results│  ▍ Search                                           ▍ Act on a hit                                   │ o sort ├─╮   
+   │  harness │    /          focus the query                         enter      cd into the project on exit         │elevance  │   
+   │  ▾  cla  │    tab        literal → regex → fuzzy                 r          resume in its harness               │sessions  │   
+   │    ▾ 2026│    ctrl-u     clear query                             e          open folder in $EDITOR              │  3 hits  │   
+   │▌       ▸ │    f          facets                                  w          open folder in a new pane           │▰▰▰▰▰▰▰▰  │   
+   │        ◇ │    esc        empty query → start                     y          copy path                           │▰▰▰▰▰▰▰▰  │   
+   │        ▸ │                                                       c          copy nearest code block             │▰▰▰▰▰▰▰▰  │   
+   │    ▾ 2026│  ▍ Move                                               p          copy the prompt                     │1  1 hit  │   
+   │        ▸ │    1–4        results · split · tree · timeline       x          export to Markdown                  │▰▰▰▰▰▰▰▱  │   
+   │    ▾ 2026│    j/k ↑↓     move                                                                                   │d  1 hit  │   
+   │──────────│    h/l        collapse / expand                     ▍ Look                                           │──────────│   
+   │  ▍ contex│    n/N        next / previous hit                     : `        command palette                     │anscript  │   
+   │▌   14:03 │    g          group: harness·project·day·none         s          settings                            │          │   
    │    14:04 │    o          sort: relevance·newest·oldest           t          dark / light                        │          │   
-   │    14:05 │                                                       A          accent: teal·indigo·amber           │          │   
+   │    14:04 │                                                       A          accent: teal·indigo·amber           │          │   
    │    14:05 │  ▍ Read                                               R          reveal a redacted secret            │          │   
    │    14:05 │    v space    open transcript                         ctrl-r     replay the indexing splash          │          │   
-   │    14:06 │    S          sources                                 ?          this help                           │          │   
-   ╰──────────│    H          start screen                            q          quit                                │──────────╯   
-   ╭─┤ By harn│    esc        back                                                                                   │──────────╮   
-   │          │                                                                                                      │json      │   
-   │   cla  ██│                                                                                                      │          │   
+   │    14:05 │    S          sources                                 ?          this help                           │          │   
+   │    14:06 │    H          start screen                            q          quit                                │          │   
+   ╰──────────│    esc        back                                                                                   │──────────╯   
+   ╭─┤ By harn│                                                     ▍ Facets                                         │──────────╮   
+   │          │                                                       key:value  harness · role · after · before     │json      │   
+   │   cla  ██│                                                                  project · branch · model · removed  │          │   
+   │          │                                                       removed:   yes only removed · no leaves out    │          │   
    │          │                                                                                                      │          │   
    │          ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯          │   
-   │                            │  │  watching  off · rescan on start │  │  $ npx @aigrep/mcp                                   │   
    │                            │  │  semantic  off                   │  │    serve the index to agents                         │   
    ╰────────────────────────────╯  ╰──────────────────────────────────╯  ╰──────────────────────────────────────────────────────╯   
                                                                                                                                     

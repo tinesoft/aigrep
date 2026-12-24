@@ -19,6 +19,8 @@ pub struct Source {
     pub info: &'static AdapterInfo,
     /// Visible sessions.
     pub sessions: usize,
+    /// Removed sessions among them.
+    pub removed: usize,
     /// Store files found on this machine.
     pub files: usize,
     /// Summed size of those files.
@@ -135,6 +137,7 @@ impl Source {
             "note": self.note(),
             "found": self.found(),
             "sessions": self.sessions,
+            "removed": self.removed,
             "files": self.files,
             "bytes": self.bytes,
             "indexed": self.indexed,
@@ -177,6 +180,10 @@ pub fn table(sources: &[Source], now: DateTime<Utc>) -> String {
             s.info.name,
             s.info.support.name()
         );
+        let removed = match s.removed {
+            0 => String::new(),
+            n => format!(", {n} removed"),
+        };
         let status = match s.status() {
             Status::NotFound => None,
             Status::Ok => Some("✓ ok"),
@@ -187,13 +194,17 @@ pub fn table(sources: &[Source], now: DateTime<Utc>) -> String {
                 let indexed = s.indexed.map_or_else(|| "—".into(), |t| ago(now, t));
                 let _ = writeln!(
                     out,
-                    "{head} {}  ·  {}  ·  indexed {indexed}  ·  {status}",
+                    "{head} {}{removed}  ·  {}  ·  indexed {indexed}  ·  {status}",
                     count(s.sessions, "session"),
                     bytes(s.bytes)
                 );
             }
             None => {
-                let _ = writeln!(out, "{head} {}", Status::NotFound.name());
+                let _ = write!(out, "{head} {}", Status::NotFound.name());
+                let _ = match s.removed {
+                    0 => writeln!(out),
+                    n => writeln!(out, "  ·  {} kept", count(n, "removed session")),
+                };
             }
         }
         let _ = writeln!(out, "     store   {}", s.store_labels().join(" · "));
@@ -210,9 +221,13 @@ pub fn table(sources: &[Source], now: DateTime<Utc>) -> String {
     }
     let found = sources.iter().filter(|s| s.found()).count();
     let sessions: usize = sources.iter().map(|s| s.sessions).sum();
+    let removed = match sources.iter().map(|s| s.removed).sum::<usize>() {
+        0 => String::new(),
+        n => format!(", {n} removed"),
+    };
     let _ = writeln!(
         out,
-        "\n{} harness{} · {found} found · {}",
+        "\n{} harness{} · {found} found · {}{removed}",
         sources.len(),
         if sources.len() == 1 { "" } else { "es" },
         count(sessions, "session")
@@ -327,6 +342,13 @@ pub(crate) fn sources(conn: &Connection, adapters: &[&dyn Adapter]) -> Result<Ve
         let (h, n) = row?;
         sessions.insert(h, n as usize);
     }
+    let mut removed: HashMap<String, usize> = HashMap::new();
+    let mut stmt =
+        conn.prepare("SELECT harness, COUNT(*) FROM sessions WHERE removed = 1 GROUP BY harness")?;
+    for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+        let (h, n) = row?;
+        removed.insert(h, n as usize);
+    }
     let mut scanned: HashMap<String, i64> = HashMap::new();
     let mut stmt = conn.prepare("SELECT harness, scanned FROM harness_scans")?;
     for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
@@ -334,8 +356,9 @@ pub(crate) fn sources(conn: &Connection, adapters: &[&dyn Adapter]) -> Result<Ve
         scanned.insert(h, t);
     }
     let mut files: HashMap<String, (usize, u64, Vec<AdapterWarning>)> = HashMap::new();
-    let mut stmt =
-        conn.prepare("SELECT harness, size, warnings FROM store_files ORDER BY harness, path")?;
+    let mut stmt = conn.prepare(
+        "SELECT harness, size, warnings FROM store_files WHERE gone = 0 ORDER BY harness, path",
+    )?;
     let rows = stmt.query_map([], |r| {
         Ok((
             r.get::<_, String>(0)?,
@@ -365,6 +388,7 @@ pub(crate) fn sources(conn: &Connection, adapters: &[&dyn Adapter]) -> Result<Ve
             Source {
                 info,
                 sessions: sessions.get(code).copied().unwrap_or(0),
+                removed: removed.get(code).copied().unwrap_or(0),
                 files: n_files,
                 bytes,
                 indexed,

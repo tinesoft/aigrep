@@ -169,6 +169,16 @@ choices!(
 );
 
 choices!(
+    /// `[index] removed`: what a rescan does with removed sessions, the ones their harness no
+    /// longer keeps.
+    Removed {
+        #[default]
+        Keep = "keep",
+        Delete = "delete",
+    }
+);
+
+choices!(
     /// `[actions] pane`: where `w` opens a new pane; auto keeps the detection order.
     Pane {
         #[default]
@@ -281,6 +291,8 @@ pub struct Index {
     #[serde(default = "yes", deserialize_with = "or_yes")]
     pub subagents: bool,
     #[serde(default, deserialize_with = "or_default")]
+    pub removed: Removed,
+    #[serde(default, deserialize_with = "or_default")]
     pub location: IndexLocation,
 }
 
@@ -289,6 +301,7 @@ impl Default for Index {
         Index {
             watch: true,
             subagents: true,
+            removed: Removed::default(),
             location: IndexLocation::default(),
         }
     }
@@ -465,6 +478,16 @@ impl Config {
     /// Reads the file at [`path`].
     pub fn read(env: &Env) -> Config {
         Config::load(&path(env))
+    }
+
+    /// [`Config::read`], or `None` when the file is there but can't be read, or isn't TOML: what
+    /// it says isn't known.
+    pub(crate) fn try_read(env: &Env) -> Option<Config> {
+        match fs::read_to_string(path(env)) {
+            Ok(text) => Config::parse(&text),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Some(Config::default()),
+            Err(_) => None,
+        }
     }
 
     /// Writes the keys this struct owns into the file as it stands, so the user's comments,

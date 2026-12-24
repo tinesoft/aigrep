@@ -1,0 +1,31 @@
+---
+source: crates/aigrep/tests/launch_rebuild.rs
+assertion_line: 338
+expression: l.screen()
+---
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                                                                                                    
+                                                          ╭─────────────╮                                                           
+                                                         ╭╯  ◉   ▲   ◉  ╰╮                                                          
+                                                         ╰╮    ▁▁▁▁▁    ╭╯                                                          
+                                                          ╰─────────────╯▙                                                          
+                                                                          ▜▙                                                        
+                                                                                                                                    
+                                                                                                                                    
+                      ╭─┤ Index can't be read · rebuilding starts it over ├──────────────────────────────────╮                      
+                      │                                                                                      │                      
+                      │  The index is damaged, so aigrep can't tell whether it holds removed sessions, and   │                      
+                      │  can't export them. A rebuild can't bring back what the stores no longer hold.       │                      
+                      │                                                                                      │                      
+                      │  error      not a SQLite file                                                        │                      
+                      │  rebuilt    every session your stores still hold                                     │                      
+                      │                                                                                      │                      
+                      │  Quitting leaves the index as it is; aigrep asks again at the next launch.           │                      
+                      │                                                                                      │                      
+                      │  [r] rebuild   [q] quit                                                              │                      
+                      │                                                                                      │                      
+                      ╰──────────────────────────────────────────────────────────────────────────────────────╯

@@ -1,5 +1,6 @@
 //! Harness adapters: one per harness, behind a small trait, listed in a static registry.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -7,8 +8,12 @@ use serde::{Deserialize, Serialize};
 use crate::model::{AdapterInfo, Session};
 use crate::Env;
 
+pub(crate) use listing::Missing;
+pub use listing::{discover, Discovery, Listing};
+
 mod aider;
 mod antigravity;
+pub(crate) mod beside;
 mod claude_code;
 mod cline;
 mod codex;
@@ -24,6 +29,7 @@ mod goose;
 mod grok_build;
 mod kilo_code;
 mod kiro;
+mod listing;
 mod opencode;
 mod qwen_code;
 pub(crate) mod snapshot;
@@ -85,10 +91,59 @@ impl AdapterWarning {
     }
 }
 
+/// The sessions of a store file that a read may have left out: they may still be in it, so nobody
+/// may take them for removed ones.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lost {
+    /// None: the sessions given are all the file holds.
+    #[default]
+    Nothing,
+    /// At most the ones with these ids.
+    Sessions(BTreeSet<String>),
+    /// Nobody can tell which.
+    Unknown,
+}
+
+impl Lost {
+    /// For a store file of one session: nothing once the read `gave` it, under the id it always
+    /// has.
+    pub(crate) fn unless(gave: bool) -> Self {
+        if gave {
+            Lost::Nothing
+        } else {
+            Lost::Unknown
+        }
+    }
+
+    /// The session `id`, and no other.
+    pub(crate) fn session(id: String) -> Self {
+        Lost::Sessions(BTreeSet::from([id]))
+    }
+
+    /// Whether the file may still hold the session `id`, which the read didn't give.
+    pub(crate) fn may_hold(&self, id: &str) -> bool {
+        match self {
+            Lost::Nothing => false,
+            Lost::Sessions(ids) => ids.contains(id),
+            Lost::Unknown => true,
+        }
+    }
+
+    pub(crate) fn add(&mut self, more: Lost) {
+        match (&mut *self, more) {
+            (Lost::Unknown, _) | (_, Lost::Nothing) => {}
+            (Lost::Sessions(ids), Lost::Sessions(more)) => ids.extend(more),
+            (_, more) => *self = more,
+        }
+    }
+}
+
 /// Receives what an adapter reads from one store file.
 pub trait Sink {
     fn session(&mut self, session: Session);
-    fn warning(&mut self, warning: AdapterWarning);
+    /// What the adapter couldn't read or didn't understand, and the sessions that cost. When in
+    /// doubt, [`Lost::Unknown`].
+    fn warning(&mut self, warning: AdapterWarning, lost: Lost);
 }
 
 /// A sink that keeps everything, for tests and tools.
@@ -96,24 +151,37 @@ pub trait Sink {
 pub struct Collect {
     pub sessions: Vec<Session>,
     pub warnings: Vec<AdapterWarning>,
+    /// What the warnings lost, together.
+    pub lost: Lost,
 }
 
 impl Sink for Collect {
     fn session(&mut self, session: Session) {
         self.sessions.push(session);
     }
-    fn warning(&mut self, warning: AdapterWarning) {
+    fn warning(&mut self, warning: AdapterWarning, lost: Lost) {
         self.warnings.push(warning);
+        self.lost.add(lost);
     }
 }
 
 /// Finds and reads one harness's stores. Adapters only see the injected `Env`.
 pub trait Adapter: Sync {
     fn info(&self) -> &'static AdapterInfo;
-    /// The store files to read, in a stable order.
-    fn discover(&self, env: &Env) -> Vec<StoreFile>;
-    /// Reads one store file. A parse error skips a record or a session, never the adapter.
+    /// The store files to read, in a stable order. Folders are listed through `listing`, which
+    /// remembers the ones that couldn't be; call it through [`discover`].
+    fn discover(&self, env: &Env, listing: &Listing) -> Vec<StoreFile>;
+    /// Reads one store file. A parse error skips a record or a session, never the adapter, but
+    /// leaves a warning, which says what it [`Lost`]: every other session of the file is given.
+    /// When a file next to it that a session needs can't be read, it leaves the session out, with
+    /// a [`AdapterWarning::StoreUnreadable`], rather than give part of it.
     fn read(&self, file: &StoreFile, env: &Env, out: &mut dyn Sink);
+    /// The other files `read` takes the session of `file` from: those that hold some of its
+    /// messages, whether or not they exist, and those that exist and without which, unreadable,
+    /// it leaves the session out. None (the default) when a session is all in one file.
+    fn beside(&self, _file: &StoreFile) -> Vec<PathBuf> {
+        vec![]
+    }
     /// Folders a watcher follows recursively for new and changed store files. Empty (the
     /// default) lets the core derive them from the files `discover` finds.
     fn watch_roots(&self, _env: &Env) -> Vec<PathBuf> {
@@ -155,10 +223,13 @@ pub fn read_store(adapter: &dyn Adapter, file: &StoreFile, env: &Env, out: &mut 
             copy.snapshot = Some(snap.db().to_path_buf());
             adapter.read(&copy, env, out);
         }
-        Err(e) => out.warning(AdapterWarning::StoreUnreadable {
-            path: file.path.clone(),
-            why: format!("snapshot copy failed: {e}"),
-        }),
+        Err(e) => out.warning(
+            AdapterWarning::StoreUnreadable {
+                path: file.path.clone(),
+                why: format!("snapshot copy failed: {e}"),
+            },
+            Lost::Unknown,
+        ),
     }
 }
 
