@@ -10,6 +10,10 @@ In a new Git worktree, run `pnpm install --prefer-offline` first. Why: `CONTRIBU
 
 Issues live as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
 
+### Implementing tickets
+
+Before implementing a ticket, or delegating or merging one, read `docs/agents/implementing.md`: the per-ticket review, the implementer's checklist, what to report.
+
 ### Triage labels
 
 Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
