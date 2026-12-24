@@ -121,7 +121,7 @@ fn the_reader_marks_a_removed_session_and_says_what_is_off() {
     insta::assert_snapshot!(screen);
     // Neither the reason nor a turned-off hint costs the way out.
     let hints = h.row(37);
-    assert!(hints.contains("esc back"), "{hints}");
+    assert!(hints.contains("x export  ·  esc back"), "{hints}");
     h.resize(180, 40);
     let hints = h.row(37);
     assert!(

@@ -12,7 +12,6 @@ expression: screen
                                                          ╭╯  ◉   ▲   ◉  ╰╮                                                          
                                                          ╰╮    ▁▁▁▁▁    ╭╯                                                          
                                                           ╰─────────────╯▙                                                          
-                                                                          ▜▙                                                        
                       ╭─┤ Index format changed · rebuilding drops 7 sessions ├───────────────────────────────╮                      
                       │                                                                                      │                      
                       │  This version of aigrep writes a new index format, so it rebuilds the index from     │                      
@@ -20,7 +19,8 @@ expression: screen
                       │                                                                                      │                      
                       │  dropped    ⊘  cdx  4    cla  3                                                      │                      
                       │  rebuilt    6 sessions, read again from their stores                                 │                      
-                      │  unread     2 of them, whose store can't be read now: fix that first to keep them    │                      
+                      │  unread      cla  2                                                                  │                      
+                      │             their stores can't be read now: fix that first to keep them              │                      
                       │                                                                                      │                      
                       │  ▍ keep a copy                                                                       │                      
                       │    export writes each session to its own Markdown file, secrets redacted,            │                      

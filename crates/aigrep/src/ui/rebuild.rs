@@ -6,7 +6,7 @@ use ratatui::crossterm::event::KeyCode;
 use ratatui::Frame;
 
 use super::canvas::{clip, width, Canvas};
-use super::modals::{buttons, modal_box, removed_chips};
+use super::modals::{buttons, harness_chips, modal_box, removed_chips};
 use super::splash;
 use crate::app::rebuild::{counted, Folder, RebuildPrompt};
 use crate::app::Click;
@@ -35,9 +35,9 @@ fn dropped(c: &mut Canvas, prompt: &mut RebuildPrompt, sessions: &DroppedSession
         "Index format changed · rebuilding drops {}",
         counted(sessions)
     );
-    // One row more when some can't be read.
-    let unread_row = i32::from(sessions.unreadable > 0);
-    let b = modal_box(c, &mut prompt.hits, 88, 17 + unread_row, &title, p.warn);
+    // Two rows more when some can't be read.
+    let unread_rows = if sessions.unreadable > 0 { 2 } else { 0 };
+    let b = modal_box(c, &mut prompt.hits, 88, 17 + unread_rows, &title, p.warn);
     let x = b.x + 3;
     let why = [
         "This version of aigrep writes a new index format, so it rebuilds the index from",
@@ -60,13 +60,15 @@ fn dropped(c: &mut Canvas, prompt: &mut RebuildPrompt, sessions: &DroppedSession
     c.text(b.x + 14, b.y + 6, &others, p.fg, panel, false);
     if sessions.unreadable > 0 {
         c.text(x, b.y + 7, "unread", p.dim, panel, false);
-        let unread = format!(
-            "{} of them, whose store can't be read now: fix that first to keep them",
-            thousands(sessions.unreadable)
-        );
-        c.text(b.x + 14, b.y + 7, &unread, p.warn, panel, false);
+        let harnesses = &sessions.unreadable_by_harness;
+        harness_chips(c, b.x + 14, b.y + 7, b.w - 17, harnesses);
+        let why = match sessions.unreadable {
+            1 => "its store can't be read now: fix that first to keep it",
+            _ => "their stores can't be read now: fix that first to keep them",
+        };
+        c.text(b.x + 14, b.y + 8, why, p.warn, panel, false);
     }
-    let y = b.y + unread_row;
+    let y = b.y + unread_rows;
     c.text(x, y + 8, "▍ keep a copy", p.accent, panel, true);
     let copy = [
         &format!(

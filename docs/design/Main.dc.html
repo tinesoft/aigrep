@@ -25,7 +25,7 @@ a{color:#5fd6bf}a:hover{color:#8fe6d4}
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "settings", "removed", "removed-reader", "removed-facet", "removed-cleanup", "removed-delete", "removed-toast", "removed-truncated", "removed-gone", "removed-one", "removed-many", "removed-uncounted", "removed-undropped", "rebuild", "rebuild-unread", "rebuild-damaged", "rebuild-export", "rebuild-exporting", "rebuild-splash", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "hook": {"editor": "enum", "options": ["none", "rc", "active"], "default": "none", "tsType": "string", "section": "Environment"}, "pane": {"editor": "enum", "options": ["tmux", "none"], "default": "tmux", "tsType": "string", "section": "Environment"}, "$preview": {"width": 1280, "height": 800}}'>
+<script type="text/x-dc" data-dc-script data-props='{"screen": {"editor": "enum", "options": ["start", "results", "split", "tree", "timeline", "splash", "sources", "reader", "resume", "orphan", "export", "reveal", "init", "help", "quit", "settings", "removed", "removed-reader", "removed-facet", "removed-cleanup", "removed-delete", "removed-toast", "removed-truncated", "removed-gone", "removed-one", "removed-many", "removed-uncounted", "removed-counting", "removed-undropped", "rebuild", "rebuild-unread", "rebuild-damaged", "rebuild-export", "rebuild-exporting", "rebuild-splash", "light-indigo", "light-amber"], "default": "start", "tsType": "string", "section": "Screen"}, "theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark", "tsType": "string"}, "accent": {"editor": "enum", "options": ["teal", "indigo", "amber"], "default": "teal", "tsType": "string"}, "startView": {"editor": null, "default": "home"}, "startModal": {"editor": null, "default": "none"}, "still": {"editor": null, "default": "no"}, "noFocus": {"editor": null, "default": "no"}, "hook": {"editor": "enum", "options": ["none", "rc", "active"], "default": "none", "tsType": "string", "section": "Environment"}, "pane": {"editor": "enum", "options": ["tmux", "none"], "default": "tmux", "tsType": "string", "section": "Environment"}, "$preview": {"width": 1280, "height": 800}}'>
 const COLS = 132, ROWS = 40, LH = 1.3;
 // screen grid: header 0 · query 2–6 · content 8–35 · hints 37 · status 39 · side margins 3 cols
 const TODAY = Date.UTC(2026, 11, 10);
@@ -127,6 +127,7 @@ const SCREENS = [
   {g:'Removed sessions', id:'removed-one',     l:'Clean up one session · already on delete'},
   {g:'Removed sessions', id:'removed-many',    l:'Clean up · more harnesses than fit'},
   {g:'Removed sessions', id:'removed-uncounted', l:'Settings · couldn\'t count · toast'},
+  {g:'Removed sessions', id:'removed-counting', l:'Settings · still counting · toast'},
   {g:'Removed sessions', id:'removed-undropped', l:'Sources · couldn\'t drop · toast'},
   {g:'Removed sessions', id:'rebuild',         l:'Launch · index format changed'},
   {g:'Removed sessions', id:'rebuild-unread',  l:'Launch · a store can\'t be read'},
@@ -331,6 +332,7 @@ class Component extends DCLogic {
       'removed-one':Object.assign({view:'sources', prevView:1, srcSel:H_ORDER.indexOf('cdx'), rem:{cdx:1}, cfg:Object.assign({},base.cfg,{removed:'delete'})},M('cleanup')),
       'removed-many':Object.assign({view:'sources', prevView:1, rem:{cla:117, cdx:4, agy:2, cpc:9, cpv:3, grk:2, vib:1, cur:4, kir:6, opc:12, aid:5, cln:8, fdr:3}},M('cleanup')),
       'removed-uncounted':{view:'settings', prevView:1, toast:{text:'couldn\'t count the removed sessions · nothing changed · index: database is locked', kind:'warn'}},
+      'removed-counting':{view:'settings', prevView:1, toast:{text:'still counting the removed sessions', kind:'info'}},
       'removed-undropped':{view:'sources', prevView:1, toast:{text:'couldn\'t drop the removed sessions · index: database is locked', kind:'warn'}},
       'rebuild-unread':Object.assign({view:'splash', prevView:1, scanPct:0, unread:true},M('rebuild')), 'rebuild-damaged':Object.assign({view:'splash', prevView:1, scanPct:0},M('rebuildDamaged')),
       // these two hold still, to be looked at; the real flow runs from the launch modal
@@ -342,7 +344,7 @@ class Component extends DCLogic {
     // selections that depend on the results: compute against the next state
     const saved = this.state; this.state = Object.assign({}, saved, next);
     if(id==='orphan') next.sel = this.rowOf(DEF[2].id, 0);
-    if(id==='removed-delete'||id==='removed-uncounted') next.setSel = this.settingsRows().findIndex(x=>x.key==='removed');
+    if(id==='removed-delete'||id==='removed-uncounted'||id==='removed-counting') next.setSel = this.settingsRows().findIndex(x=>x.key==='removed');
     if(next.view===4){ const D = this.days(this.results()); next.tlDay = 2; next.tlBlk = Math.max(0, D[2].list.findIndex(x=>x.S===DEF[0])); }
     this.state = saved;
     return next;
@@ -828,12 +830,12 @@ class Component extends DCLogic {
     else hints = [['/','search'],['↑↓','move'],['h/l','fold'],['g','group'],['o','sort'],['enter','cd'],resume,['e','editor'],['v','read']];
     if(orph && !m && !st.qFocus) hints = hints.map(h => h[0]==='enter' ? ['enter','cd',true,'folder deleted'] : h);
     let x = 3; const lim = COLS-54;
-    // a removed session: the reason goes where it doesn't fit (toast and reader header give it), and esc keeps its place
+    // a removed session: the reason goes where it doesn't fit (toast and reader header give it), then the hints before esc, but x: an export keeps the session
     if(hints.some(h => h[2] && h[3]===REM_WHY)){
       const wide = () => hints.reduce((a,h)=>a+h[0].length+1+h[1].length+(h[2]&&h[3] ? h[3].length+3 : 0)+5,-5) > lim-x;
       hints = hints.slice();
       for(let i=hints.length-1;i>=0;i--) if(wide() && hints[i][2] && hints[i][3]===REM_WHY) hints[i] = [hints[i][0],hints[i][1],true,''];
-      if(hints[hints.length-1][0]==='esc') while(wide() && hints.length>1) hints.splice(hints.length-2,1);
+      if(hints[hints.length-1][0]==='esc') while(wide()){ let i = hints.length-1; while(i>=0 && (hints[i][0]==='x'||hints[i][0]==='esc')) i--; if(i<0) break; hints.splice(i,1); }
     }
     for(const h of hints){
       const [k,d,dis,why] = h; const extra = dis && why ? ' ('+why+')' : '';
@@ -1517,7 +1519,9 @@ class Component extends DCLogic {
     return {x,y,w,h};
   }
   // sessions per harness, in w cells: '+N more' for the harnesses that don't fit
-  remChips(x,y,w,list,bg){ const end = x+w; x += this.text(x,y,'⊘',this.C('warn'),bg,true)+1;
+  remChips(x,y,w,list,bg){ const g = this.text(x,y,'⊘',this.C('warn'),bg,true)+1; this.hChips(x+g,y,w-g,list,bg); }
+  // the same without the ⊘
+  hChips(x,y,w,list,bg){ const end = x+w;
     for(let i=0;i<list.length;i++){ const [h,c] = list[i], n = this.fmtN(c), left = list.length-i, more = '+'+left+' more';
       if(x+6+n.length+(left>1 ? more.length+3 : 0) > end){ this.text(x,y,more,this.C('dim'),bg); return; }
       x += this.chip(x,y,h)+1; x += this.text(x,y,n,this.C('fg'),bg)+3; } }
@@ -1592,13 +1596,13 @@ class Component extends DCLogic {
       this.keys(b.x+3,b.y+12,[['enter','drop '+this.pl(n,'session'),'','Enter'],['esc',n===1 ? 'keep it' : 'keep them','','Escape']]);
     }
     else if(kind==='rebuild'){
-      // state.unread: some of these sessions are in a store that can't be read now, which takes one row more
-      const {list,n,noun} = this.stake(), u = st.unread ? 1 : 0, b = this.centeredBox(88,17+u,'Index format changed · rebuilding drops '+this.pl(n,noun),C('warn')), y = b.y+u;
+      // state.unread: some of these sessions are in a store that can't be read now, which takes two rows more: which harnesses, and why
+      const {list,n,noun} = this.stake(), u = st.unread ? 2 : 0, b = this.centeredBox(88,17+u,'Index format changed · rebuilding drops '+this.pl(n,noun),C('warn')), y = b.y+u;
       this.text(b.x+3,b.y+2,'This version of aigrep writes a new index format, so it rebuilds the index from',C('fg'),P);
       this.text(b.x+3,b.y+3,u ? 'the stores. They don\'t give these sessions now, so a rebuild can\'t bring them back.' : 'the stores. They no longer hold these sessions, so a rebuild can\'t bring them back.',C('fg'),P);
       this.text(b.x+3,b.y+5,'dropped',C('dim'),P); this.remChips(b.x+14,b.y+5,b.w-17,list,P);
       this.text(b.x+3,b.y+6,'rebuilt',C('dim'),P); this.text(b.x+14,b.y+6,this.fmtN(H_ORDER.reduce((a,h)=>a+H[h].sess,0)-n)+' sessions, read again from their stores',C('fg'),P);
-      if(u){ this.text(b.x+3,b.y+7,'unread',C('dim'),P); this.text(b.x+14,b.y+7,this.fmtN(H[UNREAD].sess)+' of them, whose store can\'t be read now: fix that first to keep them',C('warn'),P); }
+      if(u){ this.text(b.x+3,b.y+7,'unread',C('dim'),P); this.hChips(b.x+14,b.y+7,b.w-17,[[UNREAD,H[UNREAD].sess]],P); this.text(b.x+14,b.y+8,H[UNREAD].sess===1 ? 'its store can\'t be read now: fix that first to keep it' : 'their stores can\'t be read now: fix that first to keep them',C('warn'),P); }
       this.text(b.x+3,y+8,'▍ keep a copy',C('accent'),P,true);
       this.text(b.x+5,y+9,'export writes each '+noun+' to its own Markdown file, secrets redacted,',C('dim'),P);
       this.text(b.x+5,y+10,'then rebuilds. You pick the folder next.',C('dim'),P);

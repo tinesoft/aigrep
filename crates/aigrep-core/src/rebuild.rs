@@ -33,7 +33,8 @@ use crate::{Env, Error, Result};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AtStake {
     /// These sessions (at least one). [`crate::Aigrep::export_dropped`] writes them out first.
-    Sessions(DroppedSessions),
+    /// Boxed to keep every [`Error`] small.
+    Sessions(Box<DroppedSessions>),
     /// The index is damaged, so nobody can tell whether it holds removed sessions; says why.
     Unreadable(String),
 }
@@ -80,6 +81,8 @@ pub struct DroppedSessions {
     keys: HashSet<SessionId>,
     /// How many of them each harness has, most first; none without one.
     pub by_harness: Vec<(HarnessId, usize)>,
+    /// As `by_harness`, of the `unreadable` ones only.
+    pub unreadable_by_harness: Vec<(HarnessId, usize)>,
     /// How many of them aren't known to be removed: their store can't be read now, or no longer
     /// gives all their messages, though no rescan would notice.
     pub unreadable: usize,
@@ -90,18 +93,17 @@ pub struct DroppedSessions {
 }
 
 impl DroppedSessions {
-    /// Its `file_name` left out.
-    fn new(keys: HashSet<SessionId>, unreadable: usize, others: usize) -> Self {
-        let mut by_harness: Vec<(HarnessId, usize)> = HarnessId::ALL
-            .iter()
-            .map(|h| (*h, keys.iter().filter(|(code, _)| code == h.code()).count()))
-            .filter(|(_, n)| *n > 0)
-            .collect();
-        by_harness.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    /// `removed` and `unreadable` have no session in common. Its `file_name` left out.
+    fn new(removed: Vec<SessionId>, unreadable: Vec<SessionId>, others: usize) -> Self {
+        let unreadable_by_harness = by_harness(&unreadable);
+        let count = unreadable.len();
+        let mut all = removed;
+        all.extend(unreadable);
         DroppedSessions {
-            keys,
-            by_harness,
-            unreadable,
+            by_harness: by_harness(&all),
+            unreadable_by_harness,
+            keys: all.into_iter().collect(),
+            unreadable: count,
             others,
             file_name: None,
         }
@@ -135,6 +137,18 @@ impl DroppedSessions {
             ),
         }
     }
+}
+
+/// How many of `sessions` each harness has, most first; none without one.
+fn by_harness(sessions: &[SessionId]) -> Vec<(HarnessId, usize)> {
+    let of = |h: &HarnessId| sessions.iter().filter(|(code, _)| code == h.code()).count();
+    let mut counts: Vec<(HarnessId, usize)> = HarnessId::ALL
+        .iter()
+        .map(|h| (*h, of(h)))
+        .filter(|(_, n)| *n > 0)
+        .collect();
+    counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    counts
 }
 
 /// `PRAGMA user_version` of an index file, read from the file's header.
@@ -191,7 +205,9 @@ fn refuse(
         return Ok(());
     }
     dropped.file_name = file_name(&dropped.keys)?;
-    Err(Error::WouldDropRemoved(AtStake::Sessions(dropped)))
+    Err(Error::WouldDropRemoved(AtStake::Sessions(Box::new(
+        dropped,
+    ))))
 }
 
 /// The name an export gives the session of `keys` updated last.
@@ -235,9 +251,10 @@ pub(crate) fn removable(
 ) -> Result<DroppedSessions> {
     let holdings = Holdings::read(conn)?;
     let sorted = holdings.sort(env, adapters);
-    let keys: HashSet<SessionId> = sorted.marked.into_iter().chain(sorted.vanished).collect();
-    let others = holdings.sessions.len() - keys.len();
-    Ok(DroppedSessions::new(keys, 0, others))
+    let mut removed = sorted.marked;
+    removed.extend(sorted.vanished);
+    let others = holdings.sessions.len() - removed.len();
+    Ok(DroppedSessions::new(removed, vec![], others))
 }
 
 /// What an index of any format holds: its sessions, and the store files they were read from.
@@ -336,18 +353,18 @@ impl Holdings {
     /// What a rebuild would drop, its `file_name` left out.
     fn at_stake(&self, env: &Env, adapters: &[&dyn Adapter]) -> DroppedSessions {
         let Sorted {
-            marked,
+            marked: mut removed,
             vanished,
             unreadable,
         } = self.sort(env, adapters);
         // Under `delete` the next rescan drops vanished sessions without asking, so a rebuild
         // may too. It never drops the ones in a store it can't read.
         let asked = Config::read(env).index.removed == Removed::Keep;
-        let others = self.sessions.len() - marked.len() - vanished.len() - unreadable.len();
-        let unread = unreadable.len();
-        let vanished = vanished.into_iter().filter(|_| asked);
-        let keys = marked.into_iter().chain(vanished).chain(unreadable);
-        DroppedSessions::new(keys.collect(), unread, others)
+        let others = self.sessions.len() - removed.len() - vanished.len() - unreadable.len();
+        if asked {
+            removed.extend(vanished);
+        }
+        DroppedSessions::new(removed, unreadable, others)
     }
 
     /// Finds the sessions no store is known to hold. It reads only store files that are new or

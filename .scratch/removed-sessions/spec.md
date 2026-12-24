@@ -137,7 +137,8 @@ without the user's confirmation.
     gone and a rebuild would give fewer messages. No rescan notices these, so they aren't removed
     sessions: they count with those whose store can't be read, under `delete` too.
 
-  The count, the launch modal and the export use the same set. A session that a store now holds in
+  The count, the launch modal and the export use the same set. The launch modal also names the harnesses
+  whose stores can't be read now, with the count of each. A session that a store now holds in
   another file (moved, archived, migrated) isn't in it, nor one a setting excludes.
 - To tell, aigrep reads only the store files that are new or changed since the last rescan, those that
   held a removed session, and those that lack a file beside them. For the last it lists and opens the
@@ -179,7 +180,8 @@ without the user's confirmation.
 ### Surfaces
 
 - Results and reader: a mark on removed sessions (glyph and copy from the design); resume and reveal
-  off with a one-line reason. Reveal covers truncated messages too: the index only has them cut.
+  off with a one-line reason. The reader's footer keeps `x export` and `esc back` before the other keys
+  when they don't all fit. Reveal covers truncated messages too: the index only has them cut.
 - Query: `removed:yes|no` facet, in the facet completion and help like the others.
 - Start screen / Sources: the count of removed sessions where the design puts it. A harness none of
   whose stores is found any more reads `not found`, with the count of its removed sessions. `aigrep

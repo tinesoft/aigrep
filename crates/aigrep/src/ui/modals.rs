@@ -283,12 +283,24 @@ pub(super) fn removed_chips(
     removed: &[(HarnessId, usize)],
 ) {
     let p = c.p;
+    let glyph = c.text(x, y, REMOVED_GLYPH, p.warn, Some(p.panel), true) + 1;
+    harness_chips(c, x + glyph, y, w - glyph, removed);
+}
+
+/// As [`removed_chips`], without the `⊘`.
+pub(super) fn harness_chips(
+    c: &mut Canvas,
+    mut x: i32,
+    y: i32,
+    w: i32,
+    counts: &[(HarnessId, usize)],
+) {
+    let p = c.p;
     let panel = Some(p.panel);
     let end = x + w;
-    let mut x = x + c.text(x, y, REMOVED_GLYPH, p.warn, panel, true) + 1;
-    for (i, (h, n)) in removed.iter().enumerate() {
+    for (i, (h, n)) in counts.iter().enumerate() {
         let n = thousands(*n);
-        let left = removed.len() - i;
+        let left = counts.len() - i;
         let more = format!("+{left} more");
         let room = if left > 1 { width(&more) + 3 } else { 0 };
         if x + 6 + width(&n) + room > end {

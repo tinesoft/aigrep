@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use aigrep::app::{Answer, App, AppOptions, RebuildPrompt, Screen};
 use aigrep::config::Config;
 use aigrep_core::{
-    Aigrep, AtStake, DroppedSessions, Env, Error, IndexEvent, IndexState, RescanSummary, Trigger,
+    Aigrep, AtStake, DroppedSessions, Env, Error, HarnessId, IndexEvent, IndexState, RescanSummary,
+    Trigger,
 };
 use common::{lines, Harness, H, W};
 use ratatui::backend::TestBackend;
@@ -92,7 +93,7 @@ impl Launch {
 
     fn at_stake(&self) -> DroppedSessions {
         match Aigrep::open(self.env()) {
-            Err(Error::WouldDropRemoved(AtStake::Sessions(dropped))) => dropped,
+            Err(Error::WouldDropRemoved(AtStake::Sessions(dropped))) => *dropped,
             Err(e) => panic!("{e}"),
             Ok(_) => panic!("the index opens"),
         }
@@ -526,4 +527,41 @@ fn sessions_in_a_store_that_cannot_be_read_are_said_to_be() {
     chmod(0o755);
     insta::assert_snapshot!(screen);
     assert!(!export.contains("removed session"), "{export}");
+}
+
+#[test]
+fn the_harnesses_whose_stores_cannot_be_read_are_named_as_far_as_they_fit() {
+    let mut l = Launch::new();
+    let mut sessions = l.at_stake();
+    let unread = |list: &[(HarnessId, usize)]| (list.iter().map(|(_, n)| n).sum(), list.to_vec());
+    let mut rows = |list: &[(HarnessId, usize)]| {
+        (sessions.unreadable, sessions.unreadable_by_harness) = unread(list);
+        let at_stake = AtStake::Sessions(Box::new(sessions.clone()));
+        l.prompt = RebuildPrompt::new(l.env(), at_stake, &Config::default(), true);
+        let screen = l.screen();
+        let at = screen.lines().position(|l| l.contains("unread")).unwrap();
+        let row = |i: usize| {
+            let line = screen.lines().nth(at + i).unwrap();
+            line.trim().trim_matches('│').trim().to_string()
+        };
+        (row(0), row(1))
+    };
+
+    let (chips, why) = rows(&[(HarnessId::Zed, 1)]);
+    assert_eq!(chips, "unread      zed  1");
+    assert_eq!(
+        why,
+        "its store can't be read now: fix that first to keep it"
+    );
+
+    let many: Vec<_> = HarnessId::ALL.iter().take(8).map(|h| (*h, 1_234)).collect();
+    let (chips, why) = rows(&many);
+    assert_eq!(
+        chips,
+        "unread      cla  1,234    cdx  1,234    agy  1,234    cpc  1,234   +4 more"
+    );
+    assert_eq!(
+        why,
+        "their stores can't be read now: fix that first to keep them"
+    );
 }

@@ -93,7 +93,7 @@ fn built_anew(fx: &Fixture) -> BTreeMap<SessionKey, (PathBuf, usize)> {
 fn refused<T>(result: aigrep_core::Result<T>) -> Option<DroppedSessions> {
     match result {
         Ok(_) => None,
-        Err(Error::WouldDropRemoved(AtStake::Sessions(dropped))) => Some(dropped),
+        Err(Error::WouldDropRemoved(AtStake::Sessions(dropped))) => Some(*dropped),
         Err(e) => panic!("another error: {e}"),
     }
 }

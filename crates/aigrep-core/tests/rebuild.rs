@@ -53,7 +53,7 @@ fn at_stake<T>(result: aigrep_core::Result<T>) -> AtStake {
 /// The sessions a refused `result` says are at stake.
 fn dropped<T>(result: aigrep_core::Result<T>) -> DroppedSessions {
     match at_stake(result) {
-        AtStake::Sessions(dropped) => dropped,
+        AtStake::Sessions(dropped) => *dropped,
         AtStake::Unreadable(why) => panic!("unreadable: {why}"),
     }
 }

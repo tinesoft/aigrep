@@ -39,6 +39,6 @@ expression: screen
    │                                                                                                              │             │   
    ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   
                                                                                                                                     
-   n/N next/prev hit  ·  j/k scroll  ·  c copy code  ·  esc back                 1–4 layout   : commands   ⚙ s settings    ? help   
+   n/N next/prev hit  ·  j/k scroll  ·  c copy code  ·  x export  ·  esc back    1–4 layout   : commands   ⚙ s settings    ? help   
                                                                                                                                     
    ⌕ 5 hits   ≣ 3 sessions   ◫ 2 projects   ◉ 1/19 harnesses    index ████████████ 100% · just now       read-only · redaction on

@@ -70,7 +70,7 @@ impl Store {
         drop(index);
         match Aigrep::open(self.fx.env()) {
             Ok(_) => None,
-            Err(Error::WouldDropRemoved(AtStake::Sessions(dropped))) => Some(dropped),
+            Err(Error::WouldDropRemoved(AtStake::Sessions(dropped))) => Some(*dropped),
             Err(e) => panic!("another error: {e}"),
         }
     }

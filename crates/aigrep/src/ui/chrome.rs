@@ -510,8 +510,9 @@ const HINTS_END_WITH_BUTTONS: i32 = COMMANDS_FROM_RIGHT + BUTTON_STEP + 3;
 const HINTS_END: i32 = 13;
 
 /// `hints` made to fit in `room` cells on a removed session: the reason resume and reveal are off
-/// goes first, and `esc` keeps its place over the hints before it. Any other hint that doesn't
-/// fit is left out by the caller, with the ones after it.
+/// goes first, then the hints before `esc`, the last one first, except `x`: an export is the way to
+/// keep the session. Any other hint that doesn't fit is left out by the caller, with the ones after
+/// it.
 fn fitted(mut hints: Vec<Hint>, room: i32) -> Vec<Hint> {
     let cells = |hints: &[Hint]| -> i32 {
         let cells = |(k, d, off): &Hint| {
@@ -530,8 +531,14 @@ fn fitted(mut hints: Vec<Hint>, room: i32) -> Vec<Hint> {
         }
     }
     if hints.last().is_some_and(|(k, _, _)| *k == "esc") {
-        while cells(&hints) > room && hints.len() > 1 {
-            hints.remove(hints.len() - 2);
+        while cells(&hints) > room {
+            let Some(i) = hints
+                .iter()
+                .rposition(|(k, _, _)| !["x", "esc"].contains(k))
+            else {
+                break;
+            };
+            hints.remove(i);
         }
     }
     hints
