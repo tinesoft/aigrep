@@ -18,8 +18,9 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, Row};
 
 use crate::adapters::snapshot::{sidecar, Snapshot};
 use crate::adapters::{beside, discover, read_store, Adapter, Collect, Lost, Missing, StoreFile};
+use crate::browse::Transcript;
 use crate::config::{Config, Removed};
-use crate::export::{self, ExportOptions};
+use crate::export;
 use crate::index::{
     file_key, path_text, rescan_key, schema_of, Key, FIRST_SCHEMA_WITH_BESIDE,
     FIRST_SCHEMA_WITH_REMOVED,
@@ -644,18 +645,11 @@ pub(crate) fn export(
     let snapshot = settled_snapshot(path)?;
     let conn = Connection::open(snapshot.db()).map_err(damage)?;
     let sessions = sessions_named(&conn, &dropped.keys)?;
-    // Everything an export can hold: this is the only copy left.
-    let options = ExportOptions {
-        tools: true,
-        shell_output: true,
-        redact: true,
-        bold_hits: false,
-        front_matter: true,
-    };
     fs::create_dir_all(dir).map_err(|e| cant_write(dir, e))?;
     let mut files = vec![];
     for (id, session) in &sessions {
-        let text = export::markdown(session, &messages(&conn, *id)?, &[], &options);
+        // This is the only copy left.
+        let text = export::everything(session, &transcript(&conn, *id)?);
         files.push(write_new(&dir.join(export::file_name(session)), &text)?);
         on_progress(files.len());
     }
@@ -757,9 +751,9 @@ fn sessions_named(
 }
 
 /// The messages of the session at row `session`, from the stable columns.
-fn messages(conn: &Connection, session: i64) -> Result<Vec<Message>> {
+fn transcript(conn: &Connection, session: i64) -> Result<Transcript> {
     let read = |r: &Row| {
-        Ok(Message {
+        let message = Message {
             idx: r.get(0)?,
             role: Role::from_name(&r.get::<_, String>(1)?).unwrap_or(Role::Tool),
             ts: r.get::<_, Option<i64>>(2)?.map(time),
@@ -767,11 +761,25 @@ fn messages(conn: &Connection, session: i64) -> Result<Vec<Message>> {
             text: r.get(3)?,
             lang: r.get(4)?,
             files: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
-        })
+        };
+        Ok((message, r.get::<_, bool>(6)?))
     };
-    conn.prepare_cached(
-        "SELECT idx, role, ts, text, lang, files FROM messages WHERE session = ?1 ORDER BY idx",
-    )
-    .and_then(|mut stmt| stmt.query_map([session], read)?.collect())
-    .map_err(damage)
+    let rows = conn
+        .prepare_cached(
+            "SELECT idx, role, ts, text, lang, files, truncated
+             FROM messages WHERE session = ?1 ORDER BY idx",
+        )
+        .and_then(|mut stmt| {
+            stmt.query_map([session], read)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .map_err(damage)?;
+    let mut out = Transcript::default();
+    for (message, truncated) in rows {
+        if truncated {
+            out.truncated.insert(message.idx);
+        }
+        out.messages.push(message);
+    }
+    Ok(out)
 }

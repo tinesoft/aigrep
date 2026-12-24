@@ -166,6 +166,10 @@ without the user's confirmation.
   the same guard, and the one left behind keeps its removed sessions.
 - Export writes one Markdown file per removed session (the existing export, redacted, with front
   matter, tool calls and shell output included) into a folder the user picks, before the rebuild runs.
+  Unlike the export of one session (`x`), it keeps each tool message whole, as the Index holds it,
+  not only its first line. The Index caps very long messages; the export
+  says so after each one it only has the start of. A code fence a message leaves open is closed, so
+  that it can't take in the messages after it.
   The launch modal shows how many files are written. It redacts again with the current
   ruleset and never overwrites a file. A failed export stops the rebuild.
 - Reading the old Index: what counting and export read (the removed state, and the session,

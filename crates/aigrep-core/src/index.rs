@@ -38,7 +38,7 @@ use crate::{Env, Error, Result};
 /// rename or drop one of these, or change what it holds (ADR 0007).
 /// - `sessions`: `id`, `harness`, `sid`, `project`, `branch`, `models`, `started`, `updated`,
 ///   `visible`, `source_path`, and `removed` (since schema 7)
-/// - `messages`: `session`, `idx`, `role`, `ts`, `text`, `lang`, `files`
+/// - `messages`: `session`, `idx`, `role`, `ts`, `text`, `lang`, `files`, `truncated`
 /// - `store_files`: `harness`, `path`, `mtime`, `size`, and `beside` (since schema 8)
 const SCHEMA_VERSION: i32 = 8;
 

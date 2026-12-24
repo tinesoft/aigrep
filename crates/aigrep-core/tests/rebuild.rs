@@ -311,14 +311,14 @@ CREATE TABLE sessions (id INTEGER PRIMARY KEY, harness TEXT, sid TEXT, project T
 CREATE TABLE store_files (harness TEXT, path TEXT, mtime INTEGER, size INTEGER,
     beside INTEGER);
 CREATE TABLE messages (session INTEGER, idx INTEGER, role TEXT, ts INTEGER, text TEXT, lang TEXT,
-    files TEXT);
+    files TEXT, truncated INTEGER DEFAULT 0);
 INSERT INTO sessions VALUES
     (1, 'cla', 'gone', '/tmp/demo', 'main', '[\"opus\"]', 1793534400000, 1793534400000, 1, 1,
      '/no/such/gone.jsonl'),
     (2, 'cla', 'here', NULL, NULL, '[]', 1793534400000, 1793534400000, 0, 1, '/'),
     (3, 'cla', 'vanished', NULL, NULL, '[]', 1793534400000, 1793534400000, 0, 1,
      '/no/such/vanished.jsonl');
-INSERT INTO messages VALUES
+INSERT INTO messages (session, idx, role, ts, text, lang, files) VALUES
     (1, 1, 'code', NULL, 'let x = 1;', 'rust', '[\"src/a.rs\"]'),
     (1, 2, 'tool', NULL, 'Read src/a.rs', NULL, '[]'),
     (1, 3, 'shell', NULL, 'ls' || char(10) || 'a.rs', NULL, '[]'),
@@ -373,6 +373,147 @@ fn counting_and_exporting_read_only_the_stable_columns_and_redact_again() {
     }
     assert!(!text.contains("bY6eNZV0oEhTzxePtzPeV0RFSWNAO9kndyTZ"));
     assert!(text.find("please") < text.find("let x"), "in message order");
+}
+
+/// Exports the session `gone` of a [`STABLE`] index, whose messages are these: role, text, files,
+/// and whether the index cut the text.
+fn exported_messages(messages: &[(&str, &str, &str, bool)]) -> String {
+    let home = LinesHome::new();
+    let old = Connection::open(db(&home)).unwrap();
+    old.execute_batch(STABLE).unwrap();
+    old.execute_batch("DELETE FROM messages").unwrap();
+    for (idx, (role, text, files, cut)) in messages.iter().enumerate() {
+        old.execute(
+            "INSERT INTO messages VALUES (1, ?1, ?2, NULL, ?3, NULL, ?4, ?5)",
+            (idx as i64, role, text, files, cut),
+        )
+        .unwrap();
+    }
+    old.pragma_update(None, "user_version", 9 * NEXT_SCHEMA)
+        .unwrap();
+    drop(old);
+    let out = tempfile::TempDir::new().unwrap();
+    let files = export(&home.fx.env(), home.try_open(), out.path());
+    let text = fs::read_to_string(&files[0]).unwrap();
+    let (_, body) = text.split_once("\n## ").unwrap();
+    format!("## {body}")
+}
+
+#[test]
+fn an_export_before_a_rebuild_keeps_whole_tool_messages() {
+    let output = "Bash cat notes.md\n\n# Notes\n```sh\nls `pwd`\n```\n  indented\n\
+                  token ghp_bY6eNZV0oEhTzxePtzPeV0RFSWNAO9kndyTZ";
+    let text = exported_messages(&[
+        ("tool", output, "[]", false),
+        ("tool", "Read `a` file", "[]", false),
+        ("tool", "Edit b.rs", r#"["src/a.rs", "b.rs"]"#, false),
+        ("agent", "done", "[]", false),
+    ]);
+    let expected = "\
+## tool
+
+````
+Bash cat notes.md
+
+# Notes
+```sh
+ls `pwd`
+```
+  indented
+token ghp_…████████
+````
+
+## tool
+
+```
+Read `a` file
+```
+
+## tool
+
+`src/a.rs`
+
+`Edit b.rs`
+
+## claude
+
+done
+";
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn a_fence_left_open_does_not_swallow_the_messages_after_it() {
+    let text = exported_messages(&[
+        ("agent", "look:\n````rs\n```\nlet x = 1;", "[]", false),
+        ("agent", "- item\n  ~~~\n  code", "[]", false),
+        ("agent", "```\nclosed\n```", "[]", false),
+        ("agent", "``` is `inline` here", "[]", false),
+        ("user", "next", "[]", false),
+    ]);
+    let expected = "\
+## claude
+
+look:
+````rs
+```
+let x = 1;
+````
+
+## claude
+
+- item
+  ~~~
+  code
+  ~~~
+
+## claude
+
+```
+closed
+```
+
+## claude
+
+``` is `inline` here
+
+## you
+
+next
+";
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn an_export_before_a_rebuild_says_which_messages_the_index_cut() {
+    let note = "*… truncated · the index holds only the start of this message*\n";
+    let text = exported_messages(&[
+        ("tool", "Read a.rs\nfn a", "[]", true),
+        ("agent", "see\n```\nfn a", "[]", true),
+        ("shell", "ls\na.rs", "[]", false),
+    ]);
+    let expected = format!(
+        "## tool\n\n```\nRead a.rs\nfn a\n```\n\n{note}\n\
+         ## claude\n\nsee\n```\nfn a\n```\n\n{note}\n\
+         ## shell\n\n```sh\n$ ls\na.rs\n```\n"
+    );
+    assert_eq!(text, expected);
+}
+
+#[test]
+fn a_message_too_long_for_the_index_is_said_to_be_cut() {
+    let home = LinesHome::new();
+    home.write(
+        "new/a.txt",
+        &[("s1", &"word ".repeat(20_000)), ("s1", "short")],
+    );
+    let mut core = home.open();
+    core.rescan(&mut |_| {}).unwrap();
+    home.remove("new/a.txt");
+    let out = tempfile::TempDir::new().unwrap();
+    let files = export(&home.fx.env(), core.check_rebuild(), out.path());
+    let text = fs::read_to_string(&files[0]).unwrap();
+    assert_eq!(text.matches("… truncated").count(), 1);
 }
 
 #[test]

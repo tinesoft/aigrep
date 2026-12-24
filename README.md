@@ -334,7 +334,8 @@ A removed session is one its harness no longer keeps. aigrep keeps it in the ind
 
 - **Rebuilds ask first.** A new aigrep version can need to rebuild the index, which can't bring removed
   sessions back, nor those in a store it can't read at that moment. If there are any, aigrep and its
-  headless commands (`aigrep index --rebuild` too) offer to export them to Markdown first.
+  headless commands (`aigrep index --rebuild` too) offer to export them to Markdown first,
+  tool messages in full and secrets redacted.
 
 In scripts, without a terminal, a command that would need such a rebuild exits with status 2 and leaves
 the index as it is, and so does `--prune`. `--yes` agrees in advance:
