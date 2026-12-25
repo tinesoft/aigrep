@@ -1,3 +1,29 @@
+## 1.1.0 (2026-12-25)
+
+### 🚀 Features
+
+- **core:** look up a session by key, and give Env a current directory ([13923fb](https://github.com/tinesoft/aigrep/commit/13923fb))
+- **core:** resolve a date facet value to a time with time_of ([8398628](https://github.com/tinesoft/aigrep/commit/8398628))
+- **index:** keep removed sessions, and ask before a rebuild drops them ([#5](https://github.com/tinesoft/aigrep/pull/5))
+- **mcp:** serve list_sources from a new aigrep-mcp binary ([bfa64f4](https://github.com/tinesoft/aigrep/commit/bfa64f4))
+- **mcp:** refresh the Index by the spec's rules on every call ([7bc7c7f](https://github.com/tinesoft/aigrep/commit/7bc7c7f))
+- **mcp:** list the Sessions that touched a file with sessions_for_file ([cbbf95f](https://github.com/tinesoft/aigrep/commit/cbbf95f))
+- **mcp:** read a Session's Messages a page at a time with read_session ([d35b488](https://github.com/tinesoft/aigrep/commit/d35b488))
+- **mcp:** search the Index with search_sessions ([49518a2](https://github.com/tinesoft/aigrep/commit/49518a2))
+- **mcp:** keep a full search_sessions page within the size limits ([7fa3120](https://github.com/tinesoft/aigrep/commit/7fa3120))
+- **mcp:** leave the calling Session out of search_sessions and sessions_for_file ([60e2ad8](https://github.com/tinesoft/aigrep/commit/60e2ad8))
+- **mcp:** add the recall prompt ([1bfae3f](https://github.com/tinesoft/aigrep/commit/1bfae3f))
+- **semantic:** search by meaning with an opt-in Semantic model ([#4](https://github.com/tinesoft/aigrep/pull/4))
+- **tui:** show complete npx commands in the headless block ([2025a89](https://github.com/tinesoft/aigrep/commit/2025a89))
+
+### 🩹 Fixes
+
+- **core:** roll back a failed rescan's open batch ([106bce3](https://github.com/tinesoft/aigrep/commit/106bce3))
+
+### ❤️ Thank You
+
+- Tine Kondo @tinesoft
+
 ## 1.0.2 (2026-12-17)
 
 ### 🩹 Fixes

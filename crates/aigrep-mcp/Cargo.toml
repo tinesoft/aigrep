@@ -1,6 +1,7 @@
+
 [package]
 name = 'aigrep-mcp'
-version = '1.0.2'
+version = '1.1.0'
 edition = '2021'
 description = 'MCP server for aigrep: lets AI coding tools search and read past AI coding sessions'
 license = 'MIT'
@@ -16,9 +17,8 @@ name = 'aigrep-mcp'
 path = 'src/main.rs'
 
 [dependencies]
-aigrep-core = { path = '../aigrep-core', version = '1.0.2' }
+aigrep-core = { path = '../aigrep-core', version = '1.1.0' }
 chrono = { version = '0.4.46', default-features = false, features = ['std', 'clock'] }
-# Before upgrading rmcp, read .scratch/mcp-server/research/rmcp.md (verified API facts and gotchas).
 rmcp = { version = '3.16', default-features = false, features = ['server', 'macros', 'transport-io', 'schemars'] }
 schemars = '1'
 serde = { version = '1.0.230', features = ['derive'] }

@@ -1,6 +1,6 @@
 {
   "name": "@aigrep/mcp",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "MCP server for aigrep: lets AI coding tools search and read past AI coding sessions",
   "license": "MIT",
   "repository": {
