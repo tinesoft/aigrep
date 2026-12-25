@@ -110,7 +110,8 @@ jobs:
       - name: Search, startup, redaction and MCP result sizes on a generated 5k-session corpus
         run: |
           cargo test --release -p aigrep-core --test perf -- --nocapture
-          cargo test --release -p aigrep --test perf -- --nocapture
+          # One at a time: its two typing tests would slow each other's timings.
+          cargo test --release -p aigrep --test perf -- --nocapture --test-threads=1
           cargo test --release -p aigrep-mcp --test size_limits -- --nocapture
 
   read-only-guard:
